@@ -162,8 +162,9 @@ select:focus,input:focus{border-color:var(--o2);box-shadow:0 0 8px rgba(255,138,
 #banner .w{font:800 46px 'Barlow Condensed';letter-spacing:.2em} #banner .s{color:var(--dim);margin:6px 0 14px} #banner table{margin:0 auto 14px;border-collapse:collapse} #banner td,#banner th{padding:2px 8px;font:600 13px 'Barlow Condensed';letter-spacing:.06em}
 
 /* Dao (20:20Z): the battle screen fits the window; only the combat log scrolls */
-body:has(#battle:not(.hidden)){overflow:hidden;height:100dvh}
-#battle:not(.hidden){height:100dvh;box-sizing:border-box;overflow:hidden}
+html:has(#battle:not(.hidden)),body:has(#battle:not(.hidden)){overflow:hidden;height:100%}
+/* Dao (2026-12-16, iPhone Safari): pinned to the window, so a page scrolled before FIGHT (or by Safari's toolbar) can't hide the top bar */
+#battle:not(.hidden){position:fixed;inset:0;height:auto;box-sizing:border-box;overflow:hidden}
 @media (pointer:coarse){ #battle:not(.hidden){padding-bottom:calc(18px + env(safe-area-inset-bottom, 0px))} }   /* Dao: clear the iPhone's rounded screen corners */
 #battle .topbar,#battle .linewrap,#battle .view3d{flex:none}
 #battle .view3d{height:clamp(170px,min(48vw,25dvh),400px)}

@@ -12270,7 +12270,7 @@ function weaponState(u, m, t, mem){
   const ev = evasionOf(t); if (ev) parts.push(["evasion", ev]);
   const am = actionMod(u); if (am) parts.push([u.act, am]);
   if (u.lowAtStart) parts.push(["low power", 1]);
-  if (!u.inf && hp.head === 0) parts.push(["no sensor head", 2]);
+  if (!u.inf && hp.head === 0) parts.push(["sensor loss", 2]);
   if (laneOf(u) > laneOf(t)) parts.push(["high ground", -1]);
   if (t.wreck) parts.push(["wreck", -2]);
   return { W, ok:true, band, parts, tn: Math.min(u.inf ? INF_TN_CAP : 12, parts.reduce((s, p) => s + p[1], 0)) };
@@ -12379,7 +12379,7 @@ function damage(u, loc, n, why){
   { const lost = before - u.hp[loc]; st(u.id).taken += lost; if (atk) st(atk).dealt += lost; emit({ type:"damage", id:u.id, loc, n:lost, mem: u.members ? u.cur : null }); }
   if (u.hp[loc] === 0 && !u.wreck){
     const who = label(u);
-    log(`<b>${who}</b> ${LOCNAME[loc]} destroyed${why ? " ("+why+")" : ""}.`);
+    log(loc === "head" ? `<b>${who}</b> sensor loss: head destroyed${why ? " ("+why+")" : ""}, +2 TN on its shots.` : `<b>${who}</b> ${LOCNAME[loc]} destroyed${why ? " ("+why+")" : ""}.`);   /* Dao: head loss reads as sensor loss */
     if (LIMBS.includes(loc) && atk) st(atk).limbs++;
     if ((loc === "la" || loc === "ra") && u.mounts[loc]) log(`${who} loses its ${WEAPONS[u.mounts[loc]].name}.`);
     if (loc === "ll" || loc === "rl") log(legs(u) ? `${who} is crippled.` : `${who} has no legs and can't move.`);
@@ -13053,11 +13053,11 @@ function startEvent(e){
 const dmgTxt = e => e.loc === "pool" ? `-${e.n} SOLDIER${e.n > 1 ? "S" : ""}` : `-${e.n} ${LOCSHORT[e.loc] || e.loc}`;
 const memTxt = e => { const u = snap.find(x => x.id === e.id) || lastSnap[e.id]; return u && u.inf ? `SQUAD LOST · ${e.left} LEFT` : `${e.left} LEFT`; };
 function lostTxt(e){ if (e.type !== "damage" || e.loc === "pool" || !e.units) return null; const u = e.units.find(x => x.id === e.id); if (!u) return null;
-  const hp = e.mem != null && u.members ? u.members[e.mem].hp : u.hp; return hp && hp[e.loc] === 0 ? `${LOCSHORT[e.loc] || e.loc} LOST` : null; }
+  const hp = e.mem != null && u.members ? u.members[e.mem].hp : u.hp; return hp && hp[e.loc] === 0 ? (e.loc === "head" ? "SENSOR LOSS" : `${LOCSHORT[e.loc] || e.loc} LOST`) : null; }
 // callouts don't drift: each holds its own row (slot) for its whole life, so two can never cross
 const slotOf = (list, f, life) => { let k = 0; while (list.some(o => o !== f && o.slot === k && Math.abs(o.t0 - f.t0) < life)) k++; return k; };
 const pushF = (list, f) => { f.slot = slotOf(list, f, list === float3 ? 1600 : 1100); list.push(f); };
-const LOCSHORT = { head:"HEAD", la:"L.ARM", ra:"R.ARM", ll:"L.LEG", rl:"R.LEG", eng:"ENG", pil:"PILOT" };
+const LOCSHORT = { head:"SENSOR", la:"L.ARM", ra:"R.ARM", ll:"L.LEG", rl:"R.LEG", eng:"ENG", pil:"PILOT" };
 function pump(now){ if (!G || $("battle").classList.contains("hidden")) return;
   for (let guard = 0; guard < 4000; guard++){
     if (cur){ if (now - curT0 < durOf(cur)) break; if (cur.type === "move" || cur.type === "jump") anim = null; cur = null; }
@@ -13262,9 +13262,9 @@ function card(u0){
     const n = last.members.filter(m => !m.dead).length;
     // Dao (21:51Z): only the squad taking fire is shown (the count row says how many are left)
     const i = last.cur, m = last.members[i];
-    body += `<div class="sq1"><span class="${m.dead || gone ? "dead" : "cur"}">${gone ? "" : "▶ "}SQ${m.n}</span><div class="pips">${pips(gone ? 0 : m.hp.pool, m.max.pool, lostAt(fl, i, "pool"))}</div><span class="ev">EV ${last.evasion > 0 ? "+" : ""}${last.evasion || 0}</span></div>`;
+    body += `<div class="sq1"><span class="${m.dead || gone ? "dead" : "cur"}">${gone ? "" : "▶ "}SQ${m.n}</span><div class="pips">${pips(gone ? 0 : m.hp.pool, m.max.pool, lostAt(fl, i, "pool"))}</div><span class="ev">EV ${evasionOf(last) > 0 ? "+" : ""}${evasionOf(last) || 0}</span></div>`;
   } else if ((dbrd = dollBoard(last, u0.team, fl, last.members ? last.cur : null))){
-    body += `${dbrd}<div class="dfoot"><span class="bat">${Array.from({ length:last.cap }, (_, i) => `<i class="${i < last.cap - last.strain ? (i < 3 ? "lo" : "hi") : ""}"></i>`).join("")}</span><span class="ev">EV ${last.evasion > 0 ? "+" : ""}${last.evasion || 0}</span></div>`;
+    body += `${dbrd}<div class="dfoot"><span class="bat">${Array.from({ length:last.cap }, (_, i) => `<i class="${i < last.cap - last.strain ? (i < 3 ? "lo" : "hi") : ""}"></i>`).join("")}</span><span class="ev">EV ${evasionOf(last) > 0 ? "+" : ""}${evasionOf(last) || 0}</span></div>`;
   } else {
     // Dao (21:42Z, option B): body-shape pip doll on a 10x4 pip grid (arms/legs 3x2, head 4x1, front 4x2, pilot 4x1); a box with
     // more pips than slots narrows its pips to fit. Weapons, ammo, battery and Evasion sit to its right.
@@ -13274,7 +13274,7 @@ function card(u0){
     const wch = m => { const k = last.mounts[m]; if (!k) return ""; const dead = (m === "la" || m === "ra") && last.hp[m] === 0;
       return `<span class="wc${dead ? " off" : ""}" style="background:${wcol(k)}">${WCODE[k]}</span>` + (m === "back" && WEAPONS[k].ammo ? `<small class="am">×${last.ammo.back}</small>` : ""); };
     body += `<div class="bw"><div class="b10">${cell("la", "1/1/3/4", 2, 3)}${cell("head", "1/4/2/8", 1, 4)}${cell("ra", "1/8/3/11", 2, 3)}${cell("eng", "2/4/4/8", 2, 4)}${cell("ll", "3/1/5/4", 2, 3)}${cell("pil", "4/4/5/8", 1, 4)}${cell("rl", "3/8/5/11", 2, 3)}</div>
-      <div class="side"><div class="wv">${wch("la")}${wch("ra")}${wch("back")}</div>${last.inf ? "" : `<span class="bat">${Array.from({ length:last.cap }, (_, i) => `<i class="${i < last.cap - last.strain ? (i < 3 ? "lo" : "hi") : ""}"></i>`).join("")}</span>`}<span class="ev">EV ${last.evasion > 0 ? "+" : ""}${last.evasion || 0}</span></div></div>`;
+      <div class="side"><div class="wv">${wch("la")}${wch("ra")}${wch("back")}</div>${last.inf ? "" : `<span class="bat">${Array.from({ length:last.cap }, (_, i) => `<i class="${i < last.cap - last.strain ? (i < 3 ? "lo" : "hi") : ""}"></i>`).join("")}</span>`}<span class="ev">EV ${evasionOf(last) > 0 ? "+" : ""}${evasionOf(last) || 0}</span></div></div>`;
   }
   const cells = Array.from({ length:last.cap }, (_, i) => `<i class="${i < last.cap - last.strain ? (i < 3 ? "lo" : "hi") : ""}"></i>`).join("");
   return `<div class="card panel ${u0.team}${tag === "ACT" ? " act" : ""}${gone || tag === "WRECK" ? " dead" : ""}${fl ? (fl.hit ? " flR" : " flG") : ""}">
@@ -13392,9 +13392,16 @@ function event3(e){
     if (u && lt) pushF(float3, { id: e.id, txt: lt, col: "#ff5a4a", t0, big: true });
     if (u) pushF(float3, { id: e.id, txt: e.type === "wreck" ? "WRECK" : e.type === "member" ? memTxt(e) : dmgTxt(e), col: e.type === "damage" ? "#ffd166" : "#ff5a4a", t0, big: e.type !== "damage" }); }
 }
+// Dao: the facing arrow's number is the unit's Evasion, black when 0 or more, red when negative (game draws it black with a red edge).
+if (typeof h3dTriTex === "function"){ const _tri = h3dTriTex, TRI2 = new Map();
+  h3dTriTex = function(team, ev){ if (ev == null || ev >= 0) return _tri(team, ev); const k = team + "|" + ev; if (TRI2.has(k)) return TRI2.get(k);
+    const m = _tri(team, null).clone(), c = document.createElement("canvas"); c.width = c.height = 128; const g = c.getContext("2d");
+    g.drawImage(m.map.image, 0, 0); g.fillStyle = "#e0281e"; g.font = "bold 50px Inter, system-ui"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(String(ev), 64, 78);
+    g.lineJoin = "round"; g.beginPath(); g.moveTo(64, 6); g.lineTo(118, 112); g.lineTo(10, 112); g.closePath(); g.strokeStyle = "#d9483e"; g.lineWidth = 7; g.stroke();
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; m.map = t; m.userData.keep = true; TRI2.set(k, m); return m; }; }
 function scene3(now){
   const units = snap.map(u => ({ id: u.id, name: u.name, team: u.team, q: u.x, r: -(u.lane || 0), f: u.inf ? F3(u.team === "A" ? 1 : -1) : F3(u.f), hp: u.hp, max: u.max, wreck: !!u.wreck, acted: false, inf: !!u.inf,
-    strain: u.strain, cap: u.cap, mounts: u.mounts, jets: u.jets, ev: 0, label: "", batt: null }));
+    strain: u.strain, cap: u.cap, mounts: u.mounts, jets: u.jets, ev: u.wreck ? null : evasionOf(u), label: "", batt: null }));   /* Dao: facing arrow shows Evasion */
   let anim = null;
   if (a3){ const el = (now - a3.t0)*(speed || 1); let t = el, i = 0; while (i < a3.segs.length - 1 && t > a3.segs[i]){ t -= a3.segs[i]; i++; }
     const k = Math.min(1, t/a3.segs[i]); if (a3.jump){ anim = { id: a3.id, path: a3.path, i: 0, k, jump: true }; } else anim = { id: a3.id, path: a3.path, i, k, jump: false };

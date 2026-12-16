@@ -12965,7 +12965,8 @@ function prevImg3(t, name){
         const P = N === 3 ? [[-0.85, -0.3], [0, 0.35], [0.85, -0.3]] : [[-1.9, -0.3], [-1.2, 0.4], [-0.5, -0.3], [0.5, -0.3], [1.2, 0.4], [1.9, -0.3]];   // infantry: two stacks of 3
         P.forEach(([x, z], i) => { const c = i ? h3dBuildUnit(su) : one; c.position.set(x*sp, 0, z*sp*1.1); o.add(c); }); }
       const box = new THREE.Box3().setFromObject(o), sz = box.getSize(new THREE.Vector3()), ctr = box.getCenter(new THREE.Vector3());
-      P3.objs[k] = { o, ctr, h: Math.max(sz.y, Math.hypot(sz.x, sz.z)*0.85) }; }
+      o.position.set(-ctr.x, 0, -ctr.z); const pv = new THREE.Group(); pv.add(o); ctr.x = 0; ctr.z = 0;   /* Dao: models off-centre: spin about the model's own middle, not its origin */
+      P3.objs[k] = { o: pv, ctr, h: Math.max(sz.y, Math.hypot(sz.x, sz.z)*0.85) }; }
     const E = P3.objs[k]; for (const v of Object.values(P3.objs)) if (v.o.parent) P3.scene.remove(v.o); P3.scene.add(E.o);
     const a = (performance.now() - P3.t0)/1000*0.5, base = t === "A" ? -0.5 : Math.PI + 0.5;
     E.o.rotation.y = base + Math.sin(a)*0.6;                      // gentle sway, so the model reads three-quarter on

@@ -104,7 +104,7 @@ select:focus,input:focus{border-color:var(--o2);box-shadow:0 0 8px rgba(255,138,
 @media (min-width:1000px){ .view3d{height:min(56vh,560px)} }
 .lower{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;align-items:start}
 .dolls{display:grid;grid-template-columns:1fr;gap:8px;min-width:0}
-.logp{grid-column:1 / -1;order:3;padding:10px 12px;display:flex;flex-direction:column;max-height:420px} .logp h3{font-size:16px;margin-bottom:6px}
+.logp{grid-column:1 / -1;order:3;padding:10px 12px;display:flex;flex-direction:column;max-height:420px} .logp h3{font-size:16px;margin-bottom:6px} .logh{display:flex;align-items:flex-start;justify-content:space-between;gap:8px} .logh .spd{flex:none;padding:3px 10px;font-size:12px;letter-spacing:.12em;margin-top:-2px}   /* Dao: speed button right above the log */
 #log{overflow-y:auto;font-size:12px;line-height:1.45;flex:1;min-height:160px;padding-right:4px}
 #log div{padding:1px 0;border-bottom:1px solid rgba(255,138,42,.06)} #log .rd{color:var(--o2);margin-top:6px;font-weight:600}
 #log .hit{color:#ffd166;font-weight:600} #log .miss{color:#8a7464} #log b{color:#fff} #log .tA{color:var(--blue);font-weight:600} #log .tB{color:var(--orange);font-weight:600}
@@ -260,14 +260,14 @@ html:has(#battle:not(.hidden)),body:has(#battle:not(.hidden)){overflow:hidden;he
     <div class="row"><span class="rnd holo" id="rnd">ROUND 1</span><span class="who" id="who"></span><span class="sp"></span><button class="btn sfxBtn mus">🔊 Sound on</button><button class="btn musBtn mus">♪ Music on</button><span class="code" id="code"></span></div>
     <div class="row btns"><button class="btn menu" id="bSetup" title="Back to the unit picker">◀︎ Menu</button>
     <button class="btn" id="bPlay">Pause</button><button class="btn" id="bStep">Step</button>
-    <select id="bSpeed"><option value="0.5">Slow</option><option value="1" selected>Normal</option><option value="2.5">Fast</option><option value="0">Instant</option></select>
+    
     <button class="btn" id="bReplay" title="Same seed: same dice">Playback</button><button class="btn" id="bNew" title="Same units, new seed">Runback</button></div>
   </div>
   <div class="linewrap panel" id="linewrap"><canvas id="line"></canvas></div>
   <div class="view3d panel hidden" id="view3d"><canvas id="cv"></canvas><canvas id="ov3d"></canvas></div>
   <div class="lower">
     <div class="dolls A" id="dollsA"></div>
-    <div class="logp panel"><h3 class="holo">Combat log</h3><div id="log"></div></div>
+    <div class="logp panel"><div class="logh"><h3 class="holo">Combat log</h3><button class="btn spd" id="bSpeed" title="Combat speed: tap to cycle 100 / 150 / 200 / 300%">SPEED 100%</button></div><div id="log"></div></div>
     <div class="dolls B" id="dollsB"></div>
   </div>
   <div id="banner" class="panel hidden"></div>
@@ -11892,7 +11892,12 @@ document.querySelectorAll("#modeSw button").forEach(b => b.onclick = () => { mod
 $("bNew").onclick = () => start(null);
 $("bPlay").onclick = () => { playing = !playing; $("bPlay").textContent = playing ? "Pause" : "Play"; };
 $("bStep").onclick = () => { playing = false; $("bPlay").textContent = "Play"; stepOnce = true; };
-$("bSpeed").onchange = e => { speed = +e.target.value; };
+// Dao (2026-12-16): no dropdown; a speed button cycling 100 / 150 / 200 / 300%, remembered on the device
+const SPEEDS = [1, 1.5, 2, 3], SPD_KEY = "cm.line.speed";
+const showSpeed = () => { $("bSpeed").textContent = `SPEED ${Math.round(speed*100)}%`; };
+try { const v = +localStorage.getItem(SPD_KEY); if (SPEEDS.includes(v)) speed = v; } catch(_){}
+showSpeed();
+$("bSpeed").onclick = () => { speed = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length]; showSpeed(); try { localStorage.setItem(SPD_KEY, String(speed)); } catch(_){} };
 $("banner").onclick = () => $("banner").classList.add("hidden");
 
 const DUR = { round:450, activate:260, fire:320, missile:650, melee:360, member:520, wreck:650, cleared:420, end:140, jump:520 };

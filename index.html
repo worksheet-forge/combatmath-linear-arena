@@ -274,6 +274,7 @@ body:has(#battle:not(.hidden)){overflow:hidden;height:100dvh}
 <!--GAME3D-->
 <script>
 "use strict";
+// ---- engine/rules_data.js ----
 // =================== Data from rules v0.1 ===================
 const WEAPONS = {
   SL:{ name:"Small Laser", wt:"light",  bands:[[1,1],[2,2],[3,3]], dmg:1, strain:1 },   // v0.26 (Dao): long 3
@@ -321,6 +322,7 @@ const capOf = u => u.cap || MAX_STRAIN;
 // v0.78 (Dao): mount types and weapon weights. Arms are light mounts (light weapons only); the back is the heavy mount
 // (light or heavy). Large Laser and Missile 3 are heavy, everything else light. Blades are arm-only. Replaces the v0.59 cost rule.
 const WCOST = { SG:2, SL:1, ML:2, BL:1, LL:3, M2:3, MG:1, FL:1 };
+window.WEAPONS = WEAPONS; window.WCOST = WCOST;   // v2.16 (QC L3): the unit creator reads the live tables when it runs inside the game page
 const MOUNT_TYPE = { la:"light", ra:"light", back:"heavy" };
 for (const [n, C] of Object.entries(CLASSES)) for (const m of ["la","ra","back"]){ const W = WEAPONS[C.mounts[m]]; if (!W) continue;
   if (MOUNT_TYPE[m]==="light" && W.wt==="heavy") console.error(`${n}: ${W.name} is heavy and needs the heavy (back) mount`);
@@ -342,6 +344,7 @@ const HIT = { F:{2:"head",3:"ra",4:"ra",5:"rl",6:"eng",7:"eng",8:"eng",9:"ll",10
               Rt:{2:"head",3:"ra",4:"ra",5:"ra",6:"torso",7:"torso",8:"torso",9:"rl",10:"rl",11:"rl",12:"head"} };
 const SIDENAME = { F:"front", R:"rear", L:"left side", Rt:"right side" };
 
+// ---- engine/board_state.js ----
 // =================== Camera ===================
 const HEX = 34, SQUASH = 0.6, LEVEL_PX = 14;   // 1 level = 2 m (was 22 px = 3 m; Dao: hills too tall vs 5 m suits)
    // yaw 30° + 0.6 squash: an angled, diamond-like view
@@ -370,7 +373,7 @@ let round=1, firstSide="A", winner=null, logLines=[], fireSel=new Set();
 
 // v0.39 (Dao): the map is cut to the window instead of a hex-space rectangle. Hexes whose centre falls inside a
 // screen-shaped box at the default camera are kept, so on screen the board fills the view (a trapezoid-ish cut in hex terms).
-const MAP_RADIUS = { duel: 9, skirmish: 12, city: 12, desert: 12 };   // v0.41: duel 271 hexes; v0.89 (Dao: 4v4 maps were too small): 4v4 maps radius 12 = 469 hexes (was 7 / 9)
+const MAP_RADIUS = { duel: 9, skirmish: 12, city: 12, desert: 12, steppe: 12 };   // v0.41: duel 271 hexes; v0.89 (Dao: 4v4 maps were too small): 4v4 maps radius 12 = 469 hexes (was 7 / 9)
 // v1.02 (Dao: start screen): custom matches. roster = { A:[suit names], B:[...] } picked on the start screen; the map kind
 // stays in setup ("open" flat, "skirmish" hills, "city"); size follows the side size: 1v1 radius 9, 2v2 10, 4v4 12.
 let roster = null;
@@ -419,8 +422,8 @@ function buildMap(s){
 }
 function tile(q,r){ return map.get(key(q,r)); }
 
-function nearestTile(col, row, taken){
-  let best=null, bd=1e9; for (const t of map.values()){ if (taken && taken.has(t)) continue; const d=(t.col-col)**2+(t.row-row)**2; if (d<bd){bd=d;best=t;} } return best;
+function nearestTile(col, row, taken, dry){   // v2.16 (QC L2): dry = deployment, never start in water
+  let best=null, bd=1e9; for (const t of map.values()){ if (taken && taken.has(t)) continue; if (dry && t.ter === "water") continue; const d=(t.col-col)**2+(t.row-row)**2; if (d<bd){bd=d;best=t;} } return best;
 }
 function facingToward(a, b){
   const A = wxy(a.q,a.r), B = wxy(b.q,b.r), vx = B.x-A.x, vy = B.y-A.y;
@@ -430,14 +433,14 @@ function makeSuit(team, idx, name, t, f){
   const C = CLASSES[name], b = C.boxes;
   if (C.inf) return { id:team+idx, team, name, inf:true, q:t.q, r:t.r, f, mp:C.mp, jets:0, cool:C.cool, mounts:{...C.mounts},
     max:{pool:b.pool}, hp:{pool:b.pool}, strain:0, evasion:0, ammo:{back:null}, acted:false, wreck:false, fell:0 };
-  const max = { head:b.head, la:b.la ?? b.arm, ra:b.ra ?? b.arm, ll:b.leg, rl:b.leg, eng:b.eng, pil:b.pil };   // v0.35: per-arm override
+  const max = { head:b.head, la:b.la ?? b.arm, ra:b.ra ?? b.arm, ll:b.ll ?? b.leg, rl:b.rl ?? b.leg, eng:b.eng, pil:b.pil };   // v2.19 (Dao): per-leg boxes for uneven custom builds   // v0.35: per-arm override
   return { id:team+idx, team, name, q:t.q, r:t.r, f, mp:C.mp, jets:C.jets, cool:C.cool + (C.gen||0), mounts:{...C.mounts},
     max, hp:{...max}, strain:0, evasion:0, cap: MAX_STRAIN + (C.bat||0), ammo:{ back: WEAPONS[C.mounts.back]?.ammo ?? null },
     acted:false, wreck:false, fell:0 };
 }
 function buildUnits(){
   units = []; const taken = new Set(), mid = (ROWS-1)/2;
-  const place = (team, idx, name, col, row) => { const t = nearestTile(col, row, taken); taken.add(t); const u = makeSuit(team, idx, name, t, 0); units.push(u); return u; };
+  const place = (team, idx, name, col, row) => { const t = nearestTile(col, row, taken, true); taken.add(t); const u = makeSuit(team, idx, name, t, 0); units.push(u); return u; };
   if (roster) placeRoster(place);
   else if (setup.startsWith("inf:")){ place("A",1,setup.split(":")[1],1,mid);
     [[-3,-1],[-1.5,-1],[0,-1],[1.5,-1],[3,-1],[0,-2.5]].forEach(([dr,dc],i) => place("B",i+1,"Infantry",COLS-2+dc,mid+dr)); }   // v1.00 (Dao): squads back to 2 pts -> 6 squads = 12 pts
@@ -459,6 +462,7 @@ function NSHOTS(W, band, tgt){ W = WFOR(W, tgt); return W && W.pellets ? (W.pell
 function SHOTDMG(W, tgt){ W = WFOR(W, tgt); return W ? W.dmg : 0; }   // v1.79: per-shot damage by target (AI hook)
 function log(s){ logLines.unshift(s); if (logLines.length > 60) logLines.pop(); }
 
+// ---- engine/board_los.js ----
 // =================== Arcs and sides ===================
 function inFront(u, t){   // front half: on or in front of the line through u's hex parallel to its faced hexside
   if (t.q===u.q && t.r===u.r) return false;
@@ -515,6 +519,7 @@ function los(a,b){
   return p.legCover ? p : m;
 }
 
+// ---- engine/board_move.js ----
 // =================== Movement ===================
 function stepCost(from, to){
   if (!to) return null;
@@ -597,11 +602,13 @@ function pathTo(reach, t){ const p=[]; let cur = reach.get(key(t.q,t.r)).st; whi
 // removed), kills (wrecks and squads cleared). curAtk = the unit whose attack is resolving (null for falls / overload).
 let stats = {}, statsT0 = Date.now(), curAtk = null;
 // v1.34 (Dao): 1v1 duels end after round 20; more damage dealt wins (boxes removed + 2 per limb destroyed), equal = tie
-const DUEL_ROUNDS = 20, LIMB_BONUS = 2; let duelCap = false, result = null;
+const DUEL_ROUNDS = 20, LIMB_BONUS = 2; let teamRounds = 0;   // v2.23 (Dao): team games end on points after round teamRounds: 4v4 25, 2v2 20, other sizes 0 (no cap); duels keep DUEL_ROUNDS
+const roundCapNow = () => duelCap ? DUEL_ROUNDS : teamRounds; let duelCap = false, result = null;
 const dmgScore = t => Object.entries(stats).filter(([id]) => id[0] === t).reduce((a, [, x]) => a + x.dealt + LIMB_BONUS*(x.limbs || 0), 0);
 const st = id => stats[id] || (stats[id] = { shots:0, hits:0, dealt:0, taken:0, kills:0 });
 function statShot(id, hit){ const s0 = st(id); s0.shots++; if (hit) s0.hits++; }
 
+// ---- engine/board_combat.js ----
 // =================== Damage ===================
 function damage(u, loc, n, why){
   if (u.inf){   // infantry: one pool; soldiers drop first, then the MRAP; at 0 the squad is gone (no wreck)
@@ -623,7 +630,7 @@ function damage(u, loc, n, why){
   if (before > 0 && u.hp[loc] === 0 && !u.wreck){
     log(`<b>${u.id}</b> ${LOCNAME[loc]} destroyed${why ? " ("+why+")" : ""}.`);
     if ((loc==="la" || loc==="ra" || loc==="ll" || loc==="rl") && curAtk && curAtk !== u.id) st(curAtk).limbs = (st(curAtk).limbs || 0) + 1;
-    if ((loc==="la" || loc==="ra") && u.mounts[loc]) log(`${u.id} loses its ${WEAPONS[u.mounts[loc]].name}.`);
+    if ((loc==="la" || loc==="ra") && u.mounts[loc]) log(`${u.id} loses its ${WEAPONS[u.mounts[loc]]?.name || u.mounts[loc]}.`);
     if (loc==="ll" || loc==="rl") log(legs(u) ? `${u.id} is crippled.` : `${u.id} has no legs and can't move.`);
     if (loc==="eng" || loc==="pil"){ u.wreck = true; if (curAtk && curAtk !== u.id) st(curAtk).kills++; fx({ type:"wreck", id:u.id }); log(`<b>${u.id} is combat ineffective</b> and becomes a wreck.`); checkWin(); }
   }
@@ -718,7 +725,8 @@ function selOk(u, mounts){
   return u.meleed ? mounts.length === 1 : true;
 }
 function fire(){
-  const u = active, tgt = target; if (!u || !tgt || u.attacked || !fireLimit(u)) return;
+  const u = active, tgt = target; if (!u || !tgt || u.wreck || !units.includes(u) || u.attacked || !fireLimit(u)) return;
+  if (tgt.team === u.team && !tgt.wreck) return;   // v2.16 (QC M3): no fire at live friendly units
   const side = hitSide(u, tgt); let strain = 0;
   // lock every TN before any dice are rolled
   const mounts = ["la","ra","back"].filter(m => fireSel.has(m) && m !== u.meleed && weaponState(u, m, tgt)?.ok);
@@ -768,7 +776,7 @@ function meleeState(u, tgt, forBlade){
   const am = actionMod(u); if (am) parts.push([u.act, am]);
   if (tile(u.q,u.r).elev > tile(tgt.q,tgt.r).elev) parts.push(["higher ground",-1]);
   if (tgt.wreck) parts.push(["wreck",-2]);
-  return { ok:true, tn: parts.reduce((s,p)=>s+p[1],0), parts };
+  return { ok:true, tn: Math.min(12, parts.reduce((s,p)=>s+p[1],0)), parts };   // v2.16 (QC L5): TN cap 12 (a 12 always hits)
 }
 // v0.29 (Dao): melee hits limbs only (the defender blocks), each limb equally likely whatever the side.
 // A missing limb passes to the opposite limb (left arm -> right arm), then an arm passes down to the same-side leg.
@@ -799,7 +807,8 @@ function meleeSelect(u, tgt){
   fireSel = new Set(best ? [best.m] : []);
 }
 function melee(){
-  const u = active, tgt = target; if (!u || !tgt || u.attacked || u.meleed) return;
+  const u = active, tgt = target; if (!u || !tgt || u.wreck || !units.includes(u) || u.attacked || u.meleed) return;
+  if (tgt.team === u.team && !tgt.wreck) return;   // v2.16 (QC M3)
   const ms = meleeState(u, tgt); if (!ms.ok) return;
   const guns = meleeGuns(u, tgt); if (guns.length > 1) return;
   // v0.97 (Dao): the weapon fires first, then the melee roll (sounds follow the same order)
@@ -816,6 +825,7 @@ function melee(){
   changed();
 }
 
+// ---- engine/infantry_ai.js ----
 // =================== Infantry squad AI (v0.48, Dao) ===================
 // The player (or bot) picks a target and presses ATTACK: every squad of that side that hasn't acted forms a crescent line,
 // squads 2 hexes apart so the gap hexes are covered by two zones of control, wings bent toward the target, advancing
@@ -869,7 +879,7 @@ function infantryOrder(team, mode, tgt, hex){
     for (const v of re.values()){ const s2 = sc(v.st, v.st); if (s2 > best.s) best = { s:s2, st:v.st }; }
     chooseAction(best.st ? "advance" : "hold");
     if (best.st){ const path = []; let c = best.st; while (c){ path.unshift(c); c = c.prev; } finishMove(u, path, false); }
-    if (!units.includes(u) || winner){ active = null; continue; }
+    if (!units.includes(u) || u.wreck || winner){ active = null; if (winner || side !== team) break; continue; }   // v2.16 (QC C1): finishMove ended the lost squad's activation
     let shot = tgt && units.includes(tgt) && weaponState(u,"ra",tgt)?.ok ? tgt : null;
     if (!shot){ let bt = 99; for (const e of enemies()){ const ws = weaponState(u,"ra",e); if (ws && ws.ok && ws.tn < bt){ bt = ws.tn; shot = e; } } }
     if (shot){ target = shot; fireSel = new Set(["ra"]); fire(); }
@@ -882,6 +892,7 @@ function infantryPass(team){
 }
 let infOrder = { mode:"attack", hex:null };
 
+// ---- engine/board_turns.js ----
 // =================== Undo (v0.39, Dao): one step back for accidents ===================
 // Covers action choice, moves, turns, target picks and End activation. Attacks roll dice, so they can't be undone
 // and clear the undo; so does a new round (initiative is rolled). Only one step: after an undo you can't undo again.
@@ -909,7 +920,9 @@ function startRound(){
 }
 const ready = t => units.filter(u => u.team===t && !u.acted && !u.wreck);
 function chooseAction(act){
-  const u = selected; if (!u || u.team!==side || u.acted || winner || (active && active!==u) || u.act) return;
+  const u = selected; if (!u || u.team!==side || u.acted || u.wreck || !units.includes(u) || winner || (active && active!==u) || u.act) return;
+  if (!["advance","hold","jump"].includes(act)) return;                         // v2.16 (QC M1)
+  if (act==="jump" && (u.inf || !u.jets || legs(u) < 2)) return;                // v2.16 (QC M3): jets and both legs, as in the UI
   snap(`${teamName(u.team)} ${u.id.slice(1)} chose ${act[0].toUpperCase()+act.slice(1)}`);
   active = u; u.act = act; u.attacked = false; u.fired = 0; u.meleed = null; u.meleeBlades = 0; u.firedMounts = []; u.stepped = 0; u.jumped = false; u.freeFacing = false; u.freeTurn = false;
   u.strainedAtStart = capOf(u) - u.strain <= 3;
@@ -926,6 +939,7 @@ const HOLD_VENT = 1;   // v0.25 (Dao): was 3; v0.38 (Dao): 1
 function holdVent(u){ const before = u.strain; u.strain = Math.max(0, u.strain - HOLD_VENT); if (before !== u.strain) log(`${u.id} holds and recharges: battery ${capOf(u)-before} → ${capOf(u)-u.strain}.`); }
 function endActivation(){
   const u = active || selected; if (!u || u.team!==side || u.acted || anim || winner) return;
+  if (u !== active && (u.wreck || !units.includes(u))) return;   // v2.16 (QC H1): a wreck has no activation to end
   snap(`${teamName(u.team)} ${u.id.slice(1)} ended its activation`);
   if (!u.act){ u.act = "hold"; u.stepped = 0; holdVent(u); }
   u.evasion = evasionFor(u.stepped) + (u.jumped ? JUMP_EV : 0);
@@ -939,9 +953,9 @@ function endActivation(){
   else if (!ready(side).length){   // End phase
     units.forEach(x => { if (!x.wreck) x.strain = Math.max(0, x.strain - x.cool); });
     log(`End of round ${round}: generators recharge their batteries.`);
-    if (duelCap && round >= DUEL_ROUNDS && !winner){   // v1.34: round limit, decide on damage
+    if (roundCapNow() && round >= roundCapNow() && !winner){   // v1.34: round limit, decide on damage
       const a = dmgScore("A"), b = dmgScore("B"); winner = a > b ? "A" : b > a ? "B" : "tie"; result = { reason:"rounds", A:a, B:b };
-      log(`<b>Round limit (${DUEL_ROUNDS}).</b> Damage score Blue ${a}, Orange ${b} (boxes + ${LIMB_BONUS} per limb): <b>${winner === "tie" ? "tie" : teamName(winner) + " wins"}.</b>`);
+      log(`<b>Round limit (${roundCapNow()}).</b> Damage score Blue ${a}, Orange ${b} (boxes + ${LIMB_BONUS} per limb): <b>${winner === "tie" ? "tie" : teamName(winner) + " wins"}.</b>`);
       undoSnap = null; selected = null; changed(); return;
     }
     round++; startRound(); undoSnap = null;
@@ -958,13 +972,21 @@ function finishMove(u, path, jump){
   let steps = 0; for (let j=1;j<path.length;j++) if (path[j].q!==path[j-1].q || path[j].r!==path[j-1].r) steps++;
   if (jump){ steps = hexDist(path[0], end); u.jumped = true; u.freeFacing = true; }
   if (!jump) zocCheck(u, path);
-  if (!units.includes(u) || u.wreck){ anim = null; changed(); return; }
+  if (!units.includes(u) || u.wreck){ anim = null; lostActive(u); changed(); return; }   // v2.16 (QC C1/H1): a ZoC kill ends the mover's activation
   u.q=end.q; u.r=end.r; u.f=end.f; u.left -= end.cost; u.stepped += steps; if (!end.min) checkRun(u);
   if (end.fall){ u.left = 0; u.fell = end.fall; fx({ type:"fall", id:u.id, levels:end.fall });
     log(`<span class="miss">${u.id} falls: ${end.fall} damage to every location.</span>`);
-    LOCS.forEach(l => damage(u, l, end.fall, "fall")); }
+    LOCS.forEach(l => damage(u, l, end.fall, "fall")); undoSnap = null;   // v2.16 (QC H2): falls deal damage, no undo
+    if (!units.includes(u) || u.wreck){ anim = null; lostActive(u); changed(); return; } }
   else if (end.min && legs(u)===2 && path.every(st=>st.f===path[0].f)) u.freeTurn = true;   // minimum move keeps its one turn
   anim = null; changed();
+}
+// v2.16 (QC C1/H1): the active unit was wrecked or destroyed during its own activation (ZoC fire, a fall): its activation ends
+// at once and play moves on, so a wreck can't keep acting and a lost infantry squad can't leave the turn stuck.
+function lostActive(u){
+  if (winner){ if (active === u) active = null; return; }
+  if (u.acted || u.team !== side) return;
+  active = u; log(`${u.id} is out of action: activation over.`); endActivation(); undoSnap = null;
 }
 // v0.48 (Dao): zone of control. A unit that starts a step in a hex next to an enemy and ends it in another hex next to that
 // same enemy gives it a free shot that draws no energy with its strongest weapon at range 1. Guesses: no arc needed; mover's Evasion = hexes moved so far.
@@ -983,6 +1005,7 @@ function zocCheck(u, path){
       const ev = (legs(u)===0?-2:legs(u)===1?-1:0) + evasionFor(steps);
       const tn = 6 + best.band + ev + (x.hp.head===0?2:0);
       const side = hitSide(x, {q:b.q, r:b.r, f:b.f}); const shots = NSHOTS(best.W, best.band);
+      undoSnap = null;   // v2.16 (QC H2): ZoC rolls dice, so the move can't be undone (no free re-roll)
       for (let s2=0; s2<shots; s2++){ const r = roll2();
         const line = `${x.id} zone-of-control ${best.W.name} vs ${u.id}: rolled ${r.a}+${r.b}=${r.t} vs TN ${tn} `;
         statShot(x.id, hits(r, tn));
@@ -995,7 +1018,7 @@ function zocCheck(u, path){
   }
 }
 function turn(dir){
-  const u = active; if (!u || anim || u.attacked || engaged(u) || !u.act || u.inf) return;
+  const u = active; if (!u || u.wreck || anim || u.attacked || engaged(u) || !u.act || u.inf) return;
   const prev = undoSnap, f0 = u.f; snap(`${teamName(u.team)} ${u.id.slice(1)} turned`);
   turnInner(u, dir); if (u.f === f0) undoSnap = prev;
 }
@@ -1010,6 +1033,7 @@ function turnInner(u, dir){
   u.left -= 1; checkRun(u); rot();
 }
 
+// ---- engine/api.js ----
 // ===================================================================================================
 // ENGINE API (v0.84, Dao: gameplay / UI / renderer split). The engine is everything above: rules, state, dice, bots.
 // It never touches the DOM or the canvas. UIs (ui/desktop.js, ui/phone.js) read Engine.snapshot() / Engine.query
@@ -1029,10 +1053,12 @@ const newSeed = () => Math.floor(Math.random() * CODE_N);
 let history = [];                                   // commands since the game started (for replays)
 function newGameCore(){
   dice = rng(Math.imul(seed + 1, 0x9E3779B1) ^ 0x5BD1E995);
-  [COLS, ROWS] = roster || setup === "skirmish" || setup === "city" || setup === "desert" || setup === "open" ? gridSize() : [18, 14];
+  [COLS, ROWS] = roster || setup === "skirmish" || setup === "city" || setup === "desert" || setup === "steppe" || setup === "open" ? gridSize() : [18, 14];
   stats = {}; statsT0 = Date.now(); curAtk = null;
   buildMap(seed); buildUnits(); round = 1; winner = null; result = null;
-  duelCap = ["A","B"].every(t => units.filter(u => u.team === t).length === 1) && !units.some(u => u.inf); logLines = []; undoSnap = null; active = null; target = null; fireSel.clear();
+  duelCap = ["A","B"].every(t => units.filter(u => u.team === t).length === 1) && !units.some(u => u.inf);
+  { const n = t => units.filter(u => u.team === t).length, same = n("A") === n("B") && !units.some(u => u.inf); teamRounds = !duelCap && same && n("A") === 4 ? 25 : !duelCap && same && n("A") === 2 ? 20 : 0; } logLines = []; undoSnap = null; active = null; target = null; fireSel.clear();
+  infOrder = { mode:"attack", hex:null };   // v2.16 (QC H3): the last game's infantry order must not leak into this one (replays)
   startRound(); selected = ready(side)[0];
   emit({ type:"newGame", setup, seed, code:codeOf(seed) });
 }
@@ -1099,6 +1125,7 @@ const Engine = {
   // Commands. Every state change goes through here. Returns true if something happened.
   do(c){
     const u = active || selected, before = logLines.length + "|" + (undoSnap && undoSnap.label);
+    if (!c || typeof c.type !== "string" || (c.type === "action" && !["advance","hold","jump"].includes(c.act))) return false;   // v2.16 (QC M1): bad commands stay out of the history
     if (c.type !== "newGame") history.push(JSON.parse(JSON.stringify(c)));
     switch (c.type){
       case "newGame": if (c.setup) setup = c.setup; seed = c.seed != null ? ((c.seed >>> 0) % CODE_N) : newSeed();
@@ -1109,7 +1136,7 @@ const Engine = {
       case "move": moveTo(c.q, c.r); break;
       case "step": stepUnit(c.dir); break;
       case "turn": turn(c.dir); break;
-      case "target": { const x = unitById(c.id); if (active && x){ if (!active.attacked) setTarget(active, x); }
+      case "target": { const x = unitById(c.id); if (active && x){ if (!active.attacked && (x.team !== active.team || x.wreck)) setTarget(active, x); }
                        else if (selected && selected.inf){ target = x; infOrder.hex = null; } break; }
       case "clearTarget": target = null; break;
       case "toggleWeapon": toggleWeapon(c.mount, c.on); break;
@@ -1121,7 +1148,7 @@ const Engine = {
       case "undo": undo(); break;
       case "infMode": infOrder.mode = c.mode; break;
       case "infHex": infOrder.hex = c.q == null ? null : tile(c.q, c.r); if (infOrder.hex) target = null; break;
-      case "infGo": infantryOrder(side, infOrder.mode, target && target.team!==side && !target.wreck ? target : null, target ? null : infOrder.hex); break;
+      case "infGo": if (active) break; infantryOrder(side, infOrder.mode, target && target.team!==side && !target.wreck ? target : null, target ? null : infOrder.hex); break;
       default: console.warn("Engine.do: unknown command", c); return false;
     }
     changed(); return true;
@@ -1154,7 +1181,7 @@ const Engine = {
   // Plain snapshot of the game for UIs (no live references).
   snapshot(){
     const a = active, t = target;
-    return { setup, seed, code:codeOf(seed), roster, round, side, firstSide, winner, result, duelCap, roundCap: duelCap ? DUEL_ROUNDS : null, score: { A: dmgScore("A"), B: dmgScore("B") }, losMode,
+    return { setup, seed, code:codeOf(seed), roster, round, side, firstSide, winner, result, duelCap, roundCap: roundCapNow() || null, teamRounds, score: { A: dmgScore("A"), B: dmgScore("B") }, losMode,
       units: units.map(plainUnit), active: a ? a.id : null, selected: selected ? selected.id : null, target: t ? t.id : null,
       fireSel: [...fireSel], infOrder: { mode: infOrder.mode, hex: infOrder.hex ? { q:infOrder.hex.q, r:infOrder.hex.r } : null },
       log: logLines.slice(), undo: undoSnap && !winner ? undoSnap.label : null, readyLeft: ready(side).length,
@@ -1163,6 +1190,8 @@ const Engine = {
   },
 };
 const CITY = { ra:0, sa:0 };   // road offsets of the current city map (passed to renderers as map meta)
+
+// ---- engine/map_city.js ----
 // =================== Night city map (design thread, 2026-12-13; Dao) ===================
 // v0.83: merged into the core from design/gen/city.js (game side only; the art reads CITY through the renderer's map meta).
 //  - TER gains road (open ground), bldg (a raised hex: jets only, onto the roof; LOS and jet limits come from elevation).
@@ -1234,7 +1263,7 @@ buildUnits = function(){
   infStart = { A: units.filter(x=>x.inf&&x.team==="A").length, B: units.filter(x=>x.inf&&x.team==="B").length };   // v1.63: roster infantry in the city
 };
 
-
+// ---- engine/mapgen_rules.js ----
 // =================== Map generation rules (Dao, 2026-12-14, "too many trees"; design/mapgen) ===================
 // Wraps buildMap after the city override. Hills, lakes, rough and roads come from the existing generator; this pass
 // replaces the woods (skirmish) and the blocks/park (city). Same seed -> same map. Rules (also in design/mapgen/RULES.md):
@@ -1254,6 +1283,10 @@ buildUnits = function(){
 const MAPGEN = { size:[4,10], gap:2, cover:0.15, centreR:4, centreMax:6, spacing:5, deployClear:2 };
 function mapgenSpots(){
   // where buildUnits will put the suits (roster line, or the default 4v4); good enough for keeping zones clear
+  // v2.16 (QC M2): with an infantry platoon, use placeRoster's own slots (6 squads = one cluster), not one slot per squad
+  if (roster && [...roster.A, ...roster.B].some(n => CLASSES[n]?.inf)){ const out = [];
+    placeRoster((t, i, name, col, row) => { let b = null, bd = 1e9; for (const x of map.values()){ const d = (x.col-col)**2 + (x.row-row)**2; if (d < bd){ bd = d; b = x; } } out.push(b); });
+    return out; }
   const out = [], n = roster ? Math.max(roster.A.length, roster.B.length) : 4;
   for (const team of ["A","B"]) for (let i = 0; i < n; i++){
     let row, col;
@@ -1475,8 +1508,8 @@ function mapgenCity(s){
     if (ws && ws.ok && tile(tgt.q,tgt.r).elev - tile(u.q,u.r).elev >= 2){
       ws.parts = [...ws.parts, ["target on high ground", 1]]; ws.tn = Math.min(12, ws.parts.reduce((s,p)=>s+p[1], 0)); }
     return ws; }; }
-// /mapgen_rules.js
-// desert.js (prototype/mapgen/desert.js, re-pasted by sim/pastedesert.py)
+
+// ---- engine/map_desert.js ----
 // =================== Desert map (Dao, 2026-12-15; rules design/mapgen/DESERT_RULES.md; prototype thread owns this file) ===================
 // setup "desert": buildMap leaves the board flat open, then this pass builds it. Same seed -> same map. Uses only existing
 // terrain (open, rough, light woods = cactus field, water = oasis). The 3D renderer reads meta.theme = "desert".
@@ -1613,8 +1646,113 @@ function mapgenDesert(s){
 }
 { const buildMapPrev = buildMap;
   buildMap = function(s){ buildMapPrev(s); if (setup === "desert") mapgenDesert(s); }; }
-// /desert.js
 
+// ---- engine/map_steppe.js ----
+// =================== Steppe map (Dao, 2026-12-16; rules design/mapgen/STEPPE_RULES.md) ===================
+// setup "steppe": buildMap leaves the board flat open, then this pass builds it. Same seed -> same map. Uses only existing
+// terrain (open, rough, water). The 3D renderer reads meta.theme = "steppe".
+//  S1 mirrored through the centre (point mirror q,r -> -q,-r), so both halves get the same features and heights
+//  S2 heights 0 and 1 only: broad, low level-1 rises (grown blobs of 6-20 hexes, spread over the board, 3+ apart), 15-30% of the board
+//  S3 a river 1 hex wide (water, elev -1, normal water rules): the main channel runs edge to edge through the centre,
+//     between the two deployment zones, and meanders (no straight run over 3 hexes)
+//  S4 1-2 branches per half (mirrored): 3-8 hexes (3-5 on the small 1v1/2v2 board), leave the main channel and run to the board edge or stop inland
+//  S5 the river never touches itself: a water hex only borders the water hexes before and after it (and its branch joins)
+//  S6 banks: every hex next to water is level 0, so no step is ever 2 levels (no cliffs anywhere on this map)
+//  S7 rough 3-5%: stony ground, mostly on the rises; no woods, no buildings
+//  S8 deployment hexes and 2 around them: no water; the river stays 3+ hexes from every deployment hex
+const STEPPE_GEN = { tries: 60 };
+function mapgenSteppe(s){
+  const all = [...map.values()], N = all.length, O = tile(0, 0), RAD = mapRadius(), sp = mapgenSpots();
+  const M = t => tile(-t.q, -t.r), nbs = t => DIRS.map(([dq,dr]) => tile(t.q+dq, t.r+dr)).filter(Boolean);
+  const DD = new Map(all.map(t => [t, Math.min(...sp.map(u => hexDist(u, t)))])), dDep = t => DD.get(t);
+  const half = all.filter(t => t.q > 0 || (t.q === 0 && t.r > 0));
+  const midC = (COLS - 1)/2, midR = (ROWS - 1)/2;
+  const reset = () => { for (const t of all){ t.elev = 0; t.ter = "open"; } };
+  let best = null;
+  for (let tr = 0; tr < STEPPE_GEN.tries; tr++){
+    reset(); const R = rng((s ^ 0x57E99E ^ (tr * 0x9E3779B1)) >>> 0);
+    const pairSet = (t, f) => { f(t); const m = M(t); if (m !== t) f(m); };
+    const fail = k => { if (window.CM_STEPPE_DEBUG){ const D = window.__stpDbg = window.__stpDbg || {}; D[k] = (D[k]||0) + 1; } };
+    // ---- S3 main channel: centre -> an edge hex on the "top" side (between the deployment zones), mirrored to the bottom ----
+    const water = new Set([O]);
+    const edge = all.filter(t => hexDist(t, O) === RAD && t.row < midR && Math.abs(t.col - midC) <= COLS*0.2);
+    if (!edge.length){ fail('edge'); continue; }
+    const T = edge[Math.floor(R()*edge.length)];
+    // ok(n, prev): n may join the river after prev without touching any other water or its mirror (S5), and keeps clear of deployment (S8)
+    const okStep = (n, prev, extra) => n && !water.has(n) && !(extra && extra.has(n)) && n !== M(n) && dDep(n) >= 3 && dDep(M(n)) >= 3 &&
+      nbs(n).every(x => x === prev || (!water.has(x) && !(extra && extra.has(x)) && !water.has(M(x)) && !(extra && extra.has(M(x))))) &&
+      !water.has(M(n)) && !nbs(M(n)).some(x => x !== M(prev) && (water.has(x) || (extra && extra.has(x))));
+    const main = [O]; let cur = O, lastDir = -1, run = 0, ok = true;
+    for (let k = 0; k < RAD*4 && hexDist(cur, O) < RAD; k++){
+      const cand = [];
+      DIRS.forEach((d, i) => { const n = tile(cur.q + d[0], cur.r + d[1]); if (!okStep(n, cur)) return;
+        const gain = hexDist(cur, T) - hexDist(n, T); if (gain < 0) return;                       // never walk away from the mouth
+        if (i === lastDir && run >= 3) return;                                                     // meander: no straight run over 3
+        let w = gain > 0 ? 3 : 0.9; if (i === lastDir) w *= 0.55; cand.push({ n, i, w }); });
+      if (!cand.length){ ok = false; break; }
+      let r = R()*cand.reduce((a, c) => a + c.w, 0), pick = cand[0]; for (const c of cand){ r -= c.w; if (r <= 0){ pick = c; break; } }
+      run = pick.i === lastDir ? run + 1 : 1; lastDir = pick.i; cur = pick.n; main.push(cur); water.add(cur); water.add(M(cur)); }
+    if (!ok || hexDist(cur, O) < RAD){ fail('main'); continue; }
+    // ---- S4 branches: from a main-channel hex at least 3 from the centre, away toward the edge on a deployment-free side ----
+    const nBr = 1 + (R() < 0.55 ? 1 : 0); let made = 0;
+    for (let k = 0; k < 80 && made < nBr; k++){
+      const bi = 3 + Math.floor(R()*(main.length - 5)); if (bi >= main.length - 1) continue;
+      const B = main[bi], prevB = main[bi - 1], nextB = main[bi + 1], len = 3 + Math.floor(R()*(RAD >= 11 ? 6 : 3)), side = R() < 0.5 ? 1 : -1;
+      const br = new Set(), path = []; let c = B, ld = -1, rn = 0, good = true;
+      for (let j = 0; j < len; j++){
+        const cand = [];
+        DIRS.forEach((d, i) => { const n = tile(c.q + d[0], c.r + d[1]);
+          if (!n || water.has(n) || br.has(n) || n === M(n) || dDep(n) < 3 || dDep(M(n)) < 3) return;
+          // touches only c (or B's own hex on the first step); never the main channel's neighbours of B, never other water or its mirror
+          if (nbs(n).some(x => x !== c && (water.has(x) || br.has(x)))) return;
+          if (nbs(M(n)).some(x => x !== M(c) && (water.has(x) || br.has(M(x)) || water.has(M(x)))) || water.has(M(n))) return;
+          if (j === 0 && (hexDist(n, prevB) < 2 || hexDist(n, nextB) < 2)) return;                 // a real fork, not a bulge
+          const out = hexDist(n, O) - hexDist(c, O); if (out < 0) return;                          // branches run outward
+          if (i === ld && rn >= 3) return;
+          const sideK = Math.sign((n.col - c.col)*side) || 0;
+          let w = (out > 0 ? 2 : 0.8)*(1 + 0.6*sideK); if (i === ld) w *= 0.6; if (w > 0) cand.push({ n, i, w }); });
+        if (!cand.length){ if (j < 3) good = false; break; }
+        let r = R()*cand.reduce((a, q) => a + q.w, 0), pick = cand[0]; for (const q of cand){ r -= q.w; if (r <= 0){ pick = q; break; } }
+        rn = pick.i === ld ? rn + 1 : 1; ld = pick.i; c = pick.n; br.add(c); path.push(c);
+        if (hexDist(c, O) >= RAD) break; }
+      if (!good || path.length < 3) continue;
+      for (const t of path){ water.add(t); water.add(M(t)); } made++; }
+    if (!made){ fail('branch'); continue; }
+    for (const t of water){ t.ter = "water"; t.elev = -1; }
+    const nearW = t => t.ter === "water" || nbs(t).some(n => n.ter === "water");
+    // ---- S2 rises: grow mirrored level-1 blobs away from the banks until 15-30% of the board is level 1 ----
+    const target = 0.15 + R()*0.13, lv1 = () => all.filter(t => t.elev === 1).length/N;
+    for (let k = 0; k < 120 && lv1() < target; k++){
+      const a = half[Math.floor(R()*half.length)]; if (nearW(a) || nearW(M(a)) || a.elev === 1) continue;
+      if ((hexDist(a, O) > RAD - 3 && R() < 0.75) || all.some(t => t.elev === 1 && hexDist(t, a) < 3)) continue;   // spread out, not all hugging the edge
+      const rr = 2 + Math.floor(R()*2);
+      const pool = all.filter(t => hexDist(t, a) <= rr + 1 && !nearW(t) && !nearW(M(t)) && hexDist(t, M(t)) > 2 && (t.q > 0 || (t.q === 0 && t.r > 0)));
+      if (pool.length < 6) continue;
+      const cells = mapgenGrowCompact(pool, 6 + Math.floor(R()*13), R);
+      for (const t of cells) pairSet(t, x => { x.elev = 1; }); }
+    // soften: a level-0 dimple inside a rise (5+ raised neighbours, not a bank) fills in; a lone raised hex drops
+    for (const t of half){ if (nearW(t) || nearW(M(t))) continue; const up = nbs(t).filter(n => n.elev === 1).length;
+      if (t.elev === 0 && up >= 5) pairSet(t, x => { x.elev = 1; }); else if (t.elev === 1 && up === 0) pairSet(t, x => { x.elev = 0; }); }
+    // ---- S7 rough: stony ground, 3-5%, mostly on the rises ----
+    const rTarget = Math.round(N*(0.03 + R()*0.02)/2); let rough = 0;
+    for (let k = 0; k < 5000 && rough < rTarget; k++){ const t = half[Math.floor(R()*half.length)];
+      if (t.ter !== "open" || dDep(t) <= 2 || dDep(M(t)) <= 2 || R()*4 > (t.elev === 1 ? 4 : 0.5)) continue;
+      pairSet(t, x => { x.ter = "rough"; }); rough++; }
+    // ---- checks: S6 no 2-level steps, S8 deployment zone dry, S2 share ----
+    const steps = all.every(t => nbs(t).every(n => Math.abs(n.elev - t.elev) < 2));
+    const zone = all.every(t => dDep(t) > 2 || t.ter !== "water");
+    const sh = lv1(), err = sh < 0.15 ? 0.15 - sh : sh > 0.3 ? sh - 0.3 : 0;
+    if (!steps){ fail('steps'); continue; } if (!zone){ fail('zone'); continue; }
+    const snap = all.map(t => [t.elev, t.ter]);
+    if (!best || err < best.err) best = { err, snap };
+    if (err === 0) break;
+  }
+  if (best) all.forEach((t, i) => { [t.elev, t.ter] = best.snap[i]; });
+}
+{ const buildMapPrev = buildMap;
+  buildMap = function(s){ buildMapPrev(s); if (setup === "steppe") mapgenSteppe(s); }; }
+
+// ---- engine/test_hook.js ----
 // test hook
 window.__cs = { play(v, sd){ Engine.do({ type:"newGame", setup:v, seed:sd }); }, setFire(a){ fireSel = new Set(a); }, meleeState, get units(){return units;}, get side(){return side;}, get active(){return active;}, get round(){return round;}, get winner(){return winner;},
   get log(){return logLines;}, set target(v){target=v; fireSel=new Set(["la","ra","back"]); changed();}, set selected(v){selected=v; changed();}, Engine,
@@ -7769,7 +7907,7 @@ function h3dLoadSet(D){
         const io = c.o + c.nv*9 + ((c.nv*9) % 2), idx = new Uint16Array(buf, io, c.ni);
         const g = new THREE.BufferGeometry();
         const p = new Float32Array(c.nv*3); for (let i = 0; i < p.length; i++) p[i] = pos[i]/M.qp;
-        g.setAttribute("position", new THREE.BufferAttribute(p, 3));
+        g.setAttribute("position", new THREE.BufferAttribute(p, 3)); g.setAttribute("aRest", g.attributes.position);   /* same buffer; merged twins keep the rest pose here, so scorch, camo and wear stay put on posed parts */
         g.setAttribute("normal", new THREE.Int8BufferAttribute(new Int8Array(nrm), 3, true));
         g.setIndex(new THREE.BufferAttribute(new Uint16Array(idx), 1)); g.computeBoundingSphere();
         return { geo: g, loc: c.loc, mat: c.mat, show: c.show, hide: c.hide, seg: c.seg };
@@ -7898,7 +8036,8 @@ function h3dBuildUnit(u){
     body.add(inf.mr, inf.so, inf.wk[0], inf.wk[1]); inf.mr.add(inf.lsr); inf.wk[0].visible = inf.wk[1].visible = false;
     for (const w of Object.keys(M.anim.wheels || {})){ const g = new THREE.Group(); inf.mr.add(g); inf.wheels[w] = g; } }
   for (const c of M.chunks){
-    const vis = c.show ? act.has(c.show) && !(c.loc && act.has(c.loc + "_off")) : !c.hide.some(x => act.has(x)); if (!vis) continue;
+    const kd = c.loc && (act.has(c.loc + "_dmg") || act.has(c.loc + "_dead")), off = c.loc && act.has(c.loc + "_off");   /* armor kit: a damaged location shows the damaged kit (Dao 2026-12-16), if the pack has one */
+    const vis = c.show ? (c.show.startsWith("kitd_") ? act.has("kit_" + c.show.slice(5)) && kd && !off : act.has(c.show) && !off && !(kd && c.show.startsWith("kit_") && (M.deltas || []).includes("kitd_" + c.show.slice(4)))) : !c.hide.some(x => act.has(x)); if (!vis) continue;
     const mesh = new THREE.Mesh(c.geo, h3dMat(c.mat, u.team, dim, u.id, name)); mesh.userData.hm = [c.mat, name]; mesh.castShadow = !(H3D.matDefs[c.mat] && H3D.matDefs[c.mat].a < 1); mesh.receiveShadow = true;
     const grp = !rigged || !c.seg ? upper : c.seg === "turret" ? turret : c.seg === "arm" ? arms[c.loc].g : c.seg === "blade" ? arms[c.loc].bg : segs[c.loc + c.seg];
     const ig = inf && c.seg ? (c.seg === "mr" ? inf.mr : c.seg === "lsr" ? inf.lsr : c.seg === "so" ? inf.so : c.seg === "wk1" ? inf.wk[0] : c.seg === "wk2" ? inf.wk[1] : inf.wheels[c.seg]) : null;
@@ -8165,7 +8304,7 @@ const h3dElevOf = t => !t ? H3D.oobE : t.ter === "bldg" ? 0 : t.elev;
    colour, so the cost per pixel is one texture read however many lamps there are, and every lamp looks the same from any camera position. */
 /* Map theme (Dao 2026-12-14: desert tile set). "desert" = yellow sand drifts low, orange hard mesa rock high and on slopes, scrub instead of woods, palms and a green fringe at water (oasis), warm sun.
    Set from the map's meta.theme, or window.CM_THEME in test pages. Desktop look only for now. */
-H3D.theme = ""; H3D.desU = { value: 0 };
+H3D.theme = ""; H3D.desU = { value: 0 }; H3D.stpU = { value: 0 };   /* steppe (Dao 2026-12-16): grassland theme, see h3dSteppe* */
 H3D.lampU = { t: { value: null }, b: { value: new THREE.Vector4(0, 0, 0, 0) } };
 /* Unit headlights at night (Dao approved the fidelity list item "dynamic night lighting", 2026-12-14): up to 8 cones, xyz = lamp position and w = strength (0 = off), direction in uHeadD.
    Evaluated in the same shader block as the baked lamps as plain diffuse light (no shadows), so they light ground, walls, props and other suits without using the 6 pooled effect lights. */
@@ -8222,14 +8361,14 @@ function h3dGroundMat(night, city){
   const m = new THREE.MeshStandardMaterial({ roughness: 0.96, metalness: 0 }), U = {
     tG: { value: h3dGTex("grass") }, tR: { value: h3dGTex("rough") }, tA: { value: h3dGTex("asphalt") }, tC: { value: h3dGTex("concrete") },
     tM: { value: h3dGTex("mud") }, tF: { value: h3dGTex("forest") }, tK: { value: h3dGTex("rock") }, uPaint: H3D.paintU || (H3D.paintU = { value: null }), uDecalB: H3D.decalB || (H3D.decalB = { value: new THREE.Vector4(0, 0, 1, 1) }),
-    uGrid: { value: night ? new THREE.Vector4(0.55, 0.62, 0.85, 0.35) : new THREE.Vector4(0.05, 0.06, 0.03, 0.55) }, uRock: { value: city ? 0 : 1 }, uSel: H3D.selU, uHolo: H3D.holoU, uSelP: H3D.selPU, uBoard: H3D.boardU, uMove: H3D.moveU, uDes: H3D.desU, uDecal: H3D.decalU || (H3D.decalU = { value: null }), uStreet: h3dStreetU().map, uStreetS: h3dStreetU().shade, uStreetB: h3dStreetU().b };
+    uGrid: { value: night ? new THREE.Vector4(0.55, 0.62, 0.85, 0.35) : new THREE.Vector4(0.05, 0.06, 0.03, 0.55) }, uRock: { value: city ? 0 : 1 }, uSel: H3D.selU, uHolo: H3D.holoU, uSelP: H3D.selPU, uBoard: H3D.boardU, uMove: H3D.moveU, uDes: H3D.desU, uStp: H3D.stpU, uDecal: H3D.decalU || (H3D.decalU = { value: null }), uStreet: h3dStreetU().map, uStreetS: h3dStreetU().shade, uStreetB: h3dStreetU().b };
   if (city && H3D.street && H3D.street.sd) U.uGrid.value.set(0, 0, 0, 0);   /* city streets: no always-on hex lines (as Desktop); the hologram grid still shows with a move */
   m.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, U);
     sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute vec4 s1; attribute vec4 s2; varying vec4 vS1; varying vec4 vS2; varying vec3 vW; varying vec3 vNw;")
       .replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\nvS1 = s1; vS2 = s2; vW = (modelMatrix*vec4(transformed, 1.0)).xyz; vNw = normalize(mat3(modelMatrix)*objectNormal);");
     sh.fragmentShader = sh.fragmentShader.replace("#include <common>", `#include <common>
-uniform sampler2D tG, tR, tA, tC, tM, tF, tK, uPaint, uStreet, uStreetS, uDecal; uniform vec4 uStreetB, uDecalB, uGrid, uHolo, uSelP, uBoard; uniform float uMove, uDes; uniform float uRock, uSel; varying vec4 vS1; varying vec4 vS2; varying vec3 vW; varying vec3 vNw;
+uniform sampler2D tG, tR, tA, tC, tM, tF, tK, uPaint, uStreet, uStreetS, uDecal; uniform vec4 uStreetB, uDecalB, uGrid, uHolo, uSelP, uBoard; uniform float uMove, uDes, uStp; uniform float uRock, uSel; varying vec4 vS1; varying vec4 vS2; varying vec3 vW; varying vec3 vNw;
 float hexEdge(vec2 p){ const float M = ${H3D_M.toFixed(3)};
   float qf = p.x/(M*1.5), rf = p.y/(M*1.7320508) - qf*0.5; vec3 cu = vec3(qf, rf, -qf - rf), rc = floor(cu + 0.5), df = abs(rc - cu);
   if (df.x > df.y && df.x > df.z) rc.x = -rc.y - rc.z; else if (df.y > df.z) rc.y = -rc.x - rc.z;
@@ -8247,7 +8386,7 @@ vec4 hexAx(vec2 p){ const float M = ${H3D_M.toFixed(3)};                        
   vec3 col = (texture2D(tG, uv).rgb*w0 + texture2D(tR, uv).rgb*w1 + texture2D(tA, uv).rgb*w2 + texture2D(tC, uv).rgb*w3
             + texture2D(tM, uv).rgb*w4 + texture2D(tF, uv).rgb*w5)/ws;
   col *= 0.86 + 0.28*texture2D(tG, uvL).g;                                          // large-scale tone variation
-  float rk = uRock*smoothstep(0.22, 0.4, 1.0 - vNw.y); col = mix(col, texture2D(tK, uv*0.8).rgb, rk);
+  float rk = uRock*(1.0 - uStp)*smoothstep(0.22, 0.4, 1.0 - vNw.y); col = mix(col, texture2D(tK, uv*0.8).rgb, rk);
   if (uDes > 0.5){                                     /* Mobile desert (Dao 2026-12-15): the same picture as Desktop from the textures already bound: sand low, orange mesa high and on slopes */
     float klum = dot(texture2D(tK, uv*0.8).rgb, vec3(0.33)), rlum = texture2D(tR, uv*1.7).g;
     float hm = smoothstep(1.1, 3.0, vW.y + (n1 - 0.5)*1.8), hard = clamp(max(max(hm, rk), w1/ws*0.9), 0.0, 1.0);
@@ -8256,6 +8395,13 @@ vec4 hexAx(vec2 p){ const float M = ${H3D_M.toFixed(3)};                        
     float band = 0.5 + 0.5*sin((vW.y*2.4 + n1*1.3)*6.2832);
     vec3 mesa = mix(vec3(0.56, 0.22, 0.10), vec3(0.80, 0.40, 0.17), mix(n1, band, rk))*(0.5 + 1.2*klum);
     col = mix(sand, mesa, hard); col = mix(col, vec3(0.24, 0.32, 0.13)*(0.7 + 0.6*rlum), smoothstep(0.1, 0.5, w4/ws)*0.7); }
+  if (uStp > 0.5){                                     /* Mobile steppe: the Desktop colours from the grass texture's own light and dark */
+    float glum = dot(texture2D(tG, uv).rgb, vec3(0.3, 0.59, 0.11)), moist = smoothstep(0.02, 0.3, w4/ws) + (1.0 - smoothstep(-0.2, 0.9, vW.y))*0.5;
+    float dn = (0.5 + 0.2*sin(vW.x*0.045 + 1.7*sin(vW.z*0.031)) + 0.2*sin(vW.z*0.052 + 1.9*sin(vW.x*0.027 + 1.0)) + 0.1*sin((vW.x + vW.z)*0.11)) + (n1 - 0.5)*0.12, dry = clamp(smoothstep(0.5, 0.8, dn) + smoothstep(0.5, 1.8, vW.y)*0.4 - moist*0.9, 0.0, 1.0);
+    vec3 tint = mix(vec3(0.34, 0.50, 0.13), vec3(0.64, 0.53, 0.24), dry); tint = mix(tint, vec3(0.82, 0.72, 0.46), smoothstep(0.7, 0.9, dn)*dry*0.5);
+    vec3 g = tint*clamp(0.45 + glum*2.2, 0.5, 1.5); float gw = clamp((w0 + w5)/ws, 0.0, 1.0);
+    vec3 st = mix(vec3(0.50, 0.48, 0.42), vec3(0.62, 0.58, 0.48), n2)*(0.6 + 0.9*dot(texture2D(tR, uv).rgb, vec3(0.33)));
+    col = mix(col, g, gw); col = mix(col, st, clamp(w1/ws, 0.0, 1.0)*0.85); }
   { vec3 pt = texture2D(uPaint, (vW.xz - uDecalB.xy)/uDecalB.zw).rgb;              // Mobile: worn paths, litter, puddles (Dao picked the cheap items for Mobile)
     if (pt.r + pt.g + pt.b > 0.004){ float pn = texture2D(tR, vW.xz/9.0).r;
       float pw = smoothstep(0.22, 0.62, pt.r + (pn - 0.5)*0.5); col = mix(col, mix(texture2D(tM, uv*1.3).rgb*vec3(1.12, 1.04, 0.92), col*vec3(0.8, 0.74, 0.62), uDes), pw*0.85);   /* desert: packed sand, not dark mud */
@@ -8316,13 +8462,13 @@ function h3dTexU(){
 function h3dGroundMatMax(night, city){
   const TU = h3dTexU(), m = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0 }), U = {
     tUA: { value: TU.arr }, tUN: { value: TU.nrm }, uDecal: H3D.decalU || (H3D.decalU = { value: null }), uDecalB: H3D.decalB || (H3D.decalB = { value: new THREE.Vector4(0, 0, 1, 1) }), uPaint: H3D.paintU || (H3D.paintU = { value: null }),
-    uGrid: { value: city ? new THREE.Vector4(0, 0, 0, 0) /* Dao: no always-on hex lines in the Desktop city; the hologram grid still shows with a move */ : night ? new THREE.Vector4(0.55, 0.62, 0.85, 0.35) : new THREE.Vector4(0.05, 0.06, 0.03, 0.55) }, uRock: { value: city ? 0 : 1 }, uSel: H3D.selU, uHolo: H3D.holoU, uSelP: H3D.selPU, uBoard: H3D.boardU, uMove: H3D.moveU, uStreet: h3dStreetU().map, uStreetS: h3dStreetU().shade, uStreetB: h3dStreetU().b, uLampT: H3D.lampU.t, uLampB: H3D.lampU.b, uHeadP: H3D.headU.p, uHeadD: H3D.headU.d, uDes: H3D.desU };
+    uGrid: { value: city ? new THREE.Vector4(0, 0, 0, 0) /* Dao: no always-on hex lines in the Desktop city; the hologram grid still shows with a move */ : night ? new THREE.Vector4(0.55, 0.62, 0.85, 0.35) : new THREE.Vector4(0.05, 0.06, 0.03, 0.55) }, uRock: { value: city ? 0 : 1 }, uSel: H3D.selU, uHolo: H3D.holoU, uSelP: H3D.selPU, uBoard: H3D.boardU, uMove: H3D.moveU, uStreet: h3dStreetU().map, uStreetS: h3dStreetU().shade, uStreetB: h3dStreetU().b, uLampT: H3D.lampU.t, uLampB: H3D.lampU.b, uHeadP: H3D.headU.p, uHeadD: H3D.headU.d, uDes: H3D.desU, uStp: H3D.stpU };
   m.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, U);
     sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute vec4 s1; attribute vec4 s2; varying vec4 vS1; varying vec4 vS2; varying vec3 vW; varying vec3 vNw;")
       .replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\nvS1 = s1; vS2 = s2; vW = (modelMatrix*vec4(transformed, 1.0)).xyz; vNw = normalize(mat3(modelMatrix)*objectNormal);");
     sh.fragmentShader = sh.fragmentShader.replace("#include <common>", `#include <common>
-uniform highp sampler2DArray tUA, tUN; uniform sampler2D uDecal, uPaint, uStreet, uStreetS, uLampT; uniform vec4 uStreetB, uLampB; uniform vec4 uHeadP[8], uHeadD[8]; uniform vec4 uDecalB; uniform vec4 uGrid, uHolo, uSelP, uBoard; uniform float uRock, uSel, uMove, uDes; varying vec4 vS1; varying vec4 vS2; varying vec3 vW; varying vec3 vNw;
+uniform highp sampler2DArray tUA, tUN; uniform sampler2D uDecal, uPaint, uStreet, uStreetS, uLampT; uniform vec4 uStreetB, uLampB; uniform vec4 uHeadP[8], uHeadD[8]; uniform vec4 uDecalB; uniform vec4 uGrid, uHolo, uSelP, uBoard; uniform float uRock, uSel, uMove, uDes, uStp; varying vec4 vS1; varying vec4 vS2; varying vec3 vW; varying vec3 vNw;
 vec3 gN; float gR;
 float hexEdge(vec2 p){ const float M = ${H3D_M.toFixed(3)};
   float qf = p.x/(M*1.5), rf = p.y/(M*1.7320508) - qf*0.5; vec3 cu = vec3(qf, rf, -qf - rf), rc = floor(cu + 0.5), df = abs(rc - cu);
@@ -8340,7 +8486,7 @@ float vnoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0 - 2.0*f);
   vec2 uv = vW.xz/4.0, uv2 = mat2(0.788, -0.616, 0.616, 0.788)*uv*0.61 + vec2(0.37, 0.71);
   float mn = vnoise(vW.xz*0.06) *0.65 + vnoise(vW.xz*0.21)*0.35, n1 = vnoise(vW.xz*0.045 + 7.0), n2 = vnoise(vW.xz*0.07 - 3.0);
   float L[7]; L[0] = pow(vS1.x, 1.6); L[1] = pow(vS1.y*(0.6 + 0.9*n2), 1.6); L[5] = pow(vS1.z, 4.0); L[6] = pow(vS1.w, 4.0); L[3] = pow(vS2.x*(0.7 + 0.6*n1), 1.6); L[2] = pow(vS2.y*(0.6 + 0.9*n1), 1.6);
-  float rk = uRock*smoothstep(0.22, 0.4, 1.0 - vNw.y); L[4] = 0.0;
+  float rk = uRock*(1.0 - uStp)*smoothstep(0.22, 0.4, 1.0 - vNw.y); L[4] = 0.0;   /* steppe: gentle grassy slopes, no rock faces */
   float ls = max(1e-4, L[0] + L[1] + L[2] + L[3] + L[5] + L[6]); for (int i = 0; i < 7; i++) L[i] = L[i]/ls*(1.0 - rk); L[4] = rk;
   vec3 NT[7]; float A[7], am = -1.0;
   for (int i = 0; i < 7; i++){ NT[i] = vec3(0.5); A[i] = -9.0; if (L[i] > 0.003){ NT[i] = texture(tUN, vec3(uv, float(i))).rgb; A[i] = L[i] + NT[i].b*0.45; am = max(am, A[i]); } }
@@ -8361,6 +8507,19 @@ float vnoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0 - 2.0*f);
     mesa = mix(mesa, vec3(0.74, 0.52, 0.30)*(0.6 + 0.9*hlum), (1.0 - rk)*(1.0 - hm)*0.6);   /* low hardpan (rough hexes): paler, gravelly */
     col = mix(sand, mesa, hard); nn = mix(nn*0.2 + rd*cos(rph)*0.22*smoothstep(-0.3, 0.9, sin(rph + 1.2)), nn, hard);
     float damp = smoothstep(0.04, 0.45, L[3]); col = mix(col, mix(col*vec3(0.55, 0.52, 0.45), vec3(0.22, 0.30, 0.12)*(0.7 + 0.6*hlum), smoothstep(0.3, 0.7, vnoise(vW.xz*0.8 + 1.0))*0.75), damp); }
+  if (uStp > 0.5){                                     /* steppe (Dao 2026-12-16): late-summer grassland. Green in the damp low ground by the river, gold and straw
+                                                          drifting over the rises; the grass texture keeps its detail (only its colour changes) */
+    float glum = dot(col, vec3(0.3, 0.59, 0.11)), moist = smoothstep(0.02, 0.3, L[3]) + (1.0 - smoothstep(-0.2, 0.9, vW.y))*0.45;
+    float dn = (0.5 + 0.2*sin(vW.x*0.045 + 1.7*sin(vW.z*0.031)) + 0.2*sin(vW.z*0.052 + 1.9*sin(vW.x*0.027 + 1.0)) + 0.1*sin((vW.x + vW.z)*0.11)) + (vnoise(vW.xz*0.4 + 8.0) - 0.5)*0.12;
+    float dry = clamp(smoothstep(0.5, 0.8, dn) + smoothstep(0.5, 1.8, vW.y)*0.4 - moist*0.9, 0.0, 1.0);
+    vec3 tint = mix(vec3(0.34, 0.50, 0.13), vec3(0.64, 0.53, 0.24), dry);
+    tint = mix(tint, vec3(0.76, 0.68, 0.44), smoothstep(0.68, 0.88, dn)*dry*0.5);                     /* pale straw drifts */
+    tint *= 0.92 + 0.16*vnoise(vW.xz*1.3 + 2.0);
+    vec3 g = tint*clamp(0.42 + glum*2.3, 0.5, 1.55), gw = vec3(clamp(L[0] + L[2], 0.0, 1.0));
+    float slum = dot(texture(tUA, vec3(uv*1.2, 1.0)).rgb, vec3(0.33));
+    vec3 st = mix(vec3(0.45, 0.42, 0.34), vec3(0.58, 0.53, 0.41), vnoise(vW.xz*0.5))*(0.55 + 1.0*slum);  /* stony ground: grey gravel, a little lichen */
+    st = mix(st, vec3(0.62, 0.66, 0.42), smoothstep(0.7, 0.85, vnoise(vW.xz*2.3 + 5.0))*0.35);
+    col = mix(col, g, gw); col = mix(col, st, clamp(L[1], 0.0, 1.0)*0.7); }
   { vec3 pt = texture2D(uPaint, (vW.xz - uDecalB.xy)/uDecalB.zw).rgb;              // worn paths (R), leaf litter (G), puddles (B)
     if (pt.r + pt.g + pt.b > 0.004){ float pn = vnoise(vW.xz*0.9)*0.55 + vnoise(vW.xz*3.1)*0.45;
       float pw = smoothstep(0.22, 0.62, pt.r + (pn - 0.5)*0.42); vec4 dn = texture(tUN, vec3(uv*1.3, 3.0));
@@ -8457,15 +8616,18 @@ function h3dFoliageMax(G, props, map, noGrass = false){   // noGrass: Mobile get
     im.castShadow = shadow; im.receiveShadow = true; im.userData.noAO = true; G.add(im); (G.userData.noAO || (G.userData.noAO = [])).push(im); };
   // grass clumps: three crossed cards, normals straight up so they light like the ground they grow from
   const gq = []; for (let i = 0; i < 3; i++){ const a = i*Math.PI/3, r = V(Math.cos(a)*0.42, 0, Math.sin(a)*0.42); gq.push([V(0, 0.36, 0), r, V(0, 0.36, 0)]); }
-  const grassG = h3dCards(gq, () => V(0, 1, 0)), grassM = h3dFolMat("fol_grass", 0.09, 0.72), clumps = [], lush = [], des = H3D.theme === "desert", byWater = t => t.ter !== "water" && DIRS.some(d => { const n = rtile(t.q + d[0], t.r + d[1]); return n && n.ter === "water"; });
+  const grassG = h3dCards(gq, () => V(0, 1, 0)), grassM = h3dFolMat("fol_grass", 0.09, 0.72), clumps = [], lush = [], midG = [], stp = H3D.theme === "steppe", des = H3D.theme === "desert", byWater = t => t.ter !== "water" && DIRS.some(d => { const n = rtile(t.q + d[0], t.r + d[1]); return n && n.ter === "water"; });
   for (const t of map.values()){
-    const k = h3dGroundKind(t), oasis = des && byWater(t), n = oasis ? 30 : des ? (k === 0 ? 4 : k === 1 ? 3 : k === 5 ? 12 : 0) : k === 0 ? 34 : k === 1 ? 10 : k === 5 ? 8 : k === 4 ? 6 : 0; if (!n) continue; const c = h3dW(t.q, t.r, 0);
+    const k = h3dGroundKind(t), oasis = des && byWater(t), n = oasis ? 30 : des ? (k === 0 ? 4 : k === 1 ? 3 : k === 5 ? 12 : 0) : stp ? (k === 0 ? 30 : k === 1 ? 6 : 0) : k === 0 ? 34 : k === 1 ? 10 : k === 5 ? 8 : k === 4 ? 6 : 0; if (!n) continue; const c = h3dW(t.q, t.r, 0);
+    const wet = stp && byWater(t);
     for (let i = 0; i < n; i++){ const s = t.q*977 + t.r*131 + i*7.3, a = rnd(s)*6.28, d = Math.sqrt(rnd(s + 1))*H3D_M*1.02, x = c.x + Math.cos(a)*d, z = c.z + Math.sin(a)*d;
       if (Math.hypot(x - c.x, z - c.z) < 1.1 && rnd(s + 5) < 0.7) continue;      // keep the stand spot mostly clear
       if (H3D.paint){ const pt = H3D.paint.at(x, z); if (pt[0] > 0.3 + rnd(s + 6)*0.3 || pt[2] > 0.4) continue; }   // worn paths and puddles stay bare
+      if (stp){ const dn = h3dStpDry(x, z), dry = Math.max(0, Math.min(1, (dn - 0.5)/0.3 + (t.elev > 0 ? 0.4 : 0) - (wet ? 0.9 : 0)));
+        (dry > 0.55 ? clumps : dry > 0.2 ? midG : lush).push([x, h3dHf(x, z), z, (0.75 + rnd(s + 2)*0.85)*(wet ? 1.25 : 1), rnd(s + 3)*6.28]); continue; }
       (oasis ? lush : clumps).push([x, h3dHf(x, z), z, 0.6 + rnd(s + 2)*0.8, rnd(s + 3)*6.28]); } }
   const gpl = (o, v) => { o.position.set(v[0], v[1] - 0.03, v[2]); o.scale.set(v[3], v[3]*(0.8 + 0.4*rnd(v[4])), v[3]); o.rotation.set(0, v[4], 0); };
-  if (!noGrass){ place(grassG, grassM, clumps, false, gpl, des ? [1.5, 1.05, 0.4] : 0.62); place(grassG, grassM, lush, false, gpl, [0.55, 0.78, 0.4]); }   /* desert: sparse dry tufts, green only at the oasis */
+  if (!noGrass){ place(grassG, grassM, clumps, false, gpl, des ? [1.5, 1.05, 0.4] : stp ? [1.95, 1.55, 0.62] : 0.62); place(grassG, grassM, lush, false, gpl, stp ? [0.85, 1.1, 0.45] : [0.55, 0.78, 0.4]); if (midG.length) place(grassG, grassM, midG, false, gpl, [1.35, 1.3, 0.55]); }   /* steppe: gold, olive, green */   /* desert: sparse dry tufts, green only at the oasis */
   // broadleaf: trunk + branches + ~40 leaf-cluster cards around the crown lobes, normals from the lobe centre (soft, round shading)
   const hero = h3dFeat("trees"), trunkM = hero ? h3dPropMat(0x4a3828, 0.95) : new THREE.MeshStandardMaterial({ color: 0x4a3828, roughness: 0.95 });
   const lobes = hero ? [[0, 3.2, 0, 1.5], [0.95, 2.75, 0.35, 1.1], [-0.8, 2.9, -0.5, 1.15], [0.2, 4.15, -0.25, 1.05], [-0.35, 2.55, 0.9, 0.95], [0.6, 3.7, -0.85, 0.85], [-0.75, 3.8, 0.55, 0.8]]
@@ -8518,7 +8680,7 @@ function h3dFoliageMax(G, props, map, noGrass = false){   // noGrass: Mobile get
       const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(rnd(bs + 3)*6.28, rnd(bs + 4)*6.28, 0)); bq.push([c, V(0.42, 0, 0).applyQuaternion(q), V(0, 0.42, 0).applyQuaternion(q), 0.7 + 0.4*c.y]); }
     const bush = h3dCards(bq, p => p.clone().sub(V(0, 0.1, 0)).normalize()), bl = [];
     for (const t of map.values()){ if (t.ter === "bldg" || t.ter === "water" || t.art) continue; const c = h3dW(t.q, t.r, 0), H = tjHash(t.q*19 + 1, t.r*23 + 2);
-      const n = des ? (t.ter === "heavy" || t.ter === "light" ? 3 : (H % 3 === 0 ? 1 + H % 2 : 0)) : t.ter === "heavy" ? 5 : t.ter === "light" ? 3 : (H % 8 === 0 ? 1 : 0);
+      const n = stp ? 0 : des ? (t.ter === "heavy" || t.ter === "light" ? 3 : (H % 3 === 0 ? 1 + H % 2 : 0)) : t.ter === "heavy" ? 5 : t.ter === "light" ? 3 : (H % 8 === 0 ? 1 : 0);   /* steppe: no shrubs */
       for (let i = 0; i < n; i++){ const a = rnd(H*0.01 + i)*6.28, d = 1.8 + rnd(H*0.01 + i + 5)*H3D_M*0.7, x = c.x + Math.cos(a)*d, z = c.z + Math.sin(a)*d;
         if (H3D.paint && H3D.paint.at(x, z)[0] > 0.25) continue; bl.push([x, h3dHf(x, z), z, 0.8 + rnd(H*0.01 + i + 9)*0.7, rnd(i + H*0.003)*6.28]); } }
     place(bush, h3dFolMat("fol_leaf", 0.05, 1.2), bl, false, (o, v) => { o.position.set(v[0], v[1] - 0.05, v[2]); if (des) o.scale.set(v[3]*0.85, v[3]*0.42, v[3]*0.85); else o.scale.setScalar(v[3]); o.rotation.set(0, v[4], 0); }, des ? [2.9, 1.9, 0.6] : 1.05);   /* Dao: desert scrub is dry straw and knee-low, so it never reads as cover */   /* desert scrub: more bushes, sage and straw tones */
@@ -8797,6 +8959,40 @@ function h3dVista(G, cx, cz, r0, baseY, night, city){
   const m = new THREE.Mesh(g, h3dGroundMatMax(night, !!city)); m.receiveShadow = true; m.userData.vista = true; G.add(m);
   // distant tree lines on the backdrop: cheap broadleaf cards, no shadows
   return m;
+}
+function h3dStpDry(x, z){ return 0.5 + 0.2*Math.sin(x*0.045 + 1.7*Math.sin(z*0.031)) + 0.2*Math.sin(z*0.052 + 1.9*Math.sin(x*0.027 + 1.0)) + 0.1*Math.sin((x + z)*0.11); }   /* steppe dryness field: the same formula in the ground shaders, so grass cards match the ground */
+// ---------- steppe: a mountain massif in the distance (Dao 2026-12-16: "the off map border can have flat plains and maybe a mountain in the distance") ----------
+// One massif of rounded, gullied grass ridges over a ~150 degree arc, starting ~70 m past the board edge and topping out ~110 m high.
+// The camera keeps a fixed pitch, so the massif only rises on the far side of the view: each vertex is scaled by how far its
+// direction from the board centre points away from the camera (uMtF), and sinks back into the plain as the view turns toward it.
+// No shadows cast or received (it never darkens the board); scene fog gives it the distance haze. OFF by default, window.CM_MOUNTAIN = 1 turns it on: the fixed camera pitch (top of the view ~22 degrees down) and the distance haze hide anything more than ~2 hexes past the edge, so it only shows with a lower camera.
+function h3dSteppeRange(G, cx, cz, rb, baseY, night){
+  const NA = 160, NR = 56, A0 = -Math.PI*2/3, SPAN = Math.PI*0.85, R0 = rb + (window.CM_MTN_R0 ?? 8), R1 = R0 + 420, P = [], C = [], idx = [];
+  const ridge = (x, z) => 1 - Math.abs(h3dFbm(x*0.006 + 3.1, z*0.006, 1.7, 4)*2 - 1);
+  for (let j = 0; j < NR; j++){ const f = j/(NR - 1), r = R0 + (R1 - R0)*Math.pow(f, 1.35);
+    for (let i = 0; i <= NA; i++){ const u = i/NA, th = A0 + (u - 0.5)*SPAN, x = cx + Math.cos(th)*r, z = cz + Math.sin(th)*r;
+      const env = Math.pow(Math.sin(Math.PI*u), 0.7)*(0.55 + 0.45*h3dFbm(u*3.0 + 1.3, 0.2, 0.7, 3));      // massif outline along the arc
+      const foot = h3dSmooth((r - R0)/(window.CM_MTN_FOOT ?? 45)), back = 1 - h3dSmooth((r - R1 + 160)/160);                       // rises from the plain, falls away behind
+      const g = h3dFbm(x*0.022, z*0.022, 4.2, 4), gully = 1 - Math.abs(Math.sin((h3dFbm(x*0.004, z*0.004, 9, 2)*9 + u*26)*1.0))*0.18;
+      let h = 118*env*foot*back*(0.42 + 0.58*ridge(x, z))*gully + 9*g*foot;
+      h += 7*h3dSmooth((r - R0 + 30)/40)*(1 - h3dSmooth((r - R0 - 20)/60))*g;                                // low swell in front (foothills)
+      P.push(x, baseY + Math.max(0, h), z);
+      const k = Math.min(1, h/110), dryk = 0.45 + 0.55*h3dFbm(x*0.01 + 5, z*0.01, 2.3, 3);
+      const col = night ? [0.16, 0.18, 0.22] : [0.34 + 0.32*dryk*k + 0.06, 0.36 + 0.18*dryk, 0.17 + 0.06*k];   // olive grass low, tawny on the upper slopes
+      C.push(col[0], col[1], col[2]); } }
+  for (let j = 0; j < NR - 1; j++) for (let i = 0; i < NA; i++){ const a = j*(NA + 1) + i, b = a + 1, c = a + NA + 1, d = c + 1; idx.push(a, c, b, b, c, d); }
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(C, 3));
+  g.setIndex(idx); g.computeVertexNormals();
+  const U = { uMtF: { value: new THREE.Vector2(0, -1) }, uMtC: { value: new THREE.Vector3(cx, baseY, cz) } };
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 });
+  m.onBeforeCompile = sh => { Object.assign(sh.uniforms, U);
+    sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nuniform vec2 uMtF; uniform vec3 uMtC;")
+      .replace("#include <begin_vertex>", `#include <begin_vertex>
+  { vec2 dv = normalize(transformed.xz - uMtC.xz); float face = smoothstep(0.05, 0.55, dot(dv, uMtF)); transformed.y = uMtC.y + (transformed.y - uMtC.y)*face; }`); };
+  m.customProgramCacheKey = () => "h3dmtn";
+  const mesh = new THREE.Mesh(g, m); mesh.castShadow = false; mesh.receiveShadow = false; mesh.frustumCulled = false; mesh.userData.vista = true; mesh.userData.mtU = U; mesh.userData.noAO = true;
+  mesh.onBeforeRender = (r, sc, cam) => { const v = new THREE.Vector3(); cam.getWorldDirection(v); const l = Math.hypot(v.x, v.z) || 1; U.uMtF.value.set(v.x/l, v.z/l); };
+  G.add(mesh); (G.userData.noAO || (G.userData.noAO = [])).push(mesh); return mesh;
 }
 // --- 4 paths: A* between board-edge points through the middle; painted with litter and puddles into a static canvas (R path, G litter, B puddle) ---
 function h3dPaint(map, mnx, mnz, w, h, props, night, city){
@@ -9408,7 +9604,7 @@ function h3dCityEdge(map){
 function h3dSkyline(map, night){ const E = h3dCityEdge(map); return h3dBuildingsMax(map, night, { tiles: [...E.tiles.values()], get: (q, r) => E.tiles.get(q + "," + r) }); }
 function h3dTerrain(map, meta, night){
   H3D.oobE = h3dFeat("vista") ? 1 : -0.3;                // Dao: out of bounds steps gently to level 1 and runs on forever
-  H3D.theme = window.CM_THEME || (meta && meta.theme) || ""; const desert = H3D.theme === "desert"; H3D.desU.value = desert ? 1 : 0;   /* all 3D tiers (Mobile gets a cheap recolour of its ground) */
+  H3D.theme = window.CM_THEME || (meta && meta.theme) || ""; const desert = H3D.theme === "desert"; H3D.desU.value = desert ? 1 : 0;   /* all 3D tiers (Mobile gets a cheap recolour of its ground) */ const steppe = H3D.theme === "steppe"; H3D.stpU.value = steppe ? 1 : 0;
   const G = new THREE.Group(), R = H3D_M, tops = {}, sides = {};
   const corner = i => ({ x: Math.cos(Math.PI/3*i)*R, z: Math.sin(Math.PI/3*i)*R });
   const add = (bag, key, arr) => { (bag[key] || (bag[key] = { p:[], n:[], uv:[] })); const B = bag[key]; B.p.push(...arr.p); B.n.push(...arr.n); B.uv.push(...arr.uv); };
@@ -9457,9 +9653,10 @@ function h3dTerrain(map, meta, night){
   if (!h3dFeat("vista")){ const far = new THREE.Mesh(new THREE.CircleGeometry(700, 48).rotateX(-Math.PI/2), new THREE.MeshStandardMaterial({ color: night ? 0x0d1410 : 0x2f3d22, roughness: 1 }));
     far.position.set((mnx + mxx)/2, -0.3*H3D_LM - 0.08, (mnz + mxz)/2); far.receiveShadow = true; G.add(far); }
   if (h3dFeat("vista")) h3dVista(G, (mnx + mxx)/2, (mnz + mxz)/2, Math.min(mxx - mnx, mxz - mnz)/2 - 4, H3D.oobE*H3D_LM - 0.04, night, city && H3D.q === "max" ? h3dCityEdge(map) : null);
+  if (steppe && h3dFeat("vista") && window.CM_MOUNTAIN) h3dSteppeRange(G, (mnx + mxx)/2, (mnz + mxz)/2, Math.min(mxx - mnx, mxz - mnz)/2 - PAD, H3D.oobE*H3D_LM - 0.06, night);
   // shallow water: a surface over each water hex, a little below the surrounding ground
   const wp = [];
-  for (const t of map.values()) if (t.ter === "water"){ const c = h3dW(t.q, t.r, 0), y = -0.75;
+  for (const t of map.values()) if (t.ter === "water"){ const c = h3dW(t.q, t.r, 0), y = steppe ? -1.2 : -0.75;   /* steppe: the river sits lower, so it reads as a channel between banks */
     for (let i = 0; i < 6; i++){ const a = corner(i), b = corner((i + 1) % 6); wp.push(c.x, y, c.z, c.x + b.x*1.18, y, c.z + b.z*1.18, c.x + a.x*1.18, y, c.z + a.z*1.18); } }
   if (wp.length){ const wg = new THREE.BufferGeometry(); wg.setAttribute("position", new THREE.Float32BufferAttribute(wp, 3)); wg.computeVertexNormals();
     const wm = (H3D.q === "max" || (H3D.q === "ultra" && !window.CM_NO_WATER_M)) && window.H3D_TEXU ? h3dWaterMax(night) : new THREE.MeshStandardMaterial({ color: night ? 0x18263a : 0x3b5a66, roughness: 0.06, metalness: 0.2, transparent: true, opacity: 0.78 });
@@ -9495,7 +9692,9 @@ function h3dTerrain(map, meta, night){
     if (desert && t.ter !== "water" && t.ter !== "bldg"){ const wd = DIRS.filter(d => { const n = rtile(t.q + d[0], t.r + d[1]); return n && n.ter === "water"; });      /* oasis: palms lean in around the pool */
       if (wd.length && !oasisW) for (let i = 0; i < 1 + H % 2; i++){ const d = wd[(H + i) % wd.length], w = wxy(d[0], d[1]), l = Math.hypot(w.x, w.y), x = c.x + w.x/l*R*(0.25 + 0.3*rr(i + 3)) + (rr(i + 5) - 0.5)*2.4, z = c.z + w.y/l*R*(0.25 + 0.3*rr(i + 3)) + (rr(i + 7) - 0.5)*2.4;
         (props.palm || (props.palm = [])).push([...at(x, z), 0.8 + rr(i + 11)*0.45, rr(i + 13)*6.28]); } }
-    if (t.ter === "rough"){ const n = 4 + H % 4;     /* Dao 2026-12-14: no cars for now (units clipped through them); a car hex shows rubble like any rough hex */
+    if (t.ter === "rough" && steppe){ const n = 6 + H % 5;   /* steppe: stony ground, small stones half sunk in the grass */
+      for (let i = 0; i < n; i++){ const a = rr(i)*6.28, d = Math.sqrt(rr(i + 9))*R*0.95, x = c.x + Math.cos(a)*d, z = c.z + Math.sin(a)*d; props.rock.push([...at(x, z), 0.12 + rr(i + 20)*0.26, rr(i + 30)*6.28]); } }
+    else if (t.ter === "rough"){ const n = 4 + H % 4;     /* Dao 2026-12-14: no cars for now (units clipped through them); a car hex shows rubble like any rough hex */
       for (let i = 0; i < n; i++){ const a = rr(i)*6.28, d = Math.sqrt(rr(i + 9))*R*0.9, x = c.x + Math.cos(a)*d, z = c.z + Math.sin(a)*d; props.rock.push([...at(x, z), 0.25 + rr(i + 20)*0.6, rr(i + 30)*6.28]); } }
     if (t.art === "car" && window.CM_CARS){ const x = c.x + (rr(1) - 0.5)*2, z = c.z + (rr(2) - 0.5)*2; props.car.push([x, H3D.q === "max" ? h3dHf(x, z) : 0, z, 1, rr(3)*6.28]); }
     if (t.art === "walk" && H % 4 === 0 && !SL) props.lamp.push([c.x + (rr(5) - 0.5)*3, 0, c.z + (rr(6) - 0.5)*3]);
@@ -9532,12 +9731,12 @@ function h3dTerrain(map, meta, night){
     rg.forEach((g, k) => h3dInst(G, g, rm, props.rock.filter((v, i) => i % rg.length === k && i % 3 !== 2), (o, v) => { o.position.set(v[0], v[1] - v[3]*0.15, v[2]); o.scale.setScalar(v[3]*0.75); o.rotation.set(0, v[4], 0); }));
     h3dPropsMax(G, map, night, city); }
   else inst(new THREE.DodecahedronGeometry(1, 0), flat(0x77756d), props.rock, (o, v) => { o.position.set(v[0], v[1] + v[3]*0.3, v[2]); o.scale.set(v[3], v[3]*0.7, v[3]*0.9); o.rotation.set(v[4], v[4]*2, 0); });
-  if (h3dFeat("cliffs")) h3dCliffs(G, map, night);
+  if (h3dFeat("cliffs") && !steppe) h3dCliffs(G, map, night);   /* steppe: gentle grass slopes and grass banks, no rock outcrops on 1-level steps */
   if (props.tuft.length && !folMax){                    // grass tufts: three crossed blades, no shadows (cheap)
     const P = [], C = []; for (let b = 0; b < 3; b++){ const a = b*Math.PI/3, cx = Math.cos(a)*0.28, cz = Math.sin(a)*0.28, lean = 0.12*(b - 1);
       P.push(-cx, 0, -cz, cx, 0, cz, lean, 0.55, 0.05*b); C.push(0.20, 0.27, 0.10, 0.20, 0.27, 0.10, 0.46, 0.53, 0.24); }
     const tg = new THREE.BufferGeometry(); tg.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); tg.setAttribute("color", new THREE.Float32BufferAttribute(C, 3)); tg.computeVertexNormals();
-    const tm = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide }); if (desert) tm.color.setRGB(2.3, 1.55, 0.75);   /* straw */
+    const tm = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide }); if (desert) tm.color.setRGB(2.3, 1.55, 0.75);   /* straw */ else if (steppe) tm.color.setRGB(1.9, 1.6, 0.85);   /* steppe: sun-cured grass */
     const im = new THREE.InstancedMesh(tg, tm, props.tuft.length), o = new THREE.Object3D();
     props.tuft.forEach((v, i) => { o.position.set(v[0], v[1] - 0.02, v[2]); o.scale.setScalar(v[3]); o.rotation.set(0, v[4], 0); o.updateMatrix(); im.setMatrixAt(i, o.matrix); });
     im.receiveShadow = true; G.add(im); }
@@ -9588,6 +9787,8 @@ function h3dBladesUsed(id){
 function h3dBody(id){ const r = h3dRec(id); if (!r) return null; const b = r.obj.children[0]; r.obj.updateMatrixWorld(true); return (b.userData && b.userData.upper) || b; }
 function h3dModel(id){ const u = h3dUnit(id); return u ? H3D.models[h3dModelName(u)] : null; }
 function h3dCentre(id, h){ const u = h3dUnit(id), r = h3dRec(id); if (!u || !r) return null; return r.obj.position.clone().setY(r.obj.position.y + (h == null ? (u.inf ? 1.0 : 2.6) : h)); }
+const H3D_DMIN = 10.5, H3D_LOOK = new THREE.Vector3();   /* closest camera distance in metres: a 4.6 m suit fills most of the view (was fit/5, about 33 m on a duel board) */
+function h3dDMin(c){ const a = H3D.gl ? H3D.gl.cam.aspect : 1.6, v = Math.tan(15*Math.PI/180); return Math.min(c.fitDist/5, Math.max(H3D_DMIN, 5.4/(2*v*a))); }   /* portrait phones: keep the suit (about 3.6 m wide with arms) inside the view with some margin */
 function h3dGround(x, z){ const h = h3dHex(x, z), t = rtile(h.q, h.r); return t && t.ter === "bldg" ? t.elev*H3D_LM : h3dHf(x, z); }
 // which mounts carry this weapon (the engine names the weapon, not the mount): ML/ML volleys alternate arms
 function h3dMounts(id, to, weapon){
@@ -9615,7 +9816,7 @@ function h3dSurface(id, from, aim){
   const hit = H3D_RAY.intersectObject(r.obj, true).find(h => !(h.object.material && h.object.material.transparent));
   if (!hit) return { p: aim.clone(), n: d.clone().negate() };
   const n = hit.face ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld) : d.clone().negate();
-  return { p: hit.point, n, obj: hit.object };
+  return { p: hit.point, n, obj: hit.object, ln: hit.face ? hit.face.normal.clone() : null };
 }
 function h3dLocAim(id, loc){
   const Mo = h3dModel(id), b = h3dBody(id); if (!Mo || !b) return h3dCentre(id);
@@ -9640,9 +9841,28 @@ function h3dSpall(p, n, count, delay = 0, big = 1, col = null){
   return h3dAdd({ kind:"spall", p: p.clone(), fr, dur: 2.2, delay });
 }
 // glowing hot spot that stays on the unit (unit-space point, survives the model rebuilds a damage state causes)
-function h3dHeat(id, p, size, dur, delay = 0){
-  const b = h3dBody(id); if (!b) return; const local = b.worldToLocal(p.clone());
-  H3D.heat = H3D.heat || []; H3D.heat.push({ id, local, size, dur, t0: h3dNow() + delay }); h3dAddScorch(id, local, size); Renderers.high3d.kick();
+function h3dHeat(id, p, size, dur, delay = 0, s = null){
+  const b = h3dBody(id); if (!b) return;
+  /* Dao 2026-12-16: scorch marks slid off arms and legs. Marks are kept in the hit part's own (rest pose) space, the same space the
+     suit shader reads (vOP), and the hot spot follows that part's group, so aim slewing and walking carry the mark along */
+  const key = s && s.obj ? h3dGrpKey(id, s.obj) : null, g = key ? h3dGrpOf(id, key) : null;
+  const local = g ? g.worldToLocal(p.clone()) : b.worldToLocal(p.clone()), sp = g && s.p ? g.worldToLocal(s.p.clone()) : local;
+  H3D.heat = H3D.heat || []; H3D.heat.push({ id, key: g ? key : "u", local, size, dur, t0: h3dNow() + delay }); h3dAddScorch(id, sp, size, g && s.ln ? s.ln : null); Renderers.high3d.kick();
+}
+function h3dGrpKey(id, obj){
+  const r = h3dRec(id); if (!r) return null; const B = r.obj.children[0], U = B.userData || {};
+  for (let o = obj.parent; o && o !== r.obj; o = o.parent){
+    if (U.turret && o === U.turret) return "t";
+    if (U.arms) for (const k in U.arms){ if (U.arms[k].g === o) return "a" + k; if (U.arms[k].bg === o) return "b" + k; }
+    if (U.segs) for (const k in U.segs) if (U.segs[k] === o) return "s" + k;
+    if (o === (U.upper || B)) return "u"; }
+  return null;
+}
+function h3dGrpOf(id, key){
+  const b = h3dBody(id); if (!b) return null; const B = h3dRec(id).obj.children[0], U = B.userData || {}, k = key.slice(1);
+  if (key === "u") return U.upper || B; if (key === "t") return U.turret || null;
+  if (key[0] === "a") return U.arms && U.arms[k] ? U.arms[k].g : null; if (key[0] === "b") return U.arms && U.arms[k] ? U.arms[k].bg : null;
+  if (key[0] === "s") return U.segs ? U.segs[k] || null : null; return null;
 }
 function h3dMissPoint(a, b){
   const d = new THREE.Vector3().subVectors(b, a); d.y = 0; const side = new THREE.Vector3(-d.z, 0, d.x).normalize().multiplyScalar((Math.random() < 0.5 ? -1 : 1)*(1.8 + Math.random()*2.2));
@@ -9783,7 +10003,7 @@ function h3dDamageFx(e, s, d){
     const big = e.state === "off" ? 1.6 : e.state === "dmg" ? 1.2 : 1;
     h3dSpall(s.p, s.n, Math.round((V.inf ? 5 : 9)*big), d, big);
     h3dSparks(s.p, Math.round(10*big), [1, 0.62, 0.25], 6*big, 0.6, d, s.n, 1.2);
-    if (!V.inf) h3dHeat(e.id, s.p.clone().addScaledVector(s.n, 0.12), 0.75*big, 2.2 + 0.8*big, d);   /* Dao 2026-12-15: hot spots lingered ~10 s; now ~3-3.5 s, the dark scorch mark stays */
+    if (!V.inf) h3dHeat(e.id, s.p.clone().addScaledVector(s.n, 0.12), 0.75*big, 2.2 + 0.8*big, d, s);   /* Dao 2026-12-15: hot spots lingered ~10 s; now ~3-3.5 s, the dark scorch mark stays */
     if (e.state === "off"){ h3dFlash(s.p, [1, 0.6, 0.25], 2.2, 0.5, 5, d); h3dSmoke(s.p, 7, 1.3, 3.0, d + 0.1, 0.5, 3); h3dSpall(s.p, s.n, 3, d, 3.2, 0x2e312c); }
 }
 function h3dEventRest(e, from, U){
@@ -9927,7 +10147,7 @@ function h3dFxFrame(scene, t){
   }
   // hot spots on armour: follow the unit, cool from white to dull red, flicker a little
   for (let i = (H3D.heat || []).length - 1; i >= 0; i--){ const h = H3D.heat[i], age = t - h.t0; if (age > h.dur){ H3D.heat.splice(i, 1); continue; } if (age < 0) continue;
-    const b = h3dBody(h.id); if (!b){ H3D.heat.splice(i, 1); continue; }
+    const b = h3dGrpOf(h.id, h.key || "u"); if (!b){ H3D.heat.splice(i, 1); continue; }
     const k = age/h.dur, p = b.localToWorld(h.local.clone()), c = h3dHeatCol(k), e = (1 - k)*(0.9 + 0.1*Math.sin(age*23 + i));
     glow(p, c, Math.min(1, 1.3*e), h.size*(1.2 - 0.4*k)); glow(p, [1, 0.95, 0.85], k < 0.3 ? 0.9*(1 - k/0.3) : 0, h.size*0.45); glow(p, [1, 0.45, 0.12], 0.5*e, h.size*3);
     if (k < 0.5) lights.push({ p, c:[1, 0.55, 0.2], i: 1.6*(1 - 2*k), d: 4 });
@@ -9991,8 +10211,8 @@ function h3dBeam(a, b, col, w){
 // scorch marks that stay where hits landed (8 per unit, unit space).
 H3D.q = "high"; H3D.hq = false; H3D.scorch = new Map(); H3D.numTex = new Map(); H3D.hullBox = {};
 const H3D_NOWEAR = new Set(["lens", "glass", "haze", "soot", "ember", "redcore", "redhalo", "hole", "skin", "tire", "canvas", "cloth", "pants", "cable"]);
-function h3dScorchU(uid){ let s = H3D.scorch.get(uid); if (!s){ s = { pts: Array.from({ length: 8 }, () => new THREE.Vector4(0, -99, 0, 0)), n: 0, u: null }; s.u = { value: s.pts }; H3D.scorch.set(uid, s); } return s; }
-function h3dAddScorch(uid, local, size){ const s = h3dScorchU(uid); s.pts[s.n % 8].set(local.x, local.y, local.z, Math.max(0.3, size*0.85)); s.n++; }
+function h3dScorchU(uid){ let s = H3D.scorch.get(uid); if (!s){ s = { pts: Array.from({ length: 8 }, () => new THREE.Vector4(0, -99, 0, 0)), nrm: Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, 0, 0)), n: 0, u: null }; s.u = { value: s.pts }; s.nu = { value: s.nrm }; H3D.scorch.set(uid, s); } return s; }
+function h3dAddScorch(uid, local, size, n = null){ const s = h3dScorchU(uid), i = s.n % 8; s.pts[i].set(local.x, local.y, local.z, Math.max(0.28, size*0.68)); if (n) s.nrm[i].set(n.x, n.y, n.z, 1); else s.nrm[i].set(0, 0, 0, 0); s.n++; }
 function h3dNumTex(uid, team){
   const k = uid + "|" + team; if (H3D.numTex.has(k)) return H3D.numTex.get(k);
   const c = document.createElement("canvas"); c.width = c.height = 128; const g = c.getContext("2d"), n = (String(uid).match(/\d+/) || ["1"])[0];
@@ -10014,13 +10234,14 @@ function h3dUltraMat(m, name, team, uid, model){
   m.envMapIntensity = metal ? 1.0 : 0.75;
   m.onBeforeCompile = (sh, r) => {
     if (prev) prev(sh, r); m.userData.sh = sh;
-    sh.uniforms.uScar = S.u; sh.uniforms.uNum = { value: h3dNumTex(uid, team) };
+    sh.uniforms.uScar = S.u; sh.uniforms.uScarN = S.nu; sh.uniforms.uNum = { value: h3dNumTex(uid, team) };
     sh.uniforms.uNumC = { value: new THREE.Vector3(ctr.x - sz.x*0.12, ctr.y + sz.y*0.08, sz.z*0.5) }; sh.uniforms.uNumS = { value: Math.min(sz.y*0.62, 0.95) };
     sh.uniforms.uHull = { value: isHull ? 1 : 0 }; sh.uniforms.uMetal = { value: metal ? 1 : 0 }; sh.uniforms.uDet = H3D.suitU;
     if (!/varying vec3 vOP;/.test(sh.vertexShader)) sh.vertexShader = "varying vec3 vOP;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nvOP = position;");
+    if (!/attribute vec3 aRest;/.test(sh.vertexShader)) sh.vertexShader = "attribute vec3 aRest;\n" + sh.vertexShader.replace("vOP = position;", "vOP = aRest;");
     sh.vertexShader = "varying vec3 vON;\n" + sh.vertexShader.replace("#include <beginnormal_vertex>", "#include <beginnormal_vertex>\nvON = objectNormal;");
     let f = sh.fragmentShader;
-    const hdr = (/varying vec3 vOP;/.test(f) ? "" : "varying vec3 vOP;\n") + `varying vec3 vON; uniform vec4 uScar[8]; uniform sampler2D uNum; uniform vec3 uNumC; uniform float uNumS, uHull, uMetal, uDet;
+    const hdr = (/varying vec3 vOP;/.test(f) ? "" : "varying vec3 vOP;\n") + `varying vec3 vON; uniform vec4 uScar[8], uScarN[8]; uniform sampler2D uNum; uniform vec3 uNumC; uniform float uNumS, uHull, uMetal, uDet;
 float uRivet(vec3 p){ vec3 g = p*vec3(1.7, 2.1, 1.9) + 0.5, q = abs(fract(g) - 0.5); float l = min(q.x, min(q.y, q.z));          // rivets every ~12 cm along panel seams
   vec3 s = fract(p*8.5) - 0.5; float d = length(s - dot(s, normalize(vON + 1e-4))*normalize(vON + 1e-4)); return (1.0 - smoothstep(0.035, 0.06, l))*(1.0 - smoothstep(0.11, 0.17, d)); }
 float u3h(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7)))*43758.5453); }
@@ -10039,8 +10260,10 @@ float uWear, uGrime, uScorch, uNumA;
     uWear = smoothstep(0.7, 1.05, curv*1.2 + nz*0.4 - 0.3) * (1.0 - uMetal*0.5);
     float low = 1.0 - smoothstep(0.3, 1.6, vOP.y), streak = u3n(vec3(vOP.x*9.0, vOP.y*0.7, vOP.z*9.0));
     uGrime = clamp(low*(0.45 + 0.45*u3n(vOP*3.0)) + smoothstep(0.7, 0.98, streak)*0.25, 0.0, 1.0);
-    uScorch = 0.0; for (int i = 0; i < 8; i++){ vec4 s = uScar[i]; if (s.w <= 0.0) continue; float d = distance(vOP, s.xyz) + (u3n(vOP*11.0) - 0.5)*s.w*0.6;
-      uScorch = max(uScorch, 1.0 - smoothstep(s.w*0.35, s.w, d)); }
+    uScorch = 0.0; for (int i = 0; i < 8; i++){ vec4 s = uScar[i]; if (s.w <= 0.0) continue; vec4 sn = uScarN[i];   // only faces turned toward the hit, soft broken edge
+      float face = sn.w > 0.5 ? smoothstep(-0.1, 0.5, dot(normalize(vON), sn.xyz)) : 1.0;
+      float d = distance(vOP, s.xyz)/s.w + (u3n(vOP*9.0) - 0.5)*0.5 + (u3n(vOP*29.0) - 0.5)*0.22;
+      uScorch = max(uScorch, (1.0 - smoothstep(0.3, 1.0, d))*face); }
     uNumA = 0.0;
     if (uHull > 0.5 && abs(vON.z) > 0.55){ float sd = sign(vON.z); vec2 uv = vec2((vOP.x - uNumC.x)*sd, vOP.y - uNumC.y)/uNumS + 0.5;
       if (all(greaterThan(uv, vec2(0.0))) && all(lessThan(uv, vec2(1.0)))) uNumA = texture2D(uNum, uv).r * (1.0 - smoothstep(0.55, 0.9, u3n(vOP*23.0))*0.7); }
@@ -10055,10 +10278,11 @@ float uWear, uGrime, uScorch, uNumA;
       float seam = uPanel(vOP + vec3(0.0, 0.045, 0.0)), drip = u3n(vec3(vOP.x*23.0, vOP.y*1.2, vOP.z*23.0));
       c *= 1.0 - uHull*smoothstep(0.55, 0.9, drip)*0.22*(0.4 + seam);
       c *= 1.0 - uRivet(vOP)*0.25*uHull; }
-    c = mix(c, vec3(0.03, 0.026, 0.024), uScorch*0.92);
     c *= 0.96 + 0.08*nz*0.66;
     diffuseColor.rgb = c; }`);
     f = f.replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
+  /* scorch after the camo pass (camo rewrites diffuseColor, which hid marks on the hull); heat-tinted rim, soot core */
+  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb*vec3(0.55, 0.42, 0.3), smoothstep(0.0, 0.35, uScorch)*0.7); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.035, 0.03, 0.027), smoothstep(0.25, 0.85, uScorch)*0.88);
   roughnessFactor = clamp(roughnessFactor + uGrime*0.25 - uWear*0.3 + uScorch*0.3 + (u3n(vOP*13.0) - 0.5)*0.18, 0.08, 1.0);`);
     f = f.replace("#include <metalnessmap_fragment>", `#include <metalnessmap_fragment>
   metalnessFactor = clamp(max(metalnessFactor, uWear*0.85) - uScorch*0.4 - uGrime*0.2, 0.0, 1.0);`);
@@ -10184,23 +10408,25 @@ Renderers.high3d = Object.assign({}, Base2D, {
     return { x0, x1, z0, z1, y1, cx: (x0 + x1)/2, cz: (z0 + z1)/2, rad: Math.max(x1 - x0, z1 - z0)/2 + H3D_M }; },
   fit(){ if (!RV.map.size) return; const b = this.bounds(), L = H3D.gl, a = L ? L.cam.aspect : 1.6, v = Math.tan(15*Math.PI/180);
     const se = Math.sin(this.cam.elev), need = Math.max(b.rad*se/v, b.rad/(v*a)) * 1.12; this.cam.fitDist = this.cam.dist = need; this.cam.target = new THREE.Vector3(b.cx, 0, b.cz); this.cam.b = b; },
-  getView(){ const c = this.cam; return { kind:"3d", yaw: c.yaw, zoom: c.fitDist/c.dist, minZoom: 1, maxZoom: 5, ox: 0, oy: 0 }; },
-  setView(v){ if (!v || v.kind !== "3d"){ this.fit(); return; } if (v.yaw != null) this.cam.yaw = v.yaw; if (v.zoom) this.cam.dist = this.cam.fitDist/Math.max(1, Math.min(5, v.zoom)); },
+  getView(){ const c = this.cam; return { kind:"3d", yaw: c.yaw, zoom: c.fitDist/c.dist, minZoom: 1, maxZoom: c.fitDist/h3dDMin(c), ox: 0, oy: 0 }; },
+  setView(v){ if (!v || v.kind !== "3d"){ this.fit(); return; } if (v.yaw != null) this.cam.yaw = v.yaw; if (v.zoom) this.cam.dist = this.cam.fitDist/Math.max(1, Math.min(this.cam.fitDist/h3dDMin(this.cam), v.zoom)); },
   camUpdate(vis){                                       // vis: the drawn frame (eases a rotation); picking / projection use the final yaw
     const L = H3D.gl, c = this.cam; if (!c.target) this.fit(); if (!c.target) return;
     let yw = c.yaw;
     if (c.tween){ const k = Math.min(1, (performance.now() - c.tween.t0)/320), e = k < 0.5 ? 2*k*k : 1 - Math.pow(-2*k + 2, 2)/2; if (vis) yw = c.tween.a + (c.yaw - c.tween.a)*e; if (k >= 1) c.tween = null; }
     const s = Math.sin(yw), co = Math.cos(yw), ce = Math.cos(c.elev), se = Math.sin(c.elev);
     // screen right in the 2D view = world (cos yaw, -sin yaw) in (x, y); "toward the viewer" = (sin yaw, cos yaw)
-    L.cam.position.set(c.target.x + s*ce*c.dist, c.target.y + se*c.dist, c.target.z + co*ce*c.dist);
-    L.cam.up.set(0, 1, 0); L.cam.lookAt(c.target); L.cam.updateMatrixWorld(); L.cam.updateProjectionMatrix();
+    /* close zoom (Dao 2026-12-16, unit inspection): the look point rises from the y = 0 plane to the ground under it plus half a suit, so a suit fills the view centred */
+    const zk = Math.max(0, Math.min(1, (3*H3D_DMIN - c.dist)/(2*H3D_DMIN))), zl = zk > 0 ? zk*zk*(3 - 2*zk)*(Math.max(0, h3dGround(c.target.x, c.target.z)) + 2.1) : 0, ty = c.target.y + zl;
+    L.cam.position.set(c.target.x + s*ce*c.dist, ty + se*c.dist, c.target.z + co*ce*c.dist);
+    L.cam.up.set(0, 1, 0); H3D_LOOK.set(c.target.x, ty, c.target.z); L.cam.lookAt(H3D_LOOK); L.cam.updateMatrixWorld(); L.cam.updateProjectionMatrix();
   },
   clampTarget(){ const c = this.cam, b = c.b; if (!b) return; c.target.x = Math.max(b.x0 - H3D_M, Math.min(b.x1 + H3D_M, c.target.x)); c.target.z = Math.max(b.z0 - H3D_M, Math.min(b.z1 + H3D_M, c.target.z)); },
   ground(x, y){                                          // CSS px -> point on the y = 0 plane (for zoom anchoring / panning)
     const L = H3D.gl, r = cv.getBoundingClientRect(); this.camUpdate();
     const nd = new THREE.Vector2(x/r.width*2 - 1, -(y/r.height)*2 + 1), ray = new THREE.Raycaster(); ray.setFromCamera(nd, L.cam);
     const t = -ray.ray.origin.y/ray.ray.direction.y; return t > 0 ? ray.ray.origin.clone().addScaledVector(ray.ray.direction, t) : null; },
-  zoomAt(x, y, f){ const c = this.cam, p = this.ground(x, y), d1 = Math.max(c.fitDist/5, Math.min(c.fitDist, c.dist/f)), k = 1 - d1/c.dist;
+  zoomAt(x, y, f){ const c = this.cam, p = this.ground(x, y), d1 = Math.max(h3dDMin(c), Math.min(c.fitDist, c.dist/f)), k = 1 - d1/c.dist;
     if (p) c.target.lerp(new THREE.Vector3(p.x, 0, p.z), k); c.dist = d1; this.clampTarget(); },
   panBy(dx, dy){ const r = cv.getBoundingClientRect(), cx = r.width/2, cy = r.height/2, a = this.ground(cx - dx, cy - dy), b = this.ground(cx, cy); if (!a || !b) return; this.cam.target.add(new THREE.Vector3(a.x - b.x, 0, a.z - b.z)); this.clampTarget(); },
   rotate(dir){ const c = this.cam; c.tween = { a: c.yaw, t0: performance.now() }; c.yaw += dir*Math.PI/3; yaw = c.yaw; this.kick(); },
@@ -10248,7 +10474,7 @@ Renderers.high3d = Object.assign({}, Base2D, {
       if (H3D.paintU && H3D.paintU.value && H3D.paintU.value !== H3D.paintBlack) H3D.paintU.value.dispose();
       if (H3D.decal && H3D.decal.t) H3D.decal.t.dispose();
       L.world = h3dTerrain(map, RV.meta, night); L.scene.add(L.world);
-      for (const v of H3D.units.values()) L.units.remove(v.obj); H3D.units.clear(); H3D.scars = []; H3D.dust = null; H3D.shake = null; for (const sc of H3D.scorch.values()){ sc.pts.forEach(v => v.set(0, -99, 0, 0)); sc.n = 0; }   // in place: cached materials hold these uniforms
+      for (const v of H3D.units.values()) L.units.remove(v.obj); H3D.units.clear(); H3D.scars = []; H3D.dust = null; H3D.shake = null; for (const sc of H3D.scorch.values()){ sc.pts.forEach(v => v.set(0, -99, 0, 0)); sc.nrm.forEach(v => v.set(0, 0, 0, 0)); sc.n = 0; }   // in place: cached materials hold these uniforms
       L.scene.background = new THREE.Color(night ? 0x0b0e16 : 0x9cb6d0); L.scene.fog = new THREE.Fog(night ? 0x0b0e16 : 0x9cb6d0, 150, 420);
       const b = this.bounds(); this.cam.b = b;
       const sc = L.sun.shadow.camera; sc.left = sc.bottom = -b.rad - 8; sc.right = sc.top = b.rad + 8; sc.near = 1; sc.far = 400; sc.updateProjectionMatrix();
@@ -10257,6 +10483,7 @@ Renderers.high3d = Object.assign({}, Base2D, {
     h3dQuality(L, night);
     const b = this.cam.b || this.bounds(), ctr = new THREE.Vector3(b.cx, 0, b.cz);
     if (night){ L.sun.color.set(0x8fa6ff); L.sun.intensity = 0.55; L.hemi.color.set(0x3a4878); L.hemi.groundColor.set(0x14161e); L.hemi.intensity = H3D.hq ? 0.6 : 0.8; }
+    else if (H3D.theme === "steppe"){ L.sun.color.set(0xffe4b4); L.sun.intensity = 2.8; L.hemi.color.set(0xbdd3f4); L.hemi.groundColor.set(0x6a5c30); L.hemi.intensity = H3D.hq ? 0.5 : 0.9; }   /* steppe: warm late-summer sun, big blue sky */
     else if (H3D.theme === "desert"){ L.sun.color.set(0xffd084); L.sun.intensity = 3.0; L.hemi.color.set(0xe6c88e); L.hemi.groundColor.set(0xa8642e); L.hemi.intensity = H3D.hq ? 0.55 : 0.9; }   /* Dao: yellowish sunlight */
     else { L.sun.color.set(0xfff0dc); L.sun.intensity = 2.6; L.hemi.color.set(0xbcd0ff); L.hemi.groundColor.set(0x4a5030); L.hemi.intensity = H3D.hq ? 0.5 : 0.9; }
     L.sun.position.copy(ctr).add(new THREE.Vector3(-0.55, night ? 1.1 : 0.95, -0.42).normalize().multiplyScalar(120)); L.sun.target.position.copy(ctr);
@@ -12006,7 +12233,16 @@ window.DOLL_ART_DATA={"Bulwark":{"blue":"data:image/webp;base64,UklGRixMAABXRUJQ
 <!--LINE-->
 <script>
 (() => {
-// extracted from prototype/combatmath.html by extract_rules.py
+// =================== CombatMath rules core (module split step 2, 2026-12-16) ===================
+// ONE copy of the combat rules, shared by the board engine (prototype/engine), the Linear Arena engine (linetester) and the
+// Unit Creator. Data tables plus pure rule functions: no board, no line, no DOM, no game state, no dice of its own
+// (the engines pass their seeded d6). Geometry (range, arc, side hit, LOS, height) is the engine's job; the engine hands
+// the facts to rangedParts / meleeParts. Engines keep their own turn flow, logging and stats.
+// Loads as one global namespace: CMRules. Engines alias what they use: const { WEAPONS, CLASSES, ... } = CMRules;
+// Edit rules HERE (data and numbers), not in the engines. Rules doc stays the source of truth for the text.
+const CMRules = (() => {
+"use strict";
+// ---------- data (moved from the board engine's rules_data.js; Dao's history comments kept) ----------
 const WEAPONS = {
   SL:{ name:"Small Laser", wt:"light",  bands:[[1,1],[2,2],[3,3]], dmg:1, strain:1 },   // v0.26 (Dao): long 3
   ML:{ name:"Medium Laser", wt:"light", bands:[[1,2],[3,4],[5,5]], dmg:2, strain:2 },   // v0.26 (Dao): 1-2/3-4/5
@@ -12046,18 +12282,126 @@ const CLASSES = {
   // v1.06 (Dao, rules doc rev 190): Gunslinger, Tier 2, 16 pts: MP 4, ML/ML/back ML, two generator upgrades (+4 -> generator 7), battery 6, 24 boxes.
   Gunslinger:{ tier:2, pts:16, mp:4, jets:0, cool:3, gen:4, mounts:{la:"ML", ra:"ML", back:"ML"}, boxes:{head:1,arm:3,leg:4,eng:6,pil:4} },   // 24 boxes
   Infantry:{ tier:0, pts:2, mp:1, jets:0, cool:3, inf:true, mounts:{la:null, ra:"ISL", back:null}, boxes:{pool:4} },   // v0.50 (Dao): MG -> Strain-free Small Laser   // v0.45 (Dao): 2 pts (v0.94 3 pts, v1.00 back to 2); no facing, no melee; art = 3 soldiers + MRAP
-};
-const MAX_STRAIN = 6;
+};const MAX_STRAIN = 6;
 // v0.74 (Dao): per-suit battery and generator. Class fields bat (+cells, 1 pt per +3) and gen (+recharge, 1 pt per +2 since v1.06/rev 190). Tier 2 Gunslinger buys gen +4.
 const capOf = u => u.cap || MAX_STRAIN;
 // v0.78 (Dao): mount types and weapon weights. Arms are light mounts (light weapons only); the back is the heavy mount
 // (light or heavy). Large Laser and Missile 3 are heavy, everything else light. Blades are arm-only. Replaces the v0.59 cost rule.
 const WCOST = { SG:2, SL:1, ML:2, BL:1, LL:3, M2:3, MG:1, FL:1 };
+const MOUNT_TYPE = { la:"light", ra:"light", back:"heavy" };
+for (const [n, C] of Object.entries(CLASSES)) for (const m of ["la","ra","back"]){ const W = WEAPONS[C.mounts[m]]; if (!W) continue;
+  if (MOUNT_TYPE[m]==="light" && W.wt==="heavy") console.error(`${n}: ${W.name} is heavy and needs the heavy (back) mount`);
+  if (m==="back" && W.melee) console.error(`${n}: Blades are arm-only`); }
+// hit location table: index by 2d6 total, columns Front / Rear / Left / Right ("torso" = 1d6: 1-4 engine, 5-6 pilot)
 const HIT = { F:{2:"head",3:"ra",4:"ra",5:"rl",6:"eng",7:"eng",8:"eng",9:"ll",10:"la",11:"la",12:"head"},
               R:{2:"head",3:"la",4:"la",5:"ll",6:"pil",7:"pil",8:"pil",9:"rl",10:"ra",11:"ra",12:"head"},
               L:{2:"head",3:"la",4:"la",5:"la",6:"torso",7:"torso",8:"torso",9:"ll",10:"ll",11:"ll",12:"head"},
               Rt:{2:"head",3:"ra",4:"ra",5:"ra",6:"torso",7:"torso",8:"torso",9:"rl",10:"rl",11:"rl",12:"head"} };
 const SIDENAME = { F:"front", R:"rear", L:"left side", Rt:"right side" };
+
+// ---------- constants ----------
+const BASE_TN = 6, TN_CAP = 12;
+const RUN_TN = 1;          // TN penalty once a suit runs (spends more than its MP). Set 0 to drop it.
+const JUMP_EV = 1;         // v0.31 (Dao): was +2
+const JUMP_STRAIN = 1;     // v0.23 (Dao): was +2
+const HOLD_VENT = 1;       // v0.25 (Dao): was 3; v0.38 (Dao): 1
+const BLADE_BONUS = 2;     // v1.17 (Dao): each working Blade adds +2 Melee damage (Talon melee = 6)
+const MELEE_DMG = 2;       // v0.28 (Dao): one Melee attack, 2 damage
+const LIMB_BONUS = 2;      // v1.34 (Dao): round-cap score = damage dealt + 2 per limb destroyed
+const LOW_POWER = 3;       // battery at or below this at activation start = low power (+1 TN, -1 MP)
+const LIMBS = ["la","ra","ll","rl"];
+const OPP = { la:"ra", ra:"la", ll:"rl", rl:"ll" }, DOWN = { la:"ll", ra:"rl", ll:"la", rl:"ra" };
+for (const [n, C] of Object.entries(CLASSES)) for (const m of ["la","ra","back"]){ const W = WEAPONS[C.mounts[m]]; if (!W) continue;
+  if (MOUNT_TYPE[m]==="light" && W.wt==="heavy") console.error(`${n}: ${W.name} is heavy and needs the heavy (back) mount`);
+  if (m==="back" && W.melee) console.error(`${n}: Blades are arm-only`); }
+
+// ---------- dice math ----------
+const P2 = tn => { let n=0; for (let a=1;a<=6;a++) for (let b=1;b<=6;b++){ const t=a+b; if (t!==2 && (t===12 || t>=tn)) n++; } return n/36; };
+const roll2 = d6 => { const a = d6(), b = d6(); return { a, b, t:a+b }; };
+const hits = (r, tn) => r.t !== 2 && (r.t === 12 || r.t >= tn);   // natural 2 fails, natural 12 hits
+const tnOf = (parts, cap = TN_CAP) => Math.min(cap, parts.reduce((s, p) => s + p[1], 0));
+
+// ---------- weapons ----------
+function NSHOTS(W, band, tgt){ W = WFOR(W, tgt); return W && W.pellets ? (W.pellets[band] ?? 1) : ((W && W.shots) || 1); }   // v1.79: optional target (Flamer vs Mule = 2 hits)
+function SHOTDMG(W, tgt){ W = WFOR(W, tgt); return W ? W.dmg : 0; }   // v1.79: per-shot damage by target (AI hook)
+// range band for distance d: { band: 0 short | 1 medium | 2 long } or { why }
+function rangeBand(W, d){ const band = W.bands.findIndex(b => b && d >= b[0] && d <= b[1]);
+  return band >= 0 ? { band } : { why: d < W.bands.find(b => b)[0] ? "too close" : "out of range" }; }
+const bladeCount = u => ["la","ra"].filter(m => u.mounts[m]==="BL" && u.hp[m] > 0).length;
+const meleeDamage = blades => MELEE_DMG + BLADE_BONUS*blades;
+
+// ---------- movement and Evasion ----------
+// Evasion from hexes moved (Dao, v0.11): 0-2 hexes 0, 3 hexes +1, +1 more per hex beyond 3
+const evasionFor = steps => steps >= 3 ? steps - 2 : 0;
+// L = working legs (the engine counts them; stacks differ). One leg -1, none -2, wrecks 0.
+function evasionOf(u, L){ if (u.wreck) return 0; if (L === 0) return -2; if (L === 1) return -1; return u.evasion; }
+function actionMod(u){ return u.act==="hold" ? (u.inf ? 0 : -1) : u.act==="jump" ? 1 : u.running ? RUN_TN : 0; }
+
+// ---------- target numbers ----------
+// The engine supplies the facts; the parts come out in one fixed order (base, range, evasion, terrain, height, action,
+// low power, sensor, wreck, target on high ground). f: { band, ev, obscure, hull, higher, act, lowPower, noHead, wreck, highTarget }
+function rangedParts(u, f){
+  const parts = [["base", BASE_TN]];
+  if (f.band) parts.push([f.band===1 ? "medium range" : "long range", f.band]);
+  if (f.ev) parts.push(["evasion", f.ev]);
+  if (f.obscure) parts.push(["woods", f.obscure]);
+  if (f.hull) parts.push(["hull-down", 1]);
+  if (f.higher) parts.push(["higher ground", -1]);
+  const am = actionMod(u); if (am) parts.push([u.act, am]);
+  if (f.lowPower) parts.push(["low power", 1]);
+  if (f.noHead) parts.push(["sensor loss", 2]);
+  if (f.wreck) parts.push(["wreck", -2]);
+  if (f.highTarget) parts.push(["target on high ground", 1]);   // Dao 2026-12-14: target 2+ levels above the shooter
+  return parts;
+}
+// Melee ignores low power and sensor loss on purpose (Dao, 2026-12-14: closeness). f: { ev, higher, wreck }
+function meleeParts(u, f){
+  const parts = [["base", BASE_TN]]; if (f.ev) parts.push(["evasion", f.ev]);
+  const am = actionMod(u); if (am) parts.push([u.act, am]);
+  if (f.higher) parts.push(["higher ground", -1]);
+  if (f.wreck) parts.push(["wreck", -2]);
+  return parts;
+}
+
+// ---------- hit location ----------
+// noLegs: reroll leg results (punch rule; unused since melee hits limbs only)
+function locFor(side, tgt, d6, noLegs){
+  for (;;){
+    const r = roll2(d6); let loc = HIT[side][r.t], extra = "";
+    if (loc === "torso"){ const x = d6(); loc = x <= 4 ? "eng" : "pil"; extra = `, 1d6=${x}`; }   // side torso: 1-4 engine, 5-6 pilot
+    if (CLASSES[tgt.name]?.pilotFront && (loc==="eng" || loc==="pil")) loc = loc==="eng" ? "pil" : "eng";   // v0.65 (Dao): Mule pilot in front, power unit in back
+    if (noLegs && (loc==="ll" || loc==="rl")) continue;
+    return { loc, txt:`location ${r.a}+${r.b}=${r.t}${extra}` };
+  }
+}
+// v0.29 (Dao): melee hits limbs only (the defender blocks), each limb equally likely whatever the side.
+// A missing limb passes to the opposite limb (left arm -> right arm), then an arm passes down to the same-side leg.
+// Legs flow the same way (Dao): other leg, then same-side arm. No limbs left = engine; wrecks take it inward as usual.
+function meleeLoc(tgt, d6){
+  if (tgt.inf) return { loc:"pool", txt:"squad" };
+  let x; do { x = d6(); } while (x > 4);   // Dao: 1d6: 1 left arm, 2 right arm, 3 left leg, 4 right leg, 5-6 reroll
+  const first = LIMBS[x-1]; let txt = `limb 1d6=${x}`;
+  if (tgt.wreck) return { loc:first, txt };
+  for (const c of [first, OPP[first], DOWN[first], OPP[DOWN[first]]]) if (tgt.hp[c] > 0){ if (c !== first) txt += `, ${LOCNAME[first].toLowerCase()} gone`; return { loc:c, txt }; }
+  return { loc: CLASSES[tgt.name]?.pilotFront ? "pil" : "eng", txt: txt + ", no limbs left" };
+}
+// damage on a wreck's destroyed location moves inward (engine, then pilot, then anything left); null = nothing left
+function wreckLoc(u, loc){ if (!(u.wreck && u.hp[loc] === 0)) return loc; return u.hp.eng > 0 ? "eng" : u.hp.pil > 0 ? "pil" : LOCS.find(l => u.hp[l] > 0) || null; }
+
+// ---------- battery (was Strain) ----------
+const lowPowerAt = u => capOf(u) - u.strain <= LOW_POWER;
+// draw n energy; returns the overload (engine damage the engine must apply), 0 if none
+function drawEnergy(u, n){ u.strain += n; const CAP = capOf(u); if (u.strain > CAP){ const over = u.strain - CAP; u.strain = CAP; return over; } return 0; }
+function holdRecharge(u){ const before = u.strain; u.strain = Math.max(0, u.strain - HOLD_VENT); return before; }
+function roundRecharge(u){ if (!u.wreck) u.strain = Math.max(0, u.strain - u.cool); }
+
+return { WEAPONS, WFOR, LOCS, LOCNAME, CLASSES, MAX_STRAIN, capOf, WCOST, MOUNT_TYPE, HIT, SIDENAME,
+  BASE_TN, TN_CAP, RUN_TN, JUMP_EV, JUMP_STRAIN, HOLD_VENT, BLADE_BONUS, MELEE_DMG, LIMB_BONUS, LOW_POWER, LIMBS, OPP, DOWN,
+  P2, roll2, hits, tnOf, NSHOTS, SHOTDMG, rangeBand, bladeCount, meleeDamage, evasionFor, evasionOf, actionMod,
+  rangedParts, meleeParts, locFor, meleeLoc, wreckLoc, lowPowerAt, drawEnergy, holdRecharge, roundRecharge };
+})();
+if (typeof window !== "undefined") window.CMRules = CMRules;
+if (typeof module !== "undefined" && module.exports) module.exports = CMRules;
 
 // =================== CombatMath Linear Arena: line engine (Dao, 2026-12-15) ===================
 // A one-dimensional battlefield: hexes 0..LEN-1 in a row. Same rules as the live engine (combatmath.html), with these line rules:
@@ -12070,28 +12414,25 @@ const SIDENAME = { F:"front", R:"rear", L:"left side", Rt:"right side" };
 // enemy into another next to it without passing through it), a one-legged suit may step 1 hex or turn around as its move.
 // Needs from the live engine (pasted in by build.py): WEAPONS, WFOR, LOCS, LOCNAME, CLASSES, MAX_STRAIN, capOf, HIT, SIDENAME.
 "use strict";
+// Rules data and rule functions come from rules/core.js (CMRules), shared with the board engine (module split step 2, 2026-12-16).
+const { WEAPONS, WFOR, LOCS, LOCNAME, CLASSES, MAX_STRAIN, capOf, HIT, SIDENAME, RUN_TN, JUMP_EV, JUMP_STRAIN, HOLD_VENT, BLADE_BONUS,
+  LIMB_BONUS, LIMBS, OPP, DOWN, P2, hits, NSHOTS, SHOTDMG, evasionFor, bladeCount } = CMRules;
 // Dao (2026-12-16): pilot compartment 4 boxes on every suit and the Mule, free (the 4th box "is the pilot"); built-in classes only,
 // custom suits keep their own split. max() so a later game data update to 4 doesn't double it.
 for (const C of Object.values(CLASSES)) if (C.boxes && C.boxes.pil != null && !C.custom) C.boxes.pil = Math.max(4, C.boxes.pil);
 // (the Lark SL/SG override was dropped 2026-12-16: the game data now has it; rules_data.js re-extracted)
-const RUN_TN = 1, JUMP_EV = 1, JUMP_STRAIN = 1, HOLD_VENT = 1, BLADE_BONUS = 2, LIMB_BONUS = 2, TURN_COST = 2;
+const TURN_COST = 2;   // line rule (Dao): turning around costs 2 MP (board: 3 hexsides)
 const STACK = { Infantry: 3, Mule: 3 };
 const SPLIT = { Infantry: 2 };   // Dao (2026-12-15): one Infantry pick = two stacks of 3 that may pass through each other (never end in one hex)
 const PICKN = n => (STACK[n] || 1) * (SPLIT[n] || 1);   // models per pick
 const INF_TN_CAP = 10;   // Dao (2026-12-15): infantry shots never need more than 10 (general rule; mostly hits jumpers' high Evasion)   // one pick = this many models in one hex
-const evasionFor = s => s >= 3 ? s - 2 : 0;
-const P2 = tn => { let n = 0; for (let a=1;a<=6;a++) for (let b=1;b<=6;b++){ const t = a+b; if (t !== 2 && (t === 12 || t >= tn)) n++; } return n/36; };
-function NSHOTS(W, band, tgt){ W = WFOR(W, tgt); return W && W.pellets ? (W.pellets[band] ?? 1) : ((W && W.shots) || 1); }
-function SHOTDMG(W, tgt){ W = WFOR(W, tgt); return W ? W.dmg : 0; }
-const LIMBS = ["la","ra","ll","rl"], OPP = { la:"ra", ra:"la", ll:"rl", rl:"ll" }, DOWN = { la:"ll", ra:"rl", ll:"la", rl:"ra" };
 const MOUNTS = ["la","ra","back"];
 function lrng(seed){ return function(){ seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
   t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 
 let G = null;   // game state
 const d6 = () => 1 + Math.floor(G.dice()*6);
-const roll2 = () => { const a = d6(), b = d6(); return { a, b, t:a+b }; };
-const hits = (r, tn) => r.t !== 2 && (r.t === 12 || r.t >= tn);
+const roll2 = () => CMRules.roll2(d6);
 const teamName = t => t === "A" ? "Blue" : "Orange";
 const emit = e => { if (G.snapOn && e.type !== "log") e.units = JSON.parse(JSON.stringify(G.units)); G.ev.push(e); };   // UI mode: each event carries the unit states at that moment
 const log = s => { G.log.push(s); emit({ type:"log", html:s }); };
@@ -12134,7 +12475,9 @@ function makeUnit(team, idx, name, x){
 const alive = u => u.members ? u.members.filter(m => !m.dead).length : (u.wreck ? 0 : 1);
 // firing members (Dao): infantry N - 2 squads, at least 2 if there are 2; Mules 2/2/1 as they die
 // stack fire (Dao, 2026-12-15, "overtuned in this mode"): count weapons left; Infantry fire N-1 squads (Dao tuned to board win rates, was N-3), Mules half their
-// working MGs rounded down; both fire every weapon once 2 or fewer are left (and never fewer than 2 while 2+ remain)
+// working MGs rounded down; both fire every weapon once 2 or fewer are left (and never fewer than 2 while 2+ remain).
+// Dao confirmed (2026-12-16, QC M4): line only, Mules fire floor(working MGs / 2), minimum 2, until a single Mule is left, which fires
+// normally (all its MGs). The formula below already gives exactly that (one Mule never has more than 2 MGs).
 const armOk = (u, mem, k) => !!WEAPONS[u.mounts[k]] && !WEAPONS[u.mounts[k]].melee && (k === "back" || mem.hp[k] > 0);
 const weaponsLeft = u => !u.members ? 0 : u.inf ? alive(u) : u.members.filter(m => !m.dead).reduce((a, m) => a + ["la","ra","back"].filter(k => armOk(u, m, k)).length, 0);
 const fireCount = u => { if (!u.members) return 1; const W = weaponsLeft(u); return W <= 2 || u.inf ? W : Math.max(2, Math.floor(W/2)); };   // Dao: split infantry stacks fire every squad
@@ -12187,7 +12530,7 @@ const ready = t => G.units.filter(u => u.team === t && !u.acted && !u.wreck);
 // ---- activation
 function begin(u, act){
   Object.assign(u, { act, attacked:false, fired:0, meleed:null, firedMounts:[], stepped:0, jumped:false });
-  u.lowAtStart = u.cap - u.strain <= 3;
+  u.lowAtStart = CMRules.lowPowerAt(u);
   const mp = Math.max(0, u.mp - (u.lowAtStart ? 1 : 0));
   u.walk = mp; u.running = false;
   u.budget = act === "advance" && u.inf ? Math.floor(u.mp*1.5) + (u.mp === 1 ? 1 : 0) : act === "advance" && legs(u) === 2 ? Math.floor(mp*1.5) : mp;
@@ -12203,7 +12546,7 @@ function activate(u, act){
   if (act === "jump") addStrain(u, JUMP_STRAIN);
   log(`${u.id} ${u.name}${u.members ? ` ×${alive(u)}` : ""} activates: ${act[0].toUpperCase()+act.slice(1)}${u.budget && act !== "jump" ? `, ${u.budget} MP` : ""}${u.lowAtStart ? " (low power: -1 MP, +1 TN)" : ""}.`);
   emit({ type:"activate", id:u.id, act });
-  if (act === "hold"){ const b0 = u.strain; u.strain = Math.max(0, u.strain - HOLD_VENT); if (b0 !== u.strain) log(`${u.id} holds and recharges: battery ${u.cap-b0} → ${u.cap-u.strain}.`); }
+  if (act === "hold"){ const b0 = CMRules.holdRecharge(u); if (b0 !== u.strain) log(`${u.id} holds and recharges: battery ${u.cap-b0} → ${u.cap-u.strain}.`); }
   return true;
 }
 // walking path is open: no enemy or wreck strictly between, destination empty
@@ -12262,32 +12605,23 @@ function doMove(u, m){
   return true;
 }
 function addStrain(u, n){
-  u.strain += n;
-  if (u.strain > u.cap){ const over = u.strain - u.cap; u.strain = u.cap;
+  const over = CMRules.drawEnergy(u, n); if (over){
     log(`<span class="miss">${u.id} overloads its generator: ${over} engine damage.</span>`); damage(u, "eng", over, "overload"); }
 }
-const actionMod = u => u.act === "hold" ? (u.inf ? 0 : -1) : u.act === "jump" ? 1 : u.running ? RUN_TN : 0;
-function evasionOf(u){ if (u.wreck) return 0; if (u.inf) return u.evasion; const L = legs(u); return L === 0 ? -2 : L === 1 ? -1 : u.evasion; }
+const actionMod = CMRules.actionMod;
+function evasionOf(u){ return CMRules.evasionOf(u, legs(u)); }
 
 // ---- attacks
-const bladeCount = u => ["la","ra"].filter(m => u.mounts[m] === "BL" && u.hp[m] > 0).length;
 function weaponState(u, m, t, mem){
   const W = WFOR(WEAPONS[u.mounts[m]], t), hp = mem ? mem.hp : u.hp, d = dist(u, t);
   if (!W) return null;
   if (!u.inf && (m === "la" || m === "ra") && hp[m] === 0) return { W, ok:false, why:"arm destroyed" };
   if (W.melee){ const ms = meleeState(u, t); return ms.ok ? { W, ok:true, band:0, tn:ms.tn, parts:ms.parts, melee:true } : { W, ok:false, why:ms.why }; }
   if (W.ammo && u.ammo.back <= 0) return { W, ok:false, why:"out of ammo" };
-  const band = W.bands.findIndex(b => b && d >= b[0] && d <= b[1]);
-  if (band < 0) return { W, ok:false, why: d < W.bands.find(b => b)[0] ? "too close" : "out of range" };
+  const rb = CMRules.rangeBand(W, d); if (rb.why) return { W, ok:false, why: rb.why }; const band = rb.band;
   if (!inFront(u, t)) return { W, ok:false, why:"not in front arc" };
-  const parts = [["base",6]]; if (band) parts.push([band === 1 ? "medium range" : "long range", band]);
-  const ev = evasionOf(t); if (ev) parts.push(["evasion", ev]);
-  const am = actionMod(u); if (am) parts.push([u.act, am]);
-  if (u.lowAtStart) parts.push(["low power", 1]);
-  if (!u.inf && hp.head === 0) parts.push(["sensor loss", 2]);
-  if (laneOf(u) > laneOf(t)) parts.push(["high ground", -1]);
-  if (t.wreck) parts.push(["wreck", -2]);
-  return { W, ok:true, band, parts, tn: Math.min(u.inf ? INF_TN_CAP : 12, parts.reduce((s, p) => s + p[1], 0)) };
+  const parts = CMRules.rangedParts(u, { band, ev: evasionOf(t), lowPower: u.lowAtStart, noHead: !u.inf && hp.head === 0, higher: laneOf(u) > laneOf(t), wreck: t.wreck });
+  return { W, ok:true, band, parts, tn: CMRules.tnOf(parts, u.inf ? INF_TN_CAP : 12) };
 }
 function meleeState(u, t){
   if (u.inf) return { ok:false, why:"infantry can't melee" };
@@ -12297,10 +12631,8 @@ function meleeState(u, t){
   if (!u.hp.la && !u.hp.ra && !legs(u)) return { ok:false, why:"no arms or legs" };
   if (u.meleed) return { ok:false, why:"already made a melee attack" };
   if ((u.fired||0) > 1) return { ok:false, why:"fired more than one weapon" };
-  const parts = [["base",6]], ev = evasionOf(t); if (ev) parts.push(["evasion", ev]);
-  const am = actionMod(u); if (am) parts.push([u.act, am]);
-  if (t.wreck) parts.push(["wreck", -2]);
-  return { ok:true, tn: Math.min(12, parts.reduce((s, p) => s + p[1], 0)), parts };   /* QC: capped at 12 like ranged fire (a 12 always hits, so outcomes are unchanged) */
+  const parts = CMRules.meleeParts(u, { ev: evasionOf(t), wreck: t.wreck });   // line: no high-ground melee mod (open QC L1)
+  return { ok:true, tn: CMRules.tnOf(parts), parts };   /* QC: capped at 12 like ranged fire (a 12 always hits, so outcomes are unchanged) */
 }
 // stack members that fire, best-armed first (working weapons among the chosen mounts)
 function firingMembers(u, mounts){
@@ -12308,20 +12640,8 @@ function firingMembers(u, mounts){
   const ok = m => mounts.filter(k => u.inf || !(k === "la" || k === "ra") || m.hp[k] > 0).length;
   return u.members.filter(m => !m.dead).sort((a, b) => ok(b) - ok(a) || (b === u.members[u.cur]) - (a === u.members[u.cur])).slice(0, u.inf ? fireCount(u) : 99);
 }
-function locFor(side, tgt){
-  const r = roll2(); let loc = HIT[side][r.t], extra = "";
-  if (loc === "torso"){ const x = d6(); loc = x <= 4 ? "eng" : "pil"; extra = `, 1d6=${x}`; }
-  if (CLASSES[tgt.name]?.pilotFront && (loc === "eng" || loc === "pil")) loc = loc === "eng" ? "pil" : "eng";
-  return { loc, txt:`location ${r.a}+${r.b}=${r.t}${extra}` };
-}
-function meleeLoc(tgt){
-  if (tgt.inf) return { loc:"pool", txt:"squad" };
-  let x; do { x = d6(); } while (x > 4);
-  const first = LIMBS[x-1]; let txt = `limb 1d6=${x}`;
-  if (tgt.wreck) return { loc:first, txt };
-  for (const c of [first, OPP[first], DOWN[first], OPP[DOWN[first]]]) if (tgt.hp[c] > 0){ if (c !== first) txt += `, ${LOCNAME[first].toLowerCase()} gone`; return { loc:c, txt }; }
-  return { loc: CLASSES[tgt.name]?.pilotFront ? "pil" : "eng", txt: txt + ", no limbs left" };
-}
+const locFor = (side, tgt) => CMRules.locFor(side, tgt, d6);
+const meleeLoc = tgt => CMRules.meleeLoc(tgt, d6);
 function fire(u, tgt, mounts){
   if (!u || !tgt || u.attacked || u.fired || u.wreck || G.winner || !u.act || tgt.team === u.team || !G.units.includes(tgt)) return;   /* QC: no dead, idle or friendly-fire shooters */
   mounts = (mounts || []).filter(m => m !== u.meleed && !WEAPONS[u.mounts[m]]?.melee);
@@ -12362,7 +12682,7 @@ function melee(u, tgt, o = {}){
   if (!u || !tgt || u.attacked || u.meleed || u.wreck || G.winner || !u.act || tgt.team === u.team || !G.units.includes(tgt)) return;
   let ms = meleeState(u, tgt); if (!ms.ok) return;
   if (o.gun && !o.blades){ fire(u, tgt, [o.gun]); if (!G.units.includes(tgt) || tgt.wreck || u.wreck || G.winner){ u.meleed = "melee"; u.attacked = true; return; } ms = meleeState(u, tgt); if (!ms.ok) return; }
-  const nb = o.blades && !u.fired ? bladeCount(u) : 0, dmg = 2 + BLADE_BONUS*nb, r = roll2(), hit = hits(r, ms.tn);
+  const nb = o.blades && !u.fired ? bladeCount(u) : 0, dmg = CMRules.meleeDamage(nb), r = roll2(), hit = hits(r, ms.tn);
   G.atkRound[u.id] = G.round; G.lastAtk = G.round; G.sideAtk[u.team] = G.round;
   emit({ type:"melee", from:u.id, to:tgt.id, hit, blades:nb });
   const s0 = st(u.id); s0.shots++; if (hit) s0.hits++;
@@ -12388,7 +12708,7 @@ function damage(u, loc, n, why){
       log(`<b>${u.id} squad ${m.n} lost</b> (all 4 soldiers down): ${alive(u)} left, ${fireCount(u)} can fire.`); }
     return;
   }
-  if (u.wreck && u.hp[loc] === 0){ loc = u.hp.eng > 0 ? "eng" : u.hp.pil > 0 ? "pil" : LOCS.find(l => u.hp[l] > 0); if (!loc) return; }
+  loc = CMRules.wreckLoc(u, loc); if (!loc) return;
   if (u.hp[loc] === 0) return;
   const before = u.hp[loc]; u.hp[loc] = Math.max(0, before - n);
   { const lost = before - u.hp[loc]; st(u.id).taken += lost; if (atk) st(atk).dealt += lost; emit({ type:"damage", id:u.id, loc, n:lost, mem: u.members ? u.cur : null }); }
@@ -12423,7 +12743,7 @@ function endActivation(u){
   const other = G.side === "A" ? "B" : "A";
   if (ready(other).length) G.side = other;
   else if (!ready(G.side).length){
-    G.units.forEach(x => { if (!x.wreck) x.strain = Math.max(0, x.strain - x.cool); });
+    G.units.forEach(CMRules.roundRecharge);
     log(`End of round ${G.round}: generators recharge their batteries.`);
     if (G.round >= G.cap){ const a = dmgScore("A"), b = dmgScore("B"); G.winner = a > b ? "A" : b > a ? "B" : "tie"; G.result = { reason:"rounds", A:a, B:b };
       log(`<b>Round limit (${G.cap}).</b> Damage score Blue ${a}, Orange ${b} (boxes + ${LIMB_BONUS} per limb): <b>${G.winner === "tie" ? "tie" : teamName(G.winner) + " wins"}.</b>`); emit({ type:"win", winner:G.winner }); return; }

@@ -209,6 +209,25 @@ html:has(#battle:not(.hidden)),body:has(#battle:not(.hidden)){overflow:hidden;he
   #home details.more[open] .optBack{display:inline-flex;margin:0 0 6px} #home details.more[open] summary{pointer-events:none;font-size:20px;margin-bottom:8px}
 }
 .optBack{display:none}
+/* Dao (2026-12-16, iPhone Safari): phone menu fits one screen too (boxes shrink to fit, FIGHT and Options always visible),
+   the Sound/Music toggles get their own strip above the logo, and Options opens as its own page with a Menu button */
+@media (max-width:999px), (orientation:portrait){
+  #home:not(.hidden){height:100dvh;min-height:0;box-sizing:border-box;gap:min(10px,1.4dvh);padding:44px 10px calc(8px + env(safe-area-inset-bottom,0px));overflow-y:auto}
+  #home .titleBlock{margin-top:0} #home .modeSw,#home .fightWrap,#home .more,#home .titleBlock{flex:none}
+  #home .pick{flex:1 1 auto;min-height:0;grid-auto-rows:minmax(0,1fr);gap:8px}
+  #home .pick .hbox{display:flex;flex-direction:column;min-height:0;padding:6px}
+  #home .pick:not(.dbl) .hbox.back{display:none}
+  #home .pick .prev,#home .pick.dbl .prev{flex:1 1 0;min-height:36px;height:0;aspect-ratio:auto;margin:2px 0 4px}
+  #home .hbox h2{font-size:16px}
+  #home .roleBox{height:auto;min-height:0;padding:4px 6px;gap:6px} #home .roleBox .rIco{width:24px;height:24px;font-size:14px}
+  #home .roleBox b{font-size:14px} #home .roleBox small{-webkit-line-clamp:1}
+  #home .pts{margin-top:3px;font-size:13px}
+  #home .fightWrap{margin-top:0;padding:5px} #home .fight{font-size:clamp(24px,4.4dvh,40px);padding:clamp(6px,1.2dvh,14px) 22px clamp(6px,1.2dvh,14px) 32px}
+  #home .more{padding:8px 12px}
+  #home details.more[open]{position:fixed;inset:8px;z-index:70;max-width:none;overflow:auto;background:rgba(6,8,14,.97);padding:12px 14px}
+  #home details.more[open] .optBack{display:inline-flex;margin:0 0 6px} #home details.more[open] summary{pointer-events:none;font-size:18px;margin-bottom:8px}
+}
+@media (max-width:999px) and (max-height:700px), (orientation:portrait) and (max-height:700px){ #home .titleBlock{zoom:.8} #home .tagStrip{padding:3px 0 3px .36em} }
 @media (min-width:1000px) and (orientation:landscape) and (max-height:820px){ #home .titleBlock{zoom:.72} }
 @media (min-width:1000px) and (orientation:landscape) and (max-height:660px){ #home .titleBlock{zoom:.58} }
 
@@ -11823,7 +11842,7 @@ function drawPreview(k){
   for (let k = n - 1; k >= 0; k--){ const { n:name, i } = list[k];
     const depth = n === 1 ? 0 : k/(n-1), s = H*(n === 1 ? 0.62 : 0.56 - 0.2*depth);
     const x = n === 1 ? W/2 : W/2 + f*(W*0.18 - depth*W*0.4), y = H*(0.82 - 0.2*depth);
-    const u = fresh(name, t); const im = n === 1 && prevImg3(t, name); if (im) c.drawImage(im, 0, 0, W, H); else drawModel(c, u, x, y, s, f, t);
+    const u = fresh(name, t); const im = n === 1 && prevImg3(t, name, W/H); if (im) c.drawImage(im, 0, 0, W, H); else drawModel(c, u, x, y, s, f, t);
     if (STACK[name]){ c.font = `800 ${Math.round(s*0.3)}px 'Barlow Condensed'`; c.textAlign = im ? "right" : "center"; c.fillStyle = "#fff"; c.shadowColor = `rgb(${col})`; c.shadowBlur = 8;
       c.fillText(SPLIT[name] ? `${SPLIT[name]}×${STACK[name]}` : `${STACK[name]}×`, im ? W - 8 : x, im ? H*0.16 : y - s*(CLASSES[name].inf ? 0.62 : 0.92)); c.shadowBlur = 0; }
     c.font = "700 11px 'Barlow Condensed'"; c.textAlign = "center"; c.fillStyle = `rgba(${col},.95)`; c.fillText(`${name.toUpperCase()}`, x, im ? H - 6 : y + 13); }
@@ -11831,7 +11850,7 @@ function drawPreview(k){
 // 3D picker models (Dao: "menu screen should use the 3D models too"): the game's own models, built by high3d's h3dBuildUnit,
 // drawn by a small second WebGL renderer into an offscreen canvas and copied into each box, turning slowly.
 const P3 = { r: null, scene: null, cam: null, objs: {}, img: {}, t0: performance.now(), last: 0 };
-function prevImg3(t, name){
+function prevImg3(t, name, aspect = 1){
   if (typeof use3d === "undefined" || !use3d || !r3ok || typeof H3D === "undefined" || !H3D.ready) return null;
   try {
     if (!P3.r){ const c = document.createElement("canvas"); P3.r = new THREE.WebGLRenderer({ canvas: c, antialias: true, alpha: true });
@@ -11851,9 +11870,11 @@ function prevImg3(t, name){
       o.position.set(-ctr.x, 0, -ctr.z); const pv = new THREE.Group(); pv.add(o); ctr.x = 0; ctr.z = 0;   /* Dao: models off-centre: spin about the model's own middle, not its origin */
       P3.objs[k] = { o: pv, ctr, h: Math.max(sz.y, Math.hypot(sz.x, sz.z)*0.85) }; }
     const E = P3.objs[k]; for (const v of Object.values(P3.objs)) if (v.o.parent) P3.scene.remove(v.o); P3.scene.add(E.o);
+    const asp = Math.round(Math.max(0.4, Math.min(2.5, aspect))*20)/20;   /* Dao: boxes aren't square on phones; render at the box's shape, don't stretch */
+    if (P3.asp !== asp){ P3.asp = asp; P3.r.setSize(asp >= 1 ? Math.round(360*asp) : 360, asp >= 1 ? 360 : Math.round(360/asp), false); P3.cam.aspect = asp; P3.cam.updateProjectionMatrix(); }
     const a = (performance.now() - P3.t0)/1000*0.5, base = t === "A" ? -0.5 : Math.PI + 0.5;
     E.o.rotation.y = base + Math.sin(a)*0.6;                      // gentle sway, so the model reads three-quarter on
-    const d = E.h/(2*Math.tan(15*Math.PI/180))*1.18, el = 0.32;
+    const d = E.h/(2*Math.tan(15*Math.PI/180))*1.18*Math.max(1, 1/asp), el = 0.32;
     P3.cam.position.set(E.ctr.x, E.ctr.y + Math.sin(el)*d, E.ctr.z + Math.cos(el)*d); P3.cam.lookAt(E.ctr.x, E.ctr.y - E.h*0.05, E.ctr.z);
     P3.r.render(P3.scene, P3.cam); return P3.r.domElement;
   } catch (err){ console.warn("line3d preview", err); return null; }

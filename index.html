@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>CombatMath Line Tester</title>
-<meta name="claude:search" content="A combat tester for a hex-based powered-suit tactics game, set on a single line of hexes. Pick up to four units per side, press FIGHT and watch the computer play both sides with laser and missile effects, paper-doll damage cards and a combat log. Styled as 80s virtual reality with an orange wireframe grid and holographic panels. Also runs batch simulations for win rates.">
+<title>CombatMath Linear Arena</title>
+<meta name="claude:search" content="CombatMath Linear Arena: an AI-vs-AI combat arena for a hex-based powered-suit tactics game, set on a single line of hexes. Pick up to four units per side, press FIGHT and watch the computer play both sides with laser and missile effects, paper-doll damage cards and a combat log. Styled as 80s virtual reality with an orange wireframe grid and holographic panels. Also runs batch simulations for win rates.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Barlow+Condensed:wght@500;600;700;800&family=Inter:wght@400;600&display=swap" rel="stylesheet">
 <style>
@@ -8222,14 +8222,14 @@ function h3dGroundMat(night, city){
   const m = new THREE.MeshStandardMaterial({ roughness: 0.96, metalness: 0 }), U = {
     tG: { value: h3dGTex("grass") }, tR: { value: h3dGTex("rough") }, tA: { value: h3dGTex("asphalt") }, tC: { value: h3dGTex("concrete") },
     tM: { value: h3dGTex("mud") }, tF: { value: h3dGTex("forest") }, tK: { value: h3dGTex("rock") }, uPaint: H3D.paintU || (H3D.paintU = { value: null }), uDecalB: H3D.decalB || (H3D.decalB = { value: new THREE.Vector4(0, 0, 1, 1) }),
-    uGrid: { value: night ? new THREE.Vector4(0.55, 0.62, 0.85, 0.35) : new THREE.Vector4(0.05, 0.06, 0.03, 0.55) }, uRock: { value: city ? 0 : 1 }, uSel: H3D.selU, uHolo: H3D.holoU, uSelP: H3D.selPU, uBoard: H3D.boardU, uMove: H3D.moveU, uDes: H3D.desU, uStreet: h3dStreetU().map, uStreetS: h3dStreetU().shade, uStreetB: h3dStreetU().b };
+    uGrid: { value: night ? new THREE.Vector4(0.55, 0.62, 0.85, 0.35) : new THREE.Vector4(0.05, 0.06, 0.03, 0.55) }, uRock: { value: city ? 0 : 1 }, uSel: H3D.selU, uHolo: H3D.holoU, uSelP: H3D.selPU, uBoard: H3D.boardU, uMove: H3D.moveU, uDes: H3D.desU, uDecal: H3D.decalU || (H3D.decalU = { value: null }), uStreet: h3dStreetU().map, uStreetS: h3dStreetU().shade, uStreetB: h3dStreetU().b };
   if (city && H3D.street && H3D.street.sd) U.uGrid.value.set(0, 0, 0, 0);   /* city streets: no always-on hex lines (as Desktop); the hologram grid still shows with a move */
   m.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, U);
     sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute vec4 s1; attribute vec4 s2; varying vec4 vS1; varying vec4 vS2; varying vec3 vW; varying vec3 vNw;")
       .replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\nvS1 = s1; vS2 = s2; vW = (modelMatrix*vec4(transformed, 1.0)).xyz; vNw = normalize(mat3(modelMatrix)*objectNormal);");
     sh.fragmentShader = sh.fragmentShader.replace("#include <common>", `#include <common>
-uniform sampler2D tG, tR, tA, tC, tM, tF, tK, uPaint, uStreet, uStreetS; uniform vec4 uStreetB, uDecalB, uGrid, uHolo, uSelP, uBoard; uniform float uMove, uDes; uniform float uRock, uSel; varying vec4 vS1; varying vec4 vS2; varying vec3 vW; varying vec3 vNw;
+uniform sampler2D tG, tR, tA, tC, tM, tF, tK, uPaint, uStreet, uStreetS, uDecal; uniform vec4 uStreetB, uDecalB, uGrid, uHolo, uSelP, uBoard; uniform float uMove, uDes; uniform float uRock, uSel; varying vec4 vS1; varying vec4 vS2; varying vec3 vW; varying vec3 vNw;
 float hexEdge(vec2 p){ const float M = ${H3D_M.toFixed(3)};
   float qf = p.x/(M*1.5), rf = p.y/(M*1.7320508) - qf*0.5; vec3 cu = vec3(qf, rf, -qf - rf), rc = floor(cu + 0.5), df = abs(rc - cu);
   if (df.x > df.y && df.x > df.z) rc.x = -rc.y - rc.z; else if (df.y > df.z) rc.y = -rc.x - rc.z;
@@ -8271,6 +8271,7 @@ vec4 hexAx(vec2 p){ const float M = ${H3D_M.toFixed(3)};                        
       vec3 st = mix(con, asp, road)*(0.42 + 1.16*shd); float pk = 0.5 + 0.48*smoothstep(0.2, 0.55, gn);
       st = mix(st, vec3(0.93, 0.93, 0.88), smoothstep(0.3, 0.6, sm.g)*pk); st = mix(st, vec3(0.95, 0.70, 0.12), smoothstep(0.3, 0.6, sm.b)*pk);
       col = mix(col, st, cw); } }
+  { vec4 dc = texture2D(uDecal, (vW.xz - uDecalB.xy)/uDecalB.zw); col *= 1.0 - dc.r*0.85; col = mix(col, vec3(0.05, 0.045, 0.04), dc.g*0.6); }   // Mobile: scorch + craters, as Desktop
   float inb = vS2.z; col = mix(col*vec3(0.62, 0.66, 0.6), col, inb);
   { float qf = vW.x/${(H3D_M*1.5).toFixed(4)}, rf = vW.z/${(H3D_M*1.7320508).toFixed(4)} - qf*0.5, hdc = (abs(qf) + abs(rf) + abs(qf + rf))*0.5;   // continuous hex distance from the board centre
     float ob = smoothstep(uBoard.w + 0.6, uBoard.w + 2.6, hdc);                    // Dao: full colour to full grey across 2 hexes past the edge
@@ -8545,7 +8546,7 @@ function h3dDecalInit(mnx, mnz, w, h){
   (H3D.decalU || (H3D.decalU = { value: null })).value = t; (H3D.decalB || (H3D.decalB = { value: new THREE.Vector4() })).value.set(mnx, mnz, w, h);
 }
 function h3dDecal(p, r, scorch, crater, delay = 0){
-  if (H3D.q !== "max" || !H3D.decal) return; const D = H3D.decal;
+  if ((H3D.q !== "max" && H3D.q !== "ultra") || !H3D.decal) return; const D = H3D.decal;   /* Mobile too (Dao 2026-12-15) */
   setTimeout(() => { if (H3D.decal !== D) return; const g = D.g, x = (p.x - D.mnx)/D.w*D.S, y = (1 - (p.z - D.mnz)/D.h)*D.S, R = r/D.w*D.S;
     g.globalCompositeOperation = "lighter";
     for (let i = 0; i < 5; i++){ const a = Math.random()*6.28, d = R*0.35*Math.random(), rr = R*(0.5 + 0.6*Math.random()), gr = g.createRadialGradient(x + Math.cos(a)*d, y + Math.sin(a)*d, 0, x + Math.cos(a)*d, y + Math.sin(a)*d, rr);
@@ -9442,7 +9443,7 @@ function h3dTerrain(map, meta, night){
     if ((i + j) & 1){ idx.set([a, c, b, b, c, d], q); } else { idx.set([a, c, d, a, d, b], q); } q += 6; }
   const gg = new THREE.BufferGeometry(); gg.setAttribute("position", new THREE.BufferAttribute(P, 3)); gg.setAttribute("s1", new THREE.BufferAttribute(S1, 4)); gg.setAttribute("s2", new THREE.BufferAttribute(S2, 4));
   gg.setIndex(new THREE.BufferAttribute(idx, 1)); gg.computeVertexNormals();
-  if (H3D.q === "max") h3dDecalInit(mnx, mnz, mxx - mnx, mxz - mnz); else H3D.decal = null;
+  if (H3D.q === "max" || (H3D.q === "ultra" && !window.CM_NO_DECAL_M)) h3dDecalInit(mnx, mnz, mxx - mnx, mxz - mnz); else H3D.decal = null;   /* scorch + craters on Mobile too (Dao 2026-12-15) */
   h3dPaintOff();
   const ground = new THREE.Mesh(gg, H3D.q === "max" && window.H3D_TEXU ? h3dGroundMatMax(night, city) : h3dGroundMat(night, city)); ground.receiveShadow = true; ground.castShadow = true; ground.userData.ground = true; G.add(ground);
   if (H3D.street && H3D.street.loops && !window.CM_NO_CURB){                                    /* raised sidewalk edge: a vertical curb face on the curb line and a flat paved strip behind it that covers the ground mesh's ramp */
@@ -9461,7 +9462,7 @@ function h3dTerrain(map, meta, night){
   for (const t of map.values()) if (t.ter === "water"){ const c = h3dW(t.q, t.r, 0), y = -0.75;
     for (let i = 0; i < 6; i++){ const a = corner(i), b = corner((i + 1) % 6); wp.push(c.x, y, c.z, c.x + b.x*1.18, y, c.z + b.z*1.18, c.x + a.x*1.18, y, c.z + a.z*1.18); } }
   if (wp.length){ const wg = new THREE.BufferGeometry(); wg.setAttribute("position", new THREE.Float32BufferAttribute(wp, 3)); wg.computeVertexNormals();
-    const wm = H3D.q === "max" && window.H3D_TEXU ? h3dWaterMax(night) : new THREE.MeshStandardMaterial({ color: night ? 0x18263a : 0x3b5a66, roughness: 0.06, metalness: 0.2, transparent: true, opacity: 0.78 });
+    const wm = (H3D.q === "max" || (H3D.q === "ultra" && !window.CM_NO_WATER_M)) && window.H3D_TEXU ? h3dWaterMax(night) : new THREE.MeshStandardMaterial({ color: night ? 0x18263a : 0x3b5a66, roughness: 0.06, metalness: 0.2, transparent: true, opacity: 0.78 });
     const w = new THREE.Mesh(wg, wm); w.receiveShadow = true; w.renderOrder = 1; G.add(w); G.userData.water = w; }
   // buildings (solid; v2 in h3dBuildings)
   const bl = (H3D.q === "max" || (H3D.q === "ultra" && !!window.H3D_TEXU && !window.CM_OLD_BLDG_M)) && !window.CM_OLD_BLDG ? h3dBuildingsMax(map, night) : h3dBuildings(map, night);   /* Dao 2026-12-15: Mobile gets the new buildings too */ if (bl) G.add(bl);
@@ -10237,7 +10238,7 @@ Renderers.high3d = Object.assign({}, Base2D, {
       if (window.CM_HOLO) H3D.holoU.value.set(...window.CM_HOLO); }
     { const mw = S.reach ? 1 : 0, mc = H3D.moveU.value; H3D.moveU.value = Math.abs(mw - mc) < 0.05 ? mw : mc + (mw - mc)*0.35; if (H3D.moveU.value !== mw) this.kick(); }
     { const want = S.reach ? 1 : 0 /* Dao: hologram grid only while Move is selected */, cur = H3D.selU.value; H3D.selU.value = Math.abs(want - cur) < 0.05 ? want : cur + (want - cur)*0.35; if (H3D.selU.value !== want) this.kick(); }
-    if (H3D.q === "max"){ this.kick(); H3D.windU.value = performance.now()/1000; const wa = L.world && L.world.userData.water; if (wa && wa.material.envMap !== L.envTex){ wa.material.envMap = L.envTex || null; wa.material.needsUpdate = true; } }
+    if (H3D.q === "max" || H3D.q === "ultra"){ if (H3D.q === "max") this.kick(); H3D.windU.value = performance.now()/1000; const wa = L.world && L.world.userData.water; if (wa && wa.material.envMap !== L.envTex){ wa.material.envMap = L.envTex || null; wa.material.needsUpdate = true; } }   /* Mobile: Desktop water too (ripples move while the view redraws) */
     const night = !!S.night, map = RV.map, mk = map.size + "|" + night + "|" + (H3D.q === "max") + "|" + h3dFeatKey() + "|" + [...map.values()].slice(0, 9).map(t => t.q + "," + t.r + "," + t.elev).join(";");
     if (H3D.mapRef !== map || H3D.key !== mk){                // rebuild the world on a new map
       H3D.mapRef = map; H3D.key = mk;
@@ -12058,7 +12059,7 @@ const HIT = { F:{2:"head",3:"ra",4:"ra",5:"rl",6:"eng",7:"eng",8:"eng",9:"ll",10
               Rt:{2:"head",3:"ra",4:"ra",5:"ra",6:"torso",7:"torso",8:"torso",9:"rl",10:"rl",11:"rl",12:"head"} };
 const SIDENAME = { F:"front", R:"rear", L:"left side", Rt:"right side" };
 
-// =================== CombatMath linear combat tester: line engine (Dao, 2026-12-15) ===================
+// =================== CombatMath Linear Arena: line engine (Dao, 2026-12-15) ===================
 // A one-dimensional battlefield: hexes 0..LEN-1 in a row. Same rules as the live engine (combatmath.html), with these line rules:
 //  - facing is +1 (toward Orange's end) or -1. Steps forward/back 1 MP each; turning around (180°) costs 2 MP (real rules: 3).
 //  - Jump: up to MP hexes, over anything (behind an enemy too), free facing after. Walking can't pass enemies or wrecks.
@@ -12722,7 +12723,7 @@ const LineAI = (() => {
   return { step, think, planAttack, PERSONA, BASE };
 })();
 
-// =================== CombatMath linear combat tester: UI (Dao, 2026-12-15) ===================
+// =================== CombatMath Linear Arena: UI (Dao, 2026-12-15) ===================
 // Mobile-first. Home: COMBATMATH logo + WELCOME TO THE ARENA, blue / orange holo selector boxes with model previews, FIGHT.
 // Battle: the line (canvas, scrolls sideways on phones), paper dolls per unit, combat log. 80s VR holo background (orange).
 "use strict";

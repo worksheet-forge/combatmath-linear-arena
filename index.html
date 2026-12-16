@@ -11083,7 +11083,7 @@ function activate(u, act){
   if (!canActivate(u, act)) return false;
   begin(u, act);
   if (act === "jump") addStrain(u, JUMP_STRAIN);
-  log(`${u.id} ${u.name}${u.members ? ` ×${alive(u)}` : ""} activates: ${act[0].toUpperCase()+act.slice(1)}${u.budget && act !== "jump" ? `, ${u.budget} MP` : ""}${u.lowAtStart ? " (low power: -1 MP, +1 TN)" : ""}.`);
+  log(`${u.id} ${u.name}${u.members ? ` ×${alive(u)}` : ""} activates: ${act[0].toUpperCase()+act.slice(1)}${u.budget && act !== "jump" ? `, ${u.budget} MP` : ""}${u.lowAtStart ?  " (low power: -1 MP, −1 ATK)" : ""}.`);
   emit({ type:"activate", id:u.id, act });
   if (act === "hold"){ const b0 = CMRules.holdRecharge(u); if (b0 !== u.strain) log(`${u.id} holds and recharges: battery ${u.cap-b0} → ${u.cap-u.strain}.`); }
   return true;
@@ -11137,7 +11137,7 @@ function doMove(u, m){
   u.x = m.x; if (!u.inf) u.f = m.f; u.left = m.jump ? 0 : Math.max(0, u.left - m.cost); u.stepped += m.steps;
   if (m.jump) u.jumped = true;
   if (!m.min && !m.jump && u.act === "advance" && !u.running && u.budget - u.left > u.walk){ u.running = true;
-    if (!u.inf) addStrain(u, 1); log(`${u.id} runs${u.inf ? "" : " (draws 1 energy"}${u.inf ? ` (+${RUN_TN} TN)` : `, +${RUN_TN} TN)`}.`); }
+    if (!u.inf) addStrain(u, 1); log(`${u.id} runs${u.inf ? "" : " (draws 1 energy"}${u.inf ? ` (−${RUN_TN} ATK)` : `, −${RUN_TN} ATK)`}.`); }
   const what = m.jump ? `jumps ${m.steps} hex${m.steps === 1 ? "" : "es"} to ${m.x}` : m.steps ? `moves ${m.steps} hex${m.steps === 1 ? "" : "es"} to ${m.x}` : "turns around";
   log(`${u.id} ${what}${m.turn && m.steps && !m.jump ? " and turns around" : ""}${m.jump && m.f !== from.f ? ", lands facing the other way" : ""}.`);
   emit({ type: m.jump ? "jump" : "move", id:u.id, lane:laneOf(u), from, to:{ x:u.x, f:u.f } });
@@ -11181,6 +11181,15 @@ function firingMembers(u, mounts){
 }
 const locFor = (side, tgt) => CMRules.locFor(side, tgt, d6);
 const meleeLoc = tgt => CMRules.meleeLoc(tgt, d6);
+// Dao (2026-12-16) wording: ATK = the attacker's 2d6 roll plus the attacker's modifiers, DEF = 6 + range, Evasion, cover etc.
+// Wording only: the math is unchanged (a hit is still roll >= the capped TN), so the attacker's part is moved to the roll side of the
+// same sum: ATK = roll - attacker parts, DEF = TN - attacker parts. Natural 2 still misses, natural 12 still hits.
+const DEF_PARTS = new Set(["base", "medium range", "long range", "evasion", "woods", "hull-down", "wreck", "target on high ground"]);
+function atkDef(r, tn, parts){
+  const own = (parts || []).filter(p => !DEF_PARTS.has(p[0])), am = -own.reduce((s, p) => s + p[1], 0), sg = n => (n > 0 ? "+" : "−") + Math.abs(n);
+  const nat = r.t === 2 && r.t + am >= tn + am ? " (natural 2 always misses)" : r.t === 12 && r.t + am < tn + am ? " (natural 12 always hits)" : "";
+  return `ATK ${r.a}+${r.b}${am ? sg(am) : ""}=${r.t + am}${own.length ? ` (${own.map(p => `${p[0] === "advance" ? "running" : p[0]} ${sg(-p[1])}`).join(", ")})` : ""} vs DEF ${tn + am}${nat} `;
+}
 function fire(u, tgt, mounts){
   if (!u || !tgt || u.attacked || u.fired || u.wreck || G.winner || !u.act || tgt.team === u.team || !G.units.includes(tgt)) return;   /* QC: no dead, idle or friendly-fire shooters */
   mounts = (mounts || []).filter(m => m !== u.meleed && !WEAPONS[u.mounts[m]]?.melee);
@@ -11201,7 +11210,7 @@ function fire(u, tgt, mounts){
     for (let s = 0; s < shots; s++){
       if (!G.units.includes(tgt) || G.winner || (!wasWreck && tgt.wreck)) break;
       const r = roll2(), hit = hits(r, ws.tn);
-      const line = `${label(u, mem)} ${ws.W.name}${shots > 1 ? ` ${ws.W.pellets ? "pellet" : ws.W.flame ? "burst" : "missile"} ${s+1}` : ""} vs ${label(tgt)}: rolled ${r.a}+${r.b}=${r.t} vs TN ${ws.tn} `;
+      const line = `${label(u, mem)} ${ws.W.name}${shots > 1 ? ` ${ws.W.pellets ? "pellet" : ws.W.flame ? "burst" : "missile"} ${s+1}` : ""} vs ${label(tgt)}: ${atkDef(r, ws.tn, ws.parts)}`;
       emit({ type: ws.W.shots && !ws.W.pellets && !ws.W.flame ? "missile" : "fire", from:u.id, to:tgt.id, weapon:u.mounts[m], wname:ws.W.name, mount:m, hit, pellet: ws.W.pellets ? s : undefined, mem: mem ? mem.n : null });
       const s0 = st(u.id); s0.shots++; if (hit) s0.hits++;
       if (!hit){ log(line + `<span class="miss">miss</span>`); continue; }
@@ -11225,7 +11234,7 @@ function melee(u, tgt, o = {}){
   G.atkRound[u.id] = G.round; G.lastAtk = G.round; G.sideAtk[u.team] = G.round;
   emit({ type:"melee", from:u.id, to:tgt.id, hit, blades:nb, arms: nb ? ["la","ra"].filter(m => u.mounts[m] === "BL" && u.hp[m] > 0) : [] });   // step 3: renderers get the swinging arms
   const s0 = st(u.id); s0.shots++; if (hit) s0.hits++;
-  const line = `${u.id} Melee${nb ? ` + ${nb} Blade${nb > 1 ? "s" : ""}` : ""} vs ${label(tgt)}: rolled ${r.a}+${r.b}=${r.t} vs TN ${ms.tn} `;
+  const line = `${u.id} Melee${nb ? ` + ${nb} Blade${nb > 1 ? "s" : ""}` : ""} vs ${label(tgt)}: ${atkDef(r, ms.tn, ms.parts)}`;
   if (hit){ const L = meleeLoc(tgt); log(line + `<span class="hit">hit</span> ${LOCNAME[L.loc]} for ${dmg} (${L.txt})`); G.curAtk = u.id; damage(tgt, L.loc, dmg); G.curAtk = null; }
   else log(line + `<span class="miss">miss</span>`);
   u.meleed = "melee"; u.left = 0; u.attacked = true;
@@ -11253,7 +11262,7 @@ function damage(u, loc, n, why){
   { const lost = before - u.hp[loc]; st(u.id).taken += lost; if (atk) st(atk).dealt += lost; emit({ type:"damage", id:u.id, loc, n:lost, mem: u.members ? u.cur : null }); }
   if (u.hp[loc] === 0 && !u.wreck){
     const who = label(u);
-    log(loc === "head" ? `<b>${who}</b> sensor loss: head destroyed${why ? " ("+why+")" : ""}, +2 TN on its shots.` : `<b>${who}</b> ${LOCNAME[loc]} destroyed${why ? " ("+why+")" : ""}.`);   /* Dao: head loss reads as sensor loss */
+    log(loc === "head" ? `<b>${who}</b> sensor loss: head destroyed${why ? " ("+why+")" : ""}, −2 ATK on its shots.` : `<b>${who}</b> ${LOCNAME[loc]} destroyed${why ? " ("+why+")" : ""}.`);   /* Dao: head loss reads as sensor loss */
     if (LIMBS.includes(loc) && atk) st(atk).limbs++;
     if ((loc === "la" || loc === "ra") && u.mounts[loc]) log(`${who} loses its ${WEAPONS[u.mounts[loc]].name}.`);
     if (loc === "ll" || loc === "rl") log(legs(u) ? `${who} is crippled.` : `${who} has no legs and can't move.`);

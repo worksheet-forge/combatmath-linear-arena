@@ -11534,6 +11534,19 @@ const unitById = id => G.units.find(u => u.id === id) || null;
 const enemies = u => G.units.filter(x => x.team !== u.team && !x.wreck);
 const dist = (a, b) => hexD(a.x, laneOf(a), b.x, laneOf(b));
 const inFront = (u, t) => !(t.x === u.x && laneOf(t) === laneOf(u)) && (u.inf || Math.sign(WX(t.x, laneOf(t)) - WX(u.x, laneOf(u))) === u.f);
+// per-mount firing arcs (Dao, game v2.47-2.48, CMRules.MOUNT_ARCS: left arm F/FL/FR/RL, right arm F/FL/FR/RR, back F/FL/FR), same math as
+// the board's sectorOf/inArc (prototype/engine/board_los.js) with the line mapped onto the board: q = x, r = -lane, facing hexside 0 (+x) or 3 (-x).
+// On one lane a target is always dead ahead (F) or dead astern (R), so 1v1 is unchanged; in doubles an arm can reach a rear-side target in the other lane.
+const LDIRS = [[1,0],[1,-1],[0,-1],[-1,0],[-1,1],[0,1]], LW = (q, r) => ({ x:1.5*q, y:Math.sqrt(3)*(r + q/2) });
+function sectorOf(u, t){
+  const fi = u.f === -1 ? 3 : 0, a = LW(u.x, -laneOf(u)), b = LW(t.x, -laneOf(t)), ang = Math.atan2(b.y - a.y, b.x - a.x);
+  const sc = LDIRS.map((v, i) => { const w = LW(v[0], v[1]); let d = Math.abs(Math.atan2(w.y, w.x) - ang); if (d > Math.PI) d = 2*Math.PI - d; return { i, d }; }).sort((x, y) => x.d - y.d);
+  const cat = i => { const rel = (i - fi + 6) % 6; return rel === 0 ? "F" : rel === 3 ? "R" : rel < 3 ? "L" : "Rt"; }, pref = { F:0, L:1, Rt:1, R:2 };
+  const s = sc.filter(o => o.d - sc[0].d < 1e-6).map(o => cat(o.i)).sort((x, y) => pref[x] - pref[y])[0];   /* corner ties go to the shooter: front, side, rear */
+  const fw = LW(LDIRS[fi][0], LDIRS[fi][1]), fr = (b.x - a.x)*fw.x + (b.y - a.y)*fw.y >= -1e-9;
+  return s === "F" ? "F" : s === "R" ? "R" : s === "L" ? (fr ? "FL" : "RL") : (fr ? "FR" : "RR");
+}
+const inArc = (u, m, t) => !(t.x === u.x && laneOf(t) === laneOf(u)) && (u.inf || (CMRules.MOUNT_ARCS[m] || CMRules.MOUNT_ARCS.back).includes(sectorOf(u, t)));
 const hitSide = (att, def) => def.inf ? "F" : Math.sign(WX(att.x, laneOf(att)) - WX(def.x, laneOf(def))) === def.f ? "F" : "R";
 const label = (u, m) => u.members ? `${u.id} ${u.inf ? "squad" : u.name} ${m ? m.n : u.members[u.cur].n}` : u.id;
 
@@ -11658,7 +11671,7 @@ function weaponState(u, m, t, mem){
   if (W.melee){ const ms = meleeState(u, t); return ms.ok ? { W, ok:true, band:0, tn:ms.tn, parts:ms.parts, melee:true } : { W, ok:false, why:ms.why }; }
   if (W.ammo && u.ammo.back <= 0) return { W, ok:false, why:"out of ammo" };
   const rb = CMRules.rangeBand(W, d); if (rb.why) return { W, ok:false, why: rb.why }; const band = rb.band;
-  if (!inFront(u, t)) return { W, ok:false, why:"not in front arc" };
+  if (!inArc(u, m, t)) return { W, ok:false, why:"not in its firing arc" };
   const parts = CMRules.rangedParts(u, { band, ev: evasionOf(t), lowPower: u.lowAtStart, noHead: !u.inf && hp.head === 0 ? ((mem ? mem.max : u.max).head === 0 ? "none" : true) : false,   /* QC2 L1: no head fitted = "no sensor head" */ higher: laneOf(u) > laneOf(t), wreck: t.wreck });
   return { W, ok:true, band, parts, tn: CMRules.tnOf(parts, u.inf ? INF_TN_CAP : 12) };
 }

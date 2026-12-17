@@ -9884,6 +9884,11 @@ if (typeof _name === "function"){ window.h3dModelName = modelName; try { h3dMode
 // split loader (design/assets/SPLIT_HANDOFF.md): draw() fetches data/units/<u.name>.js for any suit it doesn't have. A custom
 // suit has no file, so ask for its reference body instead (no 404); a tier switch re-requests loaded model names, so
 // leave out our "kb:" bakes (they are rebuilt per set from the kit).
+// armor kit class (QC pass 2 L5): the Creator's armorWeight (24-31 medium, 32+ heavy) when the unit carries it, so a build
+// with parts left off keeps its kit; the renderer's own h3dKit sums boxes. Same thresholds as partsFor.
+if (typeof h3dKit === "function"){ const _kit = h3dKit;
+  const kit = u => u && typeof u.armorWeight === "number" && !u.inf && u.name !== "Mule" ? (u.armorWeight >= 32 ? "kit_hvy" : u.armorWeight >= 24 ? "kit_med" : null) : _kit(u);
+  try { h3dKit = kit; window.h3dKit = kit; } catch (e){} }
 if (typeof h3dMissing === "function"){ const _miss = h3dMissing;
   const miss = units => _miss((units || []).map(u => !K.off && customName(u) && !(H3D.models && H3D.models[u.name]) ? Object.assign({}, u, { name:refName(u) }) : u));
   try { h3dMissing = miss; } catch (e){} }

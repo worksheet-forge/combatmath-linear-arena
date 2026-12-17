@@ -10322,7 +10322,9 @@ const SFX = (() => {
     on(H);
   }
 
-  return { unlock, attach, miss, crack, ram, crunch, get muted(){ return muted; }, set muted(v){ muted = !!v; },
+  // reset(): close and forget the AudioContext (iPhone audio recovery, Prototype v2.50); the next unlock() builds a new one. Mute is kept.
+  function reset(){ const c = ctx; ctx = master = atk = noiseBuf = null; try { if (c && c.close) c.close(); } catch(_){} }
+  return { unlock, reset, get ctx(){ return ctx; }, attach, miss, crack, ram, crunch, get muted(){ return muted; }, set muted(v){ muted = !!v; },
            laser, mg, sg, flamer, pelt, missile, hit, scorch, ping, boom, blade, thump, rattle, move, diesel, jump, fall, death };
 })();
 if (typeof module !== "undefined") module.exports = SFX;
@@ -10503,7 +10505,10 @@ const MUSIC = (() => {
     const t = ctx.currentTime; bus.gain.cancelScheduledValues(t); bus.gain.setValueAtTime(bus.gain.value, t); bus.gain.linearRampToValueAtTime(0.0001, t + 1.5);
     if (hiss){ hiss.stop(t + 1.6); hiss = null; }
   }
-  return { start, stop, get playing(){ return on; }, get volume(){ return vol; },
+  // reset(): forget the AudioContext and every node built on it (iPhone audio recovery, Prototype v2.50). The next start(ctx)
+  // builds everything again on the new context; song choice and volume are kept.
+  function reset(){ try { clearInterval(timer); } catch(_){} timer = null; on = false; ctx = bus = verb = dry = wobble = hiss = noise = null; }
+  return { start, stop, reset, get playing(){ return on; }, get volume(){ return vol; },
            set volume(v){ vol = Math.max(0, Math.min(1, v)); if (on) bus.gain.setTargetAtTime(vol, ctx.currentTime, 0.2); },
            // variants: songs = names, song = index now playing, next = force the index used by the next start()
            get songs(){ return SONGS.map(x => x.name); }, get song(){ return song; }, set next(i){ nextSong = i; },
@@ -10766,7 +10771,10 @@ const NIGHTCITY = (() => {
     const t = ctx.currentTime; bus.gain.cancelScheduledValues(t); bus.gain.setValueAtTime(bus.gain.value, t); bus.gain.linearRampToValueAtTime(0.0001, t + 1.5);
     amb.forEach(s => { try { s.stop(t + 1.6); } catch(_){} }); amb = [];
   }
-  return { start, stop, get playing(){ return on; }, get volume(){ return vol; },
+  // reset(): forget the AudioContext and every node built on it (iPhone audio recovery, Prototype v2.50). The next start(ctx)
+  // builds everything again on the new context; song choice and volume are kept.
+  function reset(){ try { clearInterval(timer); } catch(_){} timer = null; on = false; ctx = bus = verb = dry = dly = pump = dl = dr = noise = null; amb = []; }
+  return { start, stop, reset, get playing(){ return on; }, get volume(){ return vol; },
            set volume(v){ vol = Math.max(0, Math.min(1, v)); if (on) bus.gain.setTargetAtTime(vol, ctx.currentTime, 0.2); },
            get songs(){ return SONGS.map(x => x.name); }, get song(){ return song; }, set next(i){ nextSong = i; },
            get passSec(){ return (INTRO.length + LOOP.length) * BARLEN; },
@@ -10799,7 +10807,10 @@ if (typeof MUSIC !== "undefined" && !MUSIC.track){
   }
   function startMode(){ play(mode === "menu" ? pick(null) : mode); }
   function stopCur(){ clearTimeout(shuffleT); if (cur && T[cur].playing) T[cur].stop(); }
+  const rawReset = MUSIC.reset;
   Object.defineProperties(MUSIC, {
+    // reset(): drop the shared AudioContext from every track (iPhone audio recovery, Prototype v2.50); keeps mode, volume, songs.
+    reset:   { value: () => { on = false; clearTimeout(shuffleT); lastCtx = null; cur = null; Object.keys(T).forEach(n => { try { if (n === "ambient") rawReset && rawReset(); else T[n].mod.reset && T[n].mod.reset(); } catch(_){} }); } },
     start:   { value: c => { if (c) lastCtx = c; if (on) return; on = true; startMode(); } },
     stop:    { value: () => { on = false; stopCur(); } },
     playing: { get: () => on },
@@ -11047,7 +11058,10 @@ const ARENA = (() => {
     if (!on) return; on = false; clearInterval(timer);
     const t = ctx.currentTime; bus.gain.cancelScheduledValues(t); bus.gain.setValueAtTime(bus.gain.value, t); bus.gain.linearRampToValueAtTime(0.0001, t + 1.5);
   }
-  return { start, stop, get playing(){ return on; }, get volume(){ return vol; },
+  // reset(): forget the AudioContext and every node built on it (iPhone audio recovery, Prototype v2.50). The next start(ctx)
+  // builds everything again on the new context; song choice and volume are kept.
+  function reset(){ try { clearInterval(timer); } catch(_){} timer = null; on = false; ctx = bus = verb = dry = dly = pump = wobble = dl = dr = noise = null; }
+  return { start, stop, reset, get playing(){ return on; }, get volume(){ return vol; },
            set volume(v){ vol = Math.max(0, Math.min(1, v)); if (on) bus.gain.setTargetAtTime(vol, ctx.currentTime, 0.2); },
            get songs(){ return SONGS.map(x => x.name); }, get song(){ return song; }, set next(i){ nextSong = i; },
            get passSec(){ return (INTRO.length + LOOP.length) * BARLEN; },
@@ -11056,6 +11070,61 @@ const ARENA = (() => {
 // register (needs music.js + music_city.js loaded first). Pass = intro + one loop.
 if (typeof MUSIC !== "undefined" && MUSIC.addTrack) MUSIC.addTrack("arena", ARENA, 0, { solo: true });   // pass length from ARENA.passSec
 if (typeof module !== "undefined") module.exports = ARENA;
+
+</script>
+<script>
+// shared/audio_heal.js (Prototype v2.50, Dao 2026-12-17, outside finding): iPhone audio recovery for any app that uses
+// design/sound/sfx.js (SFX) and the music modules (MUSIC with the music_city.js track wrapper).
+// An iPhone alarm or call can leave the shared AudioContext "interrupted" for good, or "running" with a clock that no longer
+// moves, while the switches still say On. CMAudioHeal.install(o) adds:
+//   (1) on return to the page (visibilitychange, pageshow, focus) and on every tap: resume if not running;
+//   (2) while visible, a check every 2 s that currentTime advances when the context says running;
+//   (3) if a resume fails (inside a tap, or for a context that once ran) or the clock is frozen: close the context and build a new
+//       one (MUSIC.stop/reset + SFX.reset, then o.unlock(); the next tap resumes it, iOS rule). Mute, music on/off, volume and
+//       the current music track/mode are kept (they live outside the context);
+//   (4) heal(reason, true) after a switch is turned on forces a fresh clock check.
+// o = { effectsOn: () => bool, musicOn: () => bool, unlock: () => void (the app's own gesture unlock, which restarts music if on),
+//       onRebuild?: () => void (e.g. reset the app's "primed" flag) }. Returns { heal(reason, force), status() }.
+// window.CM_AUDIO gets status / heal / rebuild / simulateStuck / simulateFrozen for testing.
+window.CMAudioHeal = { install(o){
+  const hasMusic = typeof MUSIC !== "undefined";
+  const realNow = () => window.CM_REALNOW ? CM_REALNOW() : Date.now();
+  const ran = new WeakSet(); let lastBuild = 0, probe = null, healing = false; const stats = { rebuilds:0, resumes:0, frozen:0, lastReason:"" };
+  const wantSound = () => o.effectsOn() || (hasMusic && o.musicOn());
+  function rebuild(reason){
+    if (realNow() - lastBuild < 3000) return; lastBuild = realNow(); stats.rebuilds++; stats.lastReason = reason;
+    try { if (hasMusic){ MUSIC.stop(); if (MUSIC.reset) MUSIC.reset(); } } catch(_){}
+    try { SFX.reset && SFX.reset(); } catch(_){}
+    probe = null; try { o.onRebuild && o.onRebuild(); } catch(_){} try { o.unlock(); } catch(_){}
+    if (hasMusic && !o.musicOn()){ try { MUSIC.stop(); } catch(_){} }
+  }
+  function heal(reason, force){
+    if (!wantSound() || healing || document.hidden) return; const c = SFX.ctx; if (!c) return;   // no context before the first tap: nothing to recover
+    if (c.state !== "running"){ healing = true; stats.resumes++;
+      let p; try { p = c.resume(); } catch(_){ p = null; }
+      const gesture = /tap|on$/.test(reason);   // a failed resume inside a tap is real; on return only a context that once ran counts (desktop autoplay keeps new ones suspended until a tap)
+      const check = () => { healing = false; if (SFX.ctx === c && c.state !== "running" && !document.hidden && (gesture || ran.has(c))) rebuild(reason + ": resume failed (" + c.state + ")"); };
+      if (p && p.then) Promise.race([p.catch(() => {}), new Promise(r => setTimeout(r, 800))]).then(() => setTimeout(check, 50)); else setTimeout(check, 800);
+      return; }
+    if (force) probe = { c, t: c.currentTime, at: realNow() };
+  }
+  setInterval(() => {
+    if (document.hidden || !wantSound()) { probe = null; return; } const c = SFX.ctx; if (!c) return;
+    if (c.state === "running") ran.add(c);
+    if (c.state !== "running"){ probe = null; return; }
+    if (!probe || probe.c !== c){ probe = { c, t: c.currentTime, at: realNow() }; return; }
+    if (realNow() - probe.at >= 1500){ if (c.currentTime - probe.t < 0.05){ stats.frozen++; rebuild("audio clock frozen"); } else probe = { c, t: c.currentTime, at: realNow() }; }
+  }, 2000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden){ probe = null; heal("return"); } });
+  window.addEventListener("pageshow", () => { probe = null; heal("pageshow"); });
+  window.addEventListener("focus", () => heal("focus"));
+  for (const ev of ["touchend", "click", "keydown"]) window.addEventListener(ev, () => heal("tap"), { capture:true, passive:true });
+  const status = () => ({ ...stats, state: SFX.ctx ? SFX.ctx.state : "none", time: SFX.ctx ? +SFX.ctx.currentTime.toFixed(2) : null, effects: o.effectsOn(), music: o.musicOn(), musicPlaying: hasMusic ? MUSIC.playing : false });
+  window.CM_AUDIO = { status, heal: () => heal("manual", true), rebuild: () => { lastBuild = 0; rebuild("manual"); },
+    simulateStuck: () => { const c = SFX.ctx; if (!c) return false; Object.defineProperty(c, "state", { get: () => "interrupted", configurable: true }); c.resume = () => Promise.reject(new Error("stuck (simulated)")); return true; },
+    simulateFrozen: () => { const c = SFX.ctx; if (!c) return false; const t = c.currentTime; Object.defineProperty(c, "currentTime", { get: () => t, configurable: true }); Object.defineProperty(c, "state", { get: () => "running", configurable: true }); return true; } };
+  return { heal, status };
+} };
 
 </script>
 <script>
@@ -12891,12 +12960,15 @@ const musLabel = () => { document.querySelectorAll(".musBtn").forEach(b => { b.i
 let actx = null;
 function audioUnlock(){
   try { if (SND) actx = SND.unlock(); else if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
-    if (actx && actx.state !== "running") actx.resume();
+    if (actx && actx.state !== "running") { const pr = actx.resume(); if (pr && pr.catch) pr.catch(() => {}); }
     if (MUS && musOn && !MUS.playing) MUS.start(actx); } catch (err){ console.warn("audio", err); } }
 for (const ev of ["pointerdown", "pointerup", "touchend", "click", "keydown"]) addEventListener(ev, audioUnlock, { passive: true, capture: true });
+// game v2.50 (Dao 2026-12-17, iPhone alarm/call left audio dead while the switches said On): shared/audio_heal.js resumes on return,
+// spots a frozen clock and rebuilds the AudioContext (music + effects) when a resume fails; mute/music/track are kept
+const healer = window.CMAudioHeal && SND ? CMAudioHeal.install({ effectsOn: () => sfxOn, musicOn: () => !!MUS && musOn, unlock: audioUnlock, onRebuild: () => { actx = null; } }) : null;
 const toggleBtn = (sel, flip) => document.querySelectorAll(sel).forEach(b => { b.onclick = ev => { ev.stopPropagation(); flip(); audioUnlock(); musLabel(); }; });
-toggleBtn(".musBtn", () => { musOn = !musOn; try { localStorage.setItem(MUS_KEY, musOn ? "1" : "0"); } catch(_){} if (!musOn && MUS && MUS.playing) MUS.stop(); });
-toggleBtn(".sfxBtn", () => { sfxOn = !sfxOn; try { localStorage.setItem(SFX_KEY, sfxOn ? "1" : "0"); } catch(_){} if (SND) SND.muted = !sfxOn; });
+toggleBtn(".musBtn", () => { musOn = !musOn; try { localStorage.setItem(MUS_KEY, musOn ? "1" : "0"); } catch(_){} if (!musOn && MUS && MUS.playing) MUS.stop(); if (musOn && healer) setTimeout(() => healer.heal("music on", true), 0); });
+toggleBtn(".sfxBtn", () => { sfxOn = !sfxOn; try { localStorage.setItem(SFX_KEY, sfxOn ? "1" : "0"); } catch(_){} if (SND) SND.muted = !sfxOn; if (sfxOn && healer) setTimeout(() => healer.heal("effects on", true), 0); });
 if (!MUS) document.querySelectorAll(".musBtn").forEach(b => b.classList.add("hidden"));
 if (!SND) document.querySelectorAll(".sfxBtn").forEach(b => b.classList.add("hidden"));
 musLabel();

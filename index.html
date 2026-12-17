@@ -293,7 +293,7 @@ html:has(#battle:not(.hidden)),body:has(#battle:not(.hidden)){overflow:hidden;he
   <div id="banner" class="panel hidden"></div>
 </div>
 <!--GAME3D-->
-<script>window.CM_RENDER_VERSION = "aa84dc39";</script>
+<script>window.CM_RENDER_VERSION = "39151c7f";</script>
 <script>
 // =================== CombatMath hex geometry (module split step 3, 2026-12-16) ===================
 // Hex grid math and the 2D view constants, shared by the board engine, the renderers (low2d, lowflat, lit2d, high3d),
@@ -7186,7 +7186,7 @@ function h3dFolMat(tex, amp, stiff){                    // alpha-tested card mat
     sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform vec4 uCut[16]; uniform int uCutN;")
       .replace("#include <clipping_planes_fragment>", `#include <clipping_planes_fragment>
   for (int i = 0; i < 16; i++){ if (i >= uCutN) break; float d = length(gl_FragCoord.xy - uCut[i].xy);   // see-through around units hidden behind foliage
-    if (d < uCut[i].z && -vViewPosition.z < uCut[i].w){ float f = 0.9*(1.0 - smoothstep(uCut[i].z*0.55, uCut[i].z, d)); if (fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233)))*43758.5453) < f) discard; } }`)
+    if (d < uCut[i].z && vViewPosition.z < uCut[i].w){ float f = 0.9*(1.0 - smoothstep(uCut[i].z*0.55, uCut[i].z, d)); if (fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233)))*43758.5453) < f) discard; } }`)
       .replace("#include <normal_fragment_begin>", "#include <normal_fragment_begin>\n  normal = normalize(vNormal);"); };   // both card faces use the authored normal (no dark backs)
   m.customProgramCacheKey = () => "fol|" + tex + amp + stiff; return H3D.folLamp ? h3dLampPatch(m) : m;   /* night city on Desktop: trees pick up the baked lamp light */
 }
@@ -7373,9 +7373,11 @@ function h3dSelCutFrame(L, S){
   U.P.value.set(sz.x, sz.y, p.y + 0.45, L.cam.position.distanceTo(c) - 1.2); U.C.value.copy(L.cam.position);
 }
 function h3dCuts(S, L){
+  // Three defines vViewPosition = -mvPosition.xyz. Compare positive depths on both sides.
+  if (window.CM_NO_FOLIAGE_CUT){ H3D.cutN.value = 0; return; }
   { const sz = L.r.getDrawingBufferSize(new THREE.Vector2()); let n = 0;                          // foliage cut-outs (screen px, view depth)
-    for (const u of S.units){ if (n >= 16) break; const rec = H3D.units.get(u.id); if (!rec) continue; const c = rec.obj.position.clone().setY(rec.obj.position.y + (u.inf ? 1 : 2.4));
-      const v = c.clone().project(L.cam), top = rec.obj.position.clone().setY(rec.obj.position.y + (u.inf ? 3 : 5.5)).project(L.cam); if (v.z > 1) continue;
+    for (const u of S.units){ if (n >= 16) break; if (u.wreck) continue; const rec = H3D.units.get(u.id); if (!rec) continue; const c = rec.obj.position.clone().setY(rec.obj.position.y + (u.inf ? 1 : 2.4));
+      const v = c.clone().project(L.cam), top = rec.obj.position.clone().setY(rec.obj.position.y + (u.inf ? 3 : 5.5)).project(L.cam); if (v.z < -1 || v.z > 1) continue;
       const x = (v.x*0.5 + 0.5)*sz.x, y = (v.y*0.5 + 0.5)*sz.y, r = Math.hypot((top.x - v.x)*0.5*sz.x, (top.y - v.y)*0.5*sz.y)*1.25;
       H3D.cutU.value[n++].set(x, y, r, c.applyMatrix4(L.cam.matrixWorldInverse).z*-1 - 0.5); }
     H3D.cutN.value = n; }
@@ -7384,11 +7386,28 @@ const H3D_WRECK_BURN = 20;                                 /* seconds a wreck bu
 /* Mobile frame cap (Dao, 2026-12-15): phones slowed down over long BvB games (likely heat). On the Mobile tier the loop draws every
    other 60 Hz screen frame (a steady 30 fps; 40 would judder) while the computer is playing or in BvB, and every frame for 1.5 s after
    the player touches, scrolls or presses a key. Desktop keeps its 12 ms gap. window.CM_NO_FPSCAP turns it off. */
+// Only scheduling uses wall time. BvB scales animation time and RAF timestamps.
+function h3dWall(){ return window.CM_REALNOW ? window.CM_REALNOW() : performance.now(); }
+function h3dDue(R, S){
+  const now = h3dWall(), hz = window.CM_RENDER_HZ;
+  if (window.CM_NO_FPSCAP){ R.nextDraw = 0; return true; }
+  if (H3D.q !== "max" || (hz !== 120 && hz !== 165)){
+    R.nextDraw = 0;
+    return now - (R.drawnAt || 0) > h3dFrameGap(S);
+  }
+  // Carry fractional time across callbacks. Discard missed slots after a stall.
+  const step = 1000 / hz;
+  if (R.targetHz !== hz || !R.nextDraw){ R.targetHz = hz; R.nextDraw = now; }
+  if (now + 0.35 < R.nextDraw) return false;
+  R.nextDraw += step;
+  if (R.nextDraw <= now + 0.35) R.nextDraw = now + step;
+  return true;
+}
 const H3D_INPUT = { t: 0 };
-for (const ev of ["pointerdown", "pointermove", "wheel", "keydown", "touchmove"]) addEventListener(ev, () => { H3D_INPUT.t = performance.now(); }, { passive: true, capture: true });
+for (const ev of ["pointerdown", "pointermove", "wheel", "keydown", "touchmove"]) addEventListener(ev, () => { H3D_INPUT.t = h3dWall(); }, { passive: true, capture: true });
 function h3dFrameGap(S){
-  if (H3D.q === "max" || window.CM_NO_FPSCAP) return 12;
-  if (performance.now() - H3D_INPUT.t < 1500) return 12;
+  if (H3D.q === "max") return 12;
+  if (h3dWall() - H3D_INPUT.t < 1500) return 12;
   const G = typeof CM_GAME !== "undefined" ? CM_GAME : window.CM_GAME, A = typeof CM_AI !== "undefined" ? CM_AI : window.CM_AI, act = S && S.units && S.units.find(u => u.id === S.active);
   const cpu = (G && G.mode === "bvb") || (A && A.force && A.force.length > 1) || (act && G && G.mode === "pve" && G.human && act.team !== G.human);
   return cpu ? 25 : 12;          /* 25 ms: a 16.7 ms screen frame is skipped, the 33.3 ms one is drawn */
@@ -8479,7 +8498,7 @@ function h3dEventNow(e, P){
   const D = P && P.dmg, hitAim = () => D ? (h3dUnit(D.id) && h3dUnit(D.id).inf ? h3dCentre(D.id, 0.8) : h3dLocAim(D.id, D.loc)) : h3dTorsoAim(e.to);
   const from = e.from ?? e.id, to = e.to, U = h3dUnit(from), T = to != null ? h3dUnit(to) : null;
   if ((e.type === "fire" || e.type === "missile" || e.type === "melee") && U && T){ H3D.lastAtk = H3D.lastAtk || {}; H3D.lastAtk[to] = { from, t: h3dNow(), impact: h3dNow() + 0.15 }; }
-  const impactAt = dt => { if (H3D.lastAtk && H3D.lastAtk[to]) H3D.lastAtk[to].impact = h3dNow() + dt; };
+  const impactAt = dt => { window.CM_BVB_IMPACT?.(e, dt); if (H3D.lastAtk && H3D.lastAtk[to]) H3D.lastAtk[to].impact = h3dNow() + dt; };
   if (e.type === "fire" && U && T){
     const sgP = /Scatter/.test(e.weapon) ? (e.pellet || 0) : -1;     // Scattergun: one event per pellet, all from the arm that fired pellet 0
     const mount = U.inf ? "inf" : sgP > 0 && H3D.sgM && H3D.sgM[from] ? H3D.sgM[from] : e.mount || h3dPickMount(from, to, e.weapon) || "ra";   /* step 3: the event names the mount; the query is a fallback */
@@ -8648,14 +8667,37 @@ function h3dJetFrame(J, lights, t){
 function h3dPM(C, p){ const k = C.name + "|" + Object.keys(p).sort().join(",") + "|" + (p.blending || 0) + "|" + (p.side || 0) + "|" + (p.map ? p.map.uuid : "") + "|" + (p.vertexColors ? 1 : 0);
   const f = (H3D.pmFree ||= {})[k]; const m = f && f.length ? f.pop() : null; if (m){ m.setValues(p); return m; }
   const n = new C(p); n.userData.pk = k; return n; }
+// Only top-level billboard sprites with position and uniform scale set on every use.
+const h3dBillboards = [];
+function h3dBillboard(material){
+  if (!window.CM_POOL_SPRITES) return new THREE.Sprite(material);
+  const sprite = h3dBillboards.pop() || new THREE.Sprite(material);
+  sprite.userData.reusableBillboard = true;
+  sprite.material = material;
+  sprite.visible = true; // the instanced batch hides the source sprites
+  return sprite;
+}
 function h3dFxFrame(scene, t){
   const lights = [], R = h3dFxRes();
   if (!H3D.fxGroup){ H3D.fxGroup = new THREE.Group(); scene.add(H3D.fxGroup); }
-  const G = H3D.fxGroup; while (G.children.length){ const c = G.children.pop(); c.traverse(o => { if (o.geometry && !o.geometry.userData.keep) o.geometry.dispose(); if (o.material && o.material.userData.pk) ((H3D.pmFree ||= {})[o.material.userData.pk] ||= []).push(o.material); }); }
+  const G = H3D.fxGroup;
+  while (G.children.length){
+    const c = G.children.pop();
+    c.parent = null;
+    c.traverse(o => {
+      // THREE.Sprite uses a single shared quad. Disposing it here invalidates every sprite.
+      if (!o.isSprite && o.geometry && !o.geometry.userData.keep) o.geometry.dispose();
+      if (o.material && o.material.userData.pk) ((H3D.pmFree ||= {})[o.material.userData.pk] ||= []).push(o.material);
+    });
+    if (c.userData.reusableBillboard && !c.children.length && h3dBillboards.length < 1024){
+      c.material = null;
+      h3dBillboards.push(c);
+    }
+  }
   // fx materials are NOT disposed: disposing the last user of a shader program deletes it, so every frame recompiled its shaders (a few fps during jumps and volleys). Materials hold no GPU memory; the GC takes them.
   const glowMat = (col, op) => h3dPM(THREE.SpriteMaterial, { map: h3dGlowTex(), color: new THREE.Color(...col), transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
   const hg = H3D.hq ? 3.2 : 1;               // Ultra: effects go HDR so the bloom pass picks them up
-  const glow = (p, col, op, size) => { const s = new THREE.Sprite(glowMat(hg === 1 ? col : col.map(v => v*hg), op)); s.position.copy(p); s.scale.setScalar(size); G.add(s); return s; };
+  const glow = (p, col, op, size) => { const s = h3dBillboard(glowMat(hg === 1 ? col : col.map(v => v*hg), op)); s.position.copy(p); s.scale.setScalar(size); G.add(s); return s; };
   const flat = (p, col, op, size, add = true) => { const m = new THREE.Mesh(R.disc, h3dPM(THREE.MeshBasicMaterial, { map: h3dGlowTex(), color: new THREE.Color(...col), transparent: true, opacity: op, depthWrite: false, blending: add ? THREE.AdditiveBlending : THREE.NormalBlending, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -6 }));
     m.position.copy(p).setY(p.y + 0.04); m.scale.setScalar(size); G.add(m); return m; };
   for (let i = H3D.fx.length - 1; i >= 0; i--){
@@ -8701,12 +8743,12 @@ function h3dFxFrame(scene, t){
         if (q.hot && age < 1.2) glow(p, [1, 0.5, 0.15], 0.8*(1 - age/1.2), q.s*4); } }
     if (f.kind === "smoke"){ for (const s of f.seeds){ const kk = Math.min(1, age/f.dur*(0.8 + 0.4*s[2]));
         const m = h3dPM(THREE.SpriteMaterial, { map: h3dGlowTex(), color: f.col, transparent: true, opacity: f.dark*(1 - kk)*Math.min(1, age*8), depthWrite: false });
-        const sp = new THREE.Sprite(m); sp.position.set(f.p.x + s[0]*f.size*0.5*(1 + kk), f.p.y + f.rise*kk + s[1]*0.3, f.p.z + s[1]*f.size*0.5*(1 + kk)); sp.scale.setScalar(f.size*(0.6 + kk*1.4)); G.add(sp); } }
+        const sp = h3dBillboard(m); sp.position.set(f.p.x + s[0]*f.size*0.5*(1 + kk), f.p.y + f.rise*kk + s[1]*0.3, f.p.z + s[1]*f.size*0.5*(1 + kk)); sp.scale.setScalar(f.size*(0.6 + kk*1.4)); G.add(sp); } }
     if (f.kind === "dirt"){ const n = f.n || 8, big = f.big || 1; f.seeds = f.seeds || Array.from({ length:n }, () => [Math.random()*6.28, 0.3 + Math.random()*0.7, Math.random()]);
       for (const s of f.seeds){ const v = 4*big*s[1], x = f.p.x + Math.cos(s[0])*v*0.45*age, z = f.p.z + Math.sin(s[0])*v*0.45*age, y = f.p.y + v*age - 0.5*H3D_G*age*age;
         if (y < f.p.y - 0.1) continue; const m = h3dPM(THREE.SpriteMaterial, { map: h3dGlowTex(), color: 0x5b4c3a, transparent: true, opacity: 0.8*(1 - k), depthWrite: false });
-        const sp = new THREE.Sprite(m); sp.position.set(x, y, z); sp.scale.setScalar((0.25 + s[2]*0.4)*big); G.add(sp); }
-      if (k < 0.7) { const m = h3dPM(THREE.SpriteMaterial, { map: h3dGlowTex(), color: 0x6d5e4a, transparent: true, opacity: 0.45*(1 - k/0.7), depthWrite: false }); const sp = new THREE.Sprite(m); sp.position.copy(f.p).setY(f.p.y + 0.4 + k); sp.scale.setScalar(big*(0.8 + k*2)); G.add(sp); } }
+        const sp = h3dBillboard(m); sp.position.set(x, y, z); sp.scale.setScalar((0.25 + s[2]*0.4)*big); G.add(sp); }
+      if (k < 0.7) { const m = h3dPM(THREE.SpriteMaterial, { map: h3dGlowTex(), color: 0x6d5e4a, transparent: true, opacity: 0.45*(1 - k/0.7), depthWrite: false }); const sp = h3dBillboard(m); sp.position.copy(f.p).setY(f.p.y + 0.4 + k); sp.scale.setScalar(big*(0.8 + k*2)); G.add(sp); } }
     if (f.kind === "missile"){
       const KB = 0.14, KT = 0.7, DOWN = new THREE.Vector3(0, -1, 0); let p, dir, nose;
       if (k < KB){ const w = Math.pow(k/KB, 0.85); p = f.a.clone().lerp(f.p1, w); dir = f.p1.clone().sub(f.a).normalize(); nose = dir; }                       /* 1 fire out: straight, hard */
@@ -8729,7 +8771,7 @@ function h3dFxFrame(scene, t){
           const sg = (Math.floor(age*13) % 2) ? 1 : -1, nose = p.clone().addScaledVector(dir, 0.35); glow(nose.clone().addScaledVector(sd, 0.35*sg).setY(nose.y + 0.3), [0.8, 0.9, 1], 0.8, 0.7); glow(nose.clone().addScaledVector(sd, 0.7*sg).setY(nose.y + 0.6), [0.8, 0.9, 1], 0.35, 0.9); } }   /* attitude thrusters push the nose over */
       if (k > KT) glow(p.clone().addScaledVector(dir, 0.45), [1, 0.95, 0.85], 0.6, 0.3); }                                                                      /* seeker glint in the dive */
     if (f.kind === "missile" && f.trail) for (const [p, a0] of f.trail){ const a2 = age - a0; if (a2 > 1.1) continue;
-      const m = h3dPM(THREE.SpriteMaterial, { map: h3dGlowTex(), color: 0xe6e2da, transparent: true, opacity: 0.65*(1 - a2/1.1), depthWrite: false }); const s = new THREE.Sprite(m);
+      const m = h3dPM(THREE.SpriteMaterial, { map: h3dGlowTex(), color: 0xe6e2da, transparent: true, opacity: 0.65*(1 - a2/1.1), depthWrite: false }); const s = h3dBillboard(m);
       s.position.copy(p).setY(p.y + a2*0.3); s.scale.setScalar(0.6 + a2*1.6); G.add(s); }
     if (f.kind === "slash"){ const pts = [], mid = f.a.clone().lerp(f.b, 0.6), up = new THREE.Vector3(0, 1, 0), dir = f.b.clone().sub(f.a).normalize(), side = new THREE.Vector3().crossVectors(dir, up).multiplyScalar(f.dir);
       const sweep = Math.min(1, k*1.6);
@@ -8748,7 +8790,7 @@ function h3dFxFrame(scene, t){
   for (let i = (H3D.scars || []).length - 1; i >= 0; i--){ const s = H3D.scars[i], age = t - s.t0; if (age > s.dur){ H3D.scars.splice(i, 1); continue; } if (age < 0) continue;
     const fade = Math.min(1, (s.dur - age)/3), tl = rtile(s.q, s.r), g = h3dW(s.q, s.r, tl ? tl.elev : 0, 0.3);
     const nj = s.sm ? 3 : 7; for (let j = 0; j < nj; j++){ const ph = (age*0.35 + j/nj) % 1, m = h3dPM(THREE.SpriteMaterial, { map: h3dGlowTex(), color: 0x2a2826, transparent: true, opacity: 0.5*(1 - ph)*fade, depthWrite: false });
-      const sp = new THREE.Sprite(m); sp.position.set(g.x + Math.sin(j*2.1 + age*0.8)*0.6*(1 + ph), g.y + (0.6 + 7*ph)*s.size, g.z); sp.scale.setScalar((0.8 + 2.6*ph)*s.size); G.add(sp); }
+      const sp = h3dBillboard(m); sp.position.set(g.x + Math.sin(j*2.1 + age*0.8)*0.6*(1 + ph), g.y + (0.6 + 7*ph)*s.size, g.z); sp.scale.setScalar((0.8 + 2.6*ph)*s.size); G.add(sp); }
     glow(g.clone().setY(g.y + 0.8), [1, 0.45, 0.15], 0.5*fade*(0.8 + 0.2*Math.sin(age*9)), 2*s.size);
     lights.push({ p: g.clone().setY(g.y + 1), c:[1, 0.45, 0.15], i: 1.4*fade*(0.8 + 0.2*Math.sin(age*9)), d: 6*s.size }); }
   return lights;
@@ -8943,6 +8985,7 @@ function h3dComposer(L){
   L.comp = { c, w: sz.x, h: sz.y, ao, bl, shim }; return c;
 }
 Renderers.high3d = Object.assign({}, Base2D, {
+  impactClock: true,
   name: "high3d", last: null, _fx: true,                // _fx: FX2D must not wrap this one (it draws its own 3D effects)
   cam: { yaw: Math.PI/6, dist: 60, target: null, elev: Math.asin(0.6), fitDist: 60, tween: null },
   init(){
@@ -9039,15 +9082,20 @@ Renderers.high3d = Object.assign({}, Base2D, {
     return null;
   },
   event(e){ try { h3dEvent(e); } catch (err){ console.error(err); } },
-  kick(){ if (this.raf || this.off || this.paused) return; const loop = () => { this.raf = 0; if (this.off || this.paused) return; if (this.last && performance.now() - (this.drawnAt || 0) <= h3dFrameGap(this.last)){ this.raf = requestAnimationFrame(loop); return; }   /* a frame skipped for coming too soon after a draw waits for the next one; ending the loop here froze a facing turn partway (Prototype v1.85) */
-      if (this.last) this.draw(this.last); if (!this.raf && ((H3D.q === "max" && H3D.gl && H3D.gl.c.parentNode) || H3D.fx.length || (H3D.scars && H3D.scars.length) || (H3D.heat && H3D.heat.length) || (H3D.anims && H3D.anims.size) || this.cam.tween)) this.raf = requestAnimationFrame(loop); }; this.raf = requestAnimationFrame(loop); },
+  kick(){ if (this.raf || this.off || this.paused) return; const loop = () => { this.raf = 0; if (this.off || this.paused) return; if (this.last && !h3dDue(this, this.last)){ this.raf = requestAnimationFrame(loop); return; }   /* a frame skipped for coming too soon after a draw waits for the next one; ending the loop here froze a facing turn partway (Prototype v1.85) */
+      if (this.last){
+        this.inScheduledDraw = true;
+        try { this.draw(this.last); } finally { this.inScheduledDraw = false; }
+      }
+      if (!this.raf && ((H3D.q === "max" && H3D.gl && H3D.gl.c.parentNode) || H3D.fx.length || (H3D.scars && H3D.scars.length) || (H3D.heat && H3D.heat.length) || (H3D.anims && H3D.anims.size) || this.cam.tween)) this.raf = requestAnimationFrame(loop); }; this.raf = requestAnimationFrame(loop); },
   /* pause(true): stop the self-scheduled redraw loop while the board is hidden (game menu, a hidden shell frame); pause(false) resumes.
      Draw calls from the UI still go through, so state stays current. v2.39 review (Dao 2026-12-17). */
-  pause(on){ on = !!on; if (on === !!this.paused) return; this.paused = on;
+  pause(on){ on = !!on; if (on === !!this.paused) return; this.paused = on; this.nextDraw = 0;
     if (on){ if (this.raf){ cancelAnimationFrame(this.raf); this.raf = 0; } } else if (this.last && !this.off) this.kick(); },
   draw(S){
     if (this.off) return;                                                    // disposed (switched to 2D): late kicks / timers must not re-attach the 3D canvas
-    this.last = S; this.drawnAt = performance.now();
+    this.last = S;
+    this.drawnAt = h3dWall();
     const L = H3D.gl;
     if (this.fallback || !L || !H3D.ready || !ARTJ.ready){                 // still loading (or no WebGL): say so on the overlay
       const r = cv.getBoundingClientRect(); ctx.clearRect(0, 0, r.width, r.height); ctx.fillStyle = "#11151c"; ctx.fillRect(0, 0, r.width, r.height);
@@ -9089,6 +9137,8 @@ Renderers.high3d = Object.assign({}, Base2D, {
     else if (H3D.theme === "desert"){ L.sun.color.set(0xffd084); L.sun.intensity = 3.0; L.hemi.color.set(0xe6c88e); L.hemi.groundColor.set(0xa8642e); L.hemi.intensity = H3D.hq ? 0.55 : 0.9; }   /* Dao: yellowish sunlight */
     else { L.sun.color.set(0xfff0dc); L.sun.intensity = 2.6; L.hemi.color.set(0xbcd0ff); L.hemi.groundColor.set(0x4a5030); L.hemi.intensity = H3D.hq ? 0.5 : 0.9; }
     L.sun.position.copy(ctr).add(new THREE.Vector3(-0.55, night ? 1.1 : 0.95, -0.42).normalize().multiplyScalar(120)); L.sun.target.position.copy(ctr);
+    // Keep this.last authoritative so the next kick can reveal newly landed hits.
+    if (window.CM_BVB_VIEW) S = window.CM_BVB_VIEW(S);
     // units
     const seen = new Set(), A = S.anim;
     for (const u of S.units){
@@ -9201,13 +9251,13 @@ Renderers.high3d = Object.assign({}, Base2D, {
     L.pts.forEach((P, i) => { const l = fl[i]; if (!l){ P.intensity = 0; return; } P.position.copy(l.p); P.color.setRGB(l.c[0], l.c[1], l.c[2]); P.intensity = l.i*6; P.distance = l.d; });
     // sun shadows are re-rendered only when something that casts them changes (units, poses, damage, effects, map)
     let ss = L.world ? L.world.uuid : ""; for (const u of S.units) ss += u.id + "," + u.q + "," + u.r + "," + u.f + "," + (u.wreck ? 1 : 0) + "," + JSON.stringify(u.hp) + ";";
-    { const now = performance.now(), moving = A || (H3D.anims && H3D.anims.size) || H3D.fx.some(f => f.kind === "missile" || f.kind === "spall"),   // only effects that cast shadows (missiles, spalled plates) need shadow redraws
+    { const now = h3dWall(), moving = A || (H3D.anims && H3D.anims.size) || H3D.fx.some(f => f.kind === "missile" || f.kind === "spall"),   // only effects that cast shadows (missiles, spalled plates) need shadow redraws
       hz = window.CM_SH_HZ ?? 60;   // perf pass: while things move, re-render sun shadows at most ~60 times a second (164 Hz screens drew them every frame)
       if (ss !== L.shadowSig || (!moving && L.shadowMov) || (moving && (!hz || now - (L.shadowAt || 0) >= 1000/hz - 1))){ L.shadowSig = ss; L.shadowAt = now; L.r.shadowMap.needsUpdate = true; L.shadowMov = moving; }   /* one last redraw once the last shadow-casting effect is gone, or debris and missile shadows stayed painted on the ground */
       else if (moving) this.kick(); }
     h3dSelCutFrame.call(this, L, S);
     const comp = H3D.hq ? h3dComposer(L) : null;
-    if (comp){ const sp = L.comp.shim, sm = H3D.q === "max" ? H3D.shimmer || [] : []; sp.enabled = sm.length > 0; sp.uniforms.uN.value = sm.length; sm.forEach((v, i) => sp.uniforms.uP.value[i].set(...v)); sp.uniforms.uT.value = h3dNow(); sp.uniforms.uAsp.value = L.cam.aspect; const bl = L.comp.bl; bl.threshold = night ? 3.2 : 2.2; bl.strength = night ? 0.3 : 0.45; comp.render(); } else L.r.render(L.scene, L.cam);
+    if (comp){ const sp = L.comp.shim, sm = H3D.q === "max" && !window.CM_NO_HEAT_DISTORTION ? H3D.shimmer || [] : []; sp.enabled = sm.length > 0; sp.uniforms.uN.value = sm.length; sm.forEach((v, i) => sp.uniforms.uP.value[i].set(...v)); sp.uniforms.uT.value = h3dNow(); sp.uniforms.uAsp.value = L.cam.aspect; const bl = L.comp.bl; bl.threshold = night ? 3.2 : 2.2; bl.strength = night ? 0.3 : 0.45; comp.render(); } else L.r.render(L.scene, L.cam);
     this.overlay(S);
   },
   overlay(S){                                            // labels, Evasion badges, move costs, path and LOS lines on #cv
@@ -11278,6 +11328,10 @@ const SIDENAME = { F:"front", R:"rear", L:"left side", Rt:"right side" };
 // ---------- constants ----------
 const BASE_TN = 6, TN_CAP = 12;
 const RUN_TN = 1;          // TN penalty once a suit runs (spends more than its MP). Set 0 to drop it.
+// v2.47 (Dao 2026-12-17, thread "Revisit weapon firing arcs", sims units/sim/arcs option v1): firing arcs per mount, in 60-degree
+// sectors by the shooter's hexsides: F, FL, FR (the front half), RL, RR, R. Each arm also covers the rear hexside on its own side.
+// The back mount, melee and ZoC keep the front half.
+const MOUNT_ARCS = { la:["F","FL","FR","RL"], ra:["F","FL","FR","RR"], back:["F","FL","FR"] };
 const JUMP_EV = 1;         // v0.31 (Dao): was +2
 const JUMP_STRAIN = 1;     // v0.23 (Dao): was +2
 const HOLD_VENT = 1;       // v0.25 (Dao): was 3; v0.38 (Dao): 1
@@ -11372,7 +11426,7 @@ function holdRecharge(u){ const before = u.strain; u.strain = Math.max(0, u.stra
 function roundRecharge(u){ if (!u.wreck) u.strain = Math.max(0, u.strain - u.cool); }
 
 return { WEAPONS, WFOR, LOCS, LOCNAME, CLASSES, MAX_STRAIN, capOf, WCOST, MOUNT_TYPE, HIT, SIDENAME,
-  BASE_TN, TN_CAP, RUN_TN, JUMP_EV, JUMP_STRAIN, HOLD_VENT, BLADE_BONUS, MELEE_DMG, LIMB_BONUS, LOW_POWER, LIMBS, OPP, DOWN,
+  MOUNT_ARCS, BASE_TN, TN_CAP, RUN_TN, JUMP_EV, JUMP_STRAIN, HOLD_VENT, BLADE_BONUS, MELEE_DMG, LIMB_BONUS, LOW_POWER, LIMBS, OPP, DOWN,
   P2, roll2, hits, tnOf, NSHOTS, SHOTDMG, rangeBand, bladeCount, meleeDamage, evasionFor, evasionOf, actionMod,
   rangedParts, meleeParts, locFor, meleeLoc, wreckLoc, lowPowerAt, drawEnergy, holdRecharge, roundRecharge };
 })();

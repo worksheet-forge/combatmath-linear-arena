@@ -121,6 +121,7 @@ select:focus,input:focus{border-color:var(--o2);box-shadow:0 0 8px rgba(255,138,
 .doll{display:grid;grid-template-columns:1fr 1.05fr 1fr;gap:4px}
 .loc{border:1px solid rgba(255,138,42,.28);border-radius:5px;padding:3px 4px;background:rgba(0,0,0,.35);min-height:34px}
 .loc .ln{font:700 10px 'Barlow Condensed';letter-spacing:.12em;color:var(--dim);display:flex;justify-content:space-between}
+.loc.none,.b10 .bx.none{opacity:.28;border-style:dashed;background:none} /* QC2 L4: part never fitted (max 0) reads as absent, not destroyed */
 .loc.off{border-color:rgba(255,90,74,.6);background:repeating-linear-gradient(135deg,rgba(255,90,74,.12) 0 4px,transparent 4px 8px)}
 .loc.off .ln{color:var(--red)} .loc.hdr{grid-column:2}
 .pips{display:flex;flex-wrap:wrap;gap:2px;margin-top:2px} .pip{width:8px;height:8px;border-radius:2px;background:#ffcf8a;box-shadow:0 0 4px rgba(255,170,80,.7)} .pip.x{background:transparent;border:1px solid rgba(255,138,42,.35);box-shadow:none}
@@ -277,7 +278,7 @@ html:has(#battle:not(.hidden)),body:has(#battle:not(.hidden)){overflow:hidden;he
 <div id="battle" class="screen hidden">
   <div class="topbar panel">
     <div class="row"><span class="rnd holo" id="rnd">ROUND 1</span><span class="who" id="who"></span><span class="sp"></span><button class="btn sfxBtn mus">🔊 Sound on</button><button class="btn musBtn mus">♪ Music on</button><span class="code" id="code"></span></div>
-    <div class="row btns"><button class="btn menu" id="bSetup" title="Back to the unit picker">◀︎ Menu</button>
+    <div class="row btns"><button class="btn menu" id="bSetup" title="Back to the unit picker">◀︎ Setup</button>
     <button class="btn" id="bPlay">Pause</button><button class="btn" id="bStep">Step</button>
     
     <button class="btn" id="bReplay" title="Same seed: same dice">Playback</button><button class="btn" id="bNew" title="Same units, new seed">Runback</button></div>
@@ -9832,16 +9833,25 @@ const refName = u => u.jets ? "Lark" : "Picket";
 const BUILTIN = new Set([...Object.keys(STOCK), "Kestrel", "Reaver", "Lancer", "Longbow", "Bastion", "Rampart"]);   // suits with their own model file
 const customName = u => u && !u.inf && u.name !== "Mule" && u.stock !== true && !BUILTIN.has(u.name);
 const _name = window.h3dModelName;
+// never hand high3d a model name it doesn't have (Prototype v2.35: with split loading, the stock fallback "Picket" may not
+// be loaded while the kit decodes, and h3dBuildUnit threw on its chunks): stock answer if loaded, else the reference body
+// (Lark with jets, else Picket), else any loaded suit model.
+function safe(u){
+  const n = _name(u); if (!H3D.models || H3D.models[n]) return n;
+  const r = refName(u); if (H3D.models[r]) return r;
+  for (const k of Object.keys(H3D.models)){ const M = H3D.models[k]; if (M && M.chunks && M.rig !== undefined && !/^(inf|wreck_|Mule|kb:)/.test(k)) return k; }
+  return n;
+}
 function modelName(u){
-  if (K.off || !u || u.inf || u.name === "Mule" || !u.mounts || typeof H3D === "undefined" || !H3D.ready) return _name(u);
-  if (!customName(u) && !H3D.models[u.name]) return _name(u);                       // a built-in suit whose own file is still loading
-  const L = loadout(u); if (isStock(u, L)) return _name(u);
-  if (!K.kit){ decodeKit(); return _name(u); }                                       // first frames: stock look until the kit is decoded
-  if (!H3D.models[refName(u)]){ if (typeof h3dNeed === "function") h3dNeed([refName(u)]).then(() => { if (window.Renderers && Renderers.high3d && Renderers.high3d.kick) Renderers.high3d.kick(); }).catch(() => {}); return _name(u); }
+  if (K.off || !u || u.inf || u.name === "Mule" || !u.mounts || typeof H3D === "undefined" || !H3D.ready) return u && !u.inf && typeof H3D !== "undefined" && H3D.ready ? safe(u) : _name(u);
+  if (!customName(u) && !H3D.models[u.name]) return safe(u);                       // a built-in suit whose own file is still loading
+  const L = loadout(u); if (isStock(u, L)) return safe(u);
+  if (!K.kit){ decodeKit(); return safe(u); }                                       // first frames: stock look until the kit is decoded
+  if (!H3D.models[refName(u)]){ if (typeof h3dNeed === "function") h3dNeed([refName(u)]).then(() => { if (window.Renderers && Renderers.high3d && Renderers.high3d.kick) Renderers.high3d.kick(); }).catch(() => {}); return safe(u); }
   const boxes = u.max ? Object.values(u.max).reduce((a, b) => a + (b || 0), 0) : 0, cls = boxes >= 32 ? "H" : boxes >= 24 ? "M" : "L";
   const key = "kb:" + [L.la, L.ra, L.back].map(x => x || "-").join("/") + (L.jets ? ":J" : "") + ":" + cls + (L.head === "std" ? "" : ":" + (L.head || "nohead")), mk = H3D.setName + "|" + key;
   if (!H3D.models[key] || H3D.models[key].bakedSet !== H3D.setName){   // the model set swaps (Mobile / Desktop): re-register for this set
-    let Mo = K.cache.get(mk); if (!Mo){ Mo = bake(L, boxes, key); if (!Mo) return _name(u); Mo.bakedSet = H3D.setName; K.cache.set(mk, Mo); }
+    let Mo = K.cache.get(mk); if (!Mo){ Mo = bake(L, boxes, key); if (!Mo) return safe(u); Mo.bakedSet = H3D.setName; K.cache.set(mk, Mo); }
     H3D.models[key] = Mo; }
   return key;
 }
@@ -11016,8 +11026,9 @@ function decodeKit(){
 }
 // Dao (2026-12-17): the head style is tied to tier for battlefield identification (Dao 03:18Z): 16 pts and up wear the
 // Tier 2 head (t2b), below 16 the standard head, whatever the unit file says. head null = built without a head.
-function headOf(u){ if (u.head === null || (u.omit || []).includes("head")) return null; return u.pts >= 16 ? "t2b" : "std"; }
-function loadout(u){ const m = u.mounts || {}; return { la:norm(m.la), ra:norm(m.ra), back:norm(m.back), jets:!!u.jets, head:headOf(u) }; }
+// QC2 M1 (Prototype v2.38): game units carry only headKind (null = built without a head), so test that too
+function headOf(u){ if (u.headKind === null || u.head === null || (u.omit || []).includes("head")) return null; return u.pts >= 16 ? "t2b" : "std"; }
+function loadout(u){ const m = u.mounts || {}; return { la:norm(m.la), ra:norm(m.ra), back:norm(m.back), jets:!!u.jets, head:headOf(u), treads:!u.jets && /^treads?$/.test(u.belly || "") }; }   // QC2 M3: tread pack (looks only, never with jets)
 function isStock(u, L){ const S = STOCK[u.name]; if (u.stock && L.head && H3D.models[u.name]) return true;   // a built-in suit (Tier 2 too) has its own art
   return !!S && H3D.models[u.name] && S.la === L.la && S.ra === L.ra && S.back === L.back && S.jets === L.jets && L.head === "std"; }
 function partsFor(L, boxes){
@@ -11029,6 +11040,7 @@ function partsFor(L, boxes){
   if (L.la === "BL") P.add("bladed_l"); if (L.ra === "BL") P.add("bladed_r");
   if (BACKKIND[L.back]) P.add("back:" + BACKKIND[L.back]);
   if (L.jets) P.add("jets");
+  if (L.treads) P.add("belly:treads");
   if (boxes >= 32){ P.add("akit:heavy"); P.add("akitd:heavy"); } else if (boxes >= 24){ P.add("akit:medium"); P.add("akitd:medium"); }
   return P;
 }
@@ -11104,8 +11116,9 @@ function modelName(u){
   const L = loadout(u); if (isStock(u, L)) return safe(u);
   if (!K.kit){ decodeKit(); return safe(u); }                                       // first frames: stock look until the kit is decoded
   if (!H3D.models[refName(u)]){ if (typeof h3dNeed === "function") h3dNeed([refName(u)]).then(() => { if (window.Renderers && Renderers.high3d && Renderers.high3d.kick) Renderers.high3d.kick(); }).catch(() => {}); return safe(u); }
-  const boxes = u.max ? Object.values(u.max).reduce((a, b) => a + (b || 0), 0) : 0, cls = boxes >= 32 ? "H" : boxes >= 24 ? "M" : "L";
-  const key = "kb:" + [L.la, L.ra, L.back].map(x => x || "-").join("/") + (L.jets ? ":J" : "") + ":" + cls + (L.head === "std" ? "" : ":" + (L.head || "nohead")), mk = H3D.setName + "|" + key;
+  // QC2 L6: the armor kit follows the build's armor weight (Creator CLASSES carry armorWeight); left-off parts no longer drop it a class
+  const boxes = typeof u.armorWeight === "number" ? u.armorWeight : u.max ? Object.values(u.max).reduce((a, b) => a + (b || 0), 0) : 0, cls = boxes >= 32 ? "H" : boxes >= 24 ? "M" : "L";
+  const key = "kb:" + [L.la, L.ra, L.back].map(x => x || "-").join("/") + (L.jets ? ":J" : "") + (L.treads ? ":T" : "") + ":" + cls + (L.head === "std" ? "" : ":" + (L.head || "nohead")), mk = H3D.setName + "|" + key;
   if (!H3D.models[key] || H3D.models[key].bakedSet !== H3D.setName){   // the model set swaps (Mobile / Desktop): re-register for this set
     let Mo = K.cache.get(mk); if (!Mo){ Mo = bake(L, boxes, key); if (!Mo) return safe(u); Mo.bakedSet = H3D.setName; K.cache.set(mk, Mo); }
     H3D.models[key] = Mo; }
@@ -11176,6 +11189,13 @@ const CLASSES = {
   Bulwark:{ tier:1, pts:12, mp:3, jets:0, cool:3, mounts:{la:null, ra:"ML", back:"LL"}, boxes:{head:1,arm:4,leg:5,eng:6,pil:4} },   // 28 boxes; v0.37 (Dao): both arms 4, engine 6
   // v1.06 (Dao, rules doc rev 190): Gunslinger, Tier 2, 16 pts: MP 4, ML/ML/back ML, two generator upgrades (+4 -> generator 7), battery 6, 24 boxes.
   Gunslinger:{ tier:2, pts:16, mp:4, jets:0, cool:3, gen:4, mounts:{la:"ML", ra:"ML", back:"ML"}, boxes:{head:1,arm:3,leg:4,eng:6,pil:4} },   // 24 boxes
+  // v2.31 (Dao, Tier 2 final pool, units/sim/tier2/final7.json; art from Artwork 2026-12-17): 16 pts each.
+  Kestrel: {tier:2,pts:16,mp:6,jets:3,cool:3,mounts:{la:"SL",ra:"SL",back:"SL"},boxes:{head:1,la:3,ra:3,leg:4,eng:6,pil:4},bat:6},   // skirmisher (Lark persona), 25 boxes (armor 24), battery +2 (v2.38 FINAL, units/defs)
+  Reaver:  {tier:2,pts:16,mp:5,jets:0,cool:3,mounts:{la:"BL",ra:"BL",back:"SG"},boxes:{head:1,la:6,ra:6,leg:6,eng:8,pil:4}},   // striker (Talon persona), 37 boxes (armor 36), no upgrades (v2.38 FINAL)
+  Lancer:  {tier:2,pts:16,mp:4,jets:0,cool:3,mounts:{la:"ML",ra:"SL",back:"LL"},boxes:{head:1,la:5,ra:5,leg:5,eng:8,pil:4},bat:3},   // line (Picket persona), 33 boxes
+  Longbow: {tier:2,pts:16,mp:5,jets:0,cool:3,mounts:{la:"ML",ra:"ML",back:"M2"},boxes:{head:1,la:3,ra:3,leg:4,eng:6,pil:4},gen:2},   // support (Howler persona), 25 boxes
+  Bastion: {tier:2,pts:16,mp:3,jets:0,cool:3,mounts:{la:"ML",ra:"SG",back:"LL"},boxes:{head:1,la:6,ra:6,leg:7,eng:10,pil:4}},   // anchor (Bulwark persona), 41 boxes (armor 40), no upgrades (v2.38 FINAL)
+  Rampart: {tier:2,pts:16,mp:3,jets:0,cool:3,mounts:{la:"BL",ra:"SG",back:"LL"},boxes:{head:1,la:6,ra:6,leg:7,eng:10,pil:4}},   // anchor (Bulwark persona), 41 boxes
   Infantry:{ tier:0, pts:2, mp:1, jets:0, cool:3, inf:true, mounts:{la:null, ra:"ISL", back:null}, boxes:{pool:4} },   // v0.50 (Dao): MG -> Strain-free Small Laser   // v0.45 (Dao): 2 pts (v0.94 3 pts, v1.00 back to 2); no facing, no melee; art = 3 soldiers + MRAP
 };const MAX_STRAIN = 6;
 // v0.74 (Dao): per-suit battery and generator. Class fields bat (+cells, 1 pt per +3) and gen (+recharge, 1 pt per +2 since v1.06/rev 190). Tier 2 Gunslinger buys gen +4.
@@ -11244,7 +11264,7 @@ function rangedParts(u, f){
   if (f.higher) parts.push(["higher ground", -1]);
   const am = actionMod(u); if (am) parts.push([u.act, am]);
   if (f.lowPower) parts.push(["low power", 1]);
-  if (f.noHead) parts.push(["sensor loss", 2]);
+  if (f.noHead) parts.push([f.noHead === "none" ? "no sensor head" : "sensor loss", 2]);   // v2.29 (Dao): sensor head is optional; none fitted = same +2 DEF
   if (f.wreck) parts.push(["wreck", -2]);
   if (f.highTarget) parts.push(["target on high ground", 1]);   // Dao 2026-12-14: target 2+ levels above the shooter
   return parts;
@@ -11299,7 +11319,7 @@ if (typeof window !== "undefined") window.CMRules = CMRules;
 if (typeof module !== "undefined" && module.exports) module.exports = CMRules;
 
 // generated by mk_tier2.py from units/defs (Tier 2 suits not yet in the rules core)
-Object.assign(CMRules.CLASSES, {"Bastion": {"tier": 2, "pts": 16, "mp": 3, "jets": 0, "cool": 3, "arch": {"role": "anchor", "persona": "Bulwark"}, "mounts": {"la": "ML", "ra": "SG", "back": "LL"}, "boxes": {"head": 1, "la": 6, "ra": 6, "ll": 7, "rl": 7, "arm": 6, "leg": 7, "eng": 10, "pil": 4}}, "Kestrel": {"tier": 2, "pts": 16, "mp": 6, "jets": 3, "cool": 3, "bat": 6, "arch": {"role": "skirmisher", "persona": "Lark"}, "mounts": {"la": "SL", "ra": "SL", "back": "SL"}, "boxes": {"head": 1, "la": 3, "ra": 3, "ll": 4, "rl": 4, "arm": 3, "leg": 4, "eng": 6, "pil": 4}}, "Lancer": {"tier": 2, "pts": 16, "mp": 4, "jets": 0, "cool": 3, "bat": 3, "arch": {"role": "line", "persona": "Picket"}, "mounts": {"la": "ML", "ra": "SL", "back": "LL"}, "boxes": {"head": 1, "la": 5, "ra": 5, "ll": 5, "rl": 5, "arm": 5, "leg": 5, "eng": 8, "pil": 4}}, "Longbow": {"tier": 2, "pts": 16, "mp": 5, "jets": 0, "cool": 3, "gen": 2, "arch": {"role": "support", "persona": "Howler"}, "mounts": {"la": "ML", "ra": "ML", "back": "M2"}, "boxes": {"head": 1, "la": 3, "ra": 3, "ll": 4, "rl": 4, "arm": 3, "leg": 4, "eng": 6, "pil": 4}}, "Rampart": {"tier": 2, "pts": 16, "mp": 3, "jets": 0, "cool": 3, "arch": {"role": "anchor", "persona": "Bulwark"}, "mounts": {"la": "BL", "ra": "SG", "back": "LL"}, "boxes": {"head": 1, "la": 6, "ra": 6, "ll": 7, "rl": 7, "arm": 6, "leg": 7, "eng": 10, "pil": 4}}, "Reaver": {"tier": 2, "pts": 16, "mp": 5, "jets": 0, "cool": 3, "arch": {"role": "striker", "persona": "Talon"}, "mounts": {"la": "BL", "ra": "BL", "back": "SG"}, "boxes": {"head": 1, "la": 6, "ra": 6, "ll": 6, "rl": 6, "arm": 6, "leg": 6, "eng": 8, "pil": 4}}});
+(o => { for (const k in o) if (!(k in CMRules.CLASSES)) CMRules.CLASSES[k] = o[k]; })({});   /* QC2 M1: never overwrite a class that is already there */
 
 // =================== CombatMath Linear Arena: line engine (Dao, 2026-12-15) ===================
 // A one-dimensional battlefield: hexes 0..LEN-1 in a row. Same rules as the live engine (combatmath.html), with these line rules:
@@ -11344,10 +11364,14 @@ const st = id => G.stats[id] || (G.stats[id] = { shots:0, hits:0, dealt:0, taken
 // short jets (MP 4 or less) with medium/heavy armor -> jumps to backstab, labeled Line, or Anchor at 28+ boxes (Dao 20:03Z) ("Backstab" persona: rear arc over Evasion).
 const ROLE_OF = { Lark:"skirmisher", Talon:"striker", Shotty:"striker", Picket:"line", Gunslinger:"line", Howler:"support", Bulwark:"anchor", Mule:"line", Infantry:"anchor" };
 const ARCH = {};
+// Tier 2 (Dao 2026-12-17, final set in units/defs): fixed roles, AI persona from the matching starter, whether the class comes from rules/core.js or tier2_data.js
+const T2_ARCH = { Kestrel:{ role:"skirmisher", persona:"Lark" }, Reaver:{ role:"striker", persona:"Talon" }, Lancer:{ role:"line", persona:"Picket" },
+  Longbow:{ role:"support", persona:"Howler" }, Bastion:{ role:"anchor", persona:"Bulwark" }, Rampart:{ role:"anchor", persona:"Bulwark" } };
 function archetypeOf(name){
   const key = CLASSES[name]?.custom ? name + "|" + JSON.stringify([CLASSES[name].mounts, CLASSES[name].mp, CLASSES[name].jets, CLASSES[name].boxes]) : name;   /* QC: an edited custom suit gets a fresh role */
   if (ARCH[key]) return ARCH[key];
   if (ROLE_OF[name]) return (ARCH[name] = { role: ROLE_OF[name], persona: name });
+  if (T2_ARCH[name] && !CLASSES[name]?.custom) return (ARCH[name] = { ...T2_ARCH[name] });
   if (CLASSES[name]?.arch && !CLASSES[name].custom) return (ARCH[name] = { ...CLASSES[name].arch });   /* Tier 2 (units/defs): role + persona from the Tier 2 concept table */
   const C = CLASSES[name] || {}, m = Object.values(C.mounts || {}); let box = 0;
   try { box = Object.values(makeUnit("A", 1, name, 0).max || {}).reduce((a, v) => a + (+v || 0), 0); } catch(_){}
@@ -11520,7 +11544,7 @@ function weaponState(u, m, t, mem){
   if (W.ammo && u.ammo.back <= 0) return { W, ok:false, why:"out of ammo" };
   const rb = CMRules.rangeBand(W, d); if (rb.why) return { W, ok:false, why: rb.why }; const band = rb.band;
   if (!inFront(u, t)) return { W, ok:false, why:"not in front arc" };
-  const parts = CMRules.rangedParts(u, { band, ev: evasionOf(t), lowPower: u.lowAtStart, noHead: !u.inf && hp.head === 0, higher: laneOf(u) > laneOf(t), wreck: t.wreck });
+  const parts = CMRules.rangedParts(u, { band, ev: evasionOf(t), lowPower: u.lowAtStart, noHead: !u.inf && hp.head === 0 ? ((mem ? mem.max : u.max).head === 0 ? "none" : true) : false,   /* QC2 L1: no head fitted = "no sensor head" */ higher: laneOf(u) > laneOf(t), wreck: t.wreck });
   return { W, ok:true, band, parts, tn: CMRules.tnOf(parts, u.inf ? INF_TN_CAP : 12) };
 }
 function meleeState(u, t){
@@ -11576,7 +11600,7 @@ function fire(u, tgt, mounts){
       const s0 = st(u.id); s0.shots++; if (hit) s0.hits++;
       if (!hit){ log(line + `<span class="miss">miss</span>`); continue; }
       const L = tgt.inf ? { loc:"pool", txt:"squad" } : locFor(side, tgt);
-      if (!tgt.wreck && tgt.hp[L.loc] === 0){ log(line + `<span class="miss">hit the already destroyed ${LOCNAME[L.loc].toLowerCase()} (${L.txt}): no effect</span>`); continue; }
+      if (!tgt.wreck && tgt.hp[L.loc] === 0){ log(line + `<span class="miss">hit ${tgt.max[L.loc] === 0 ? "where no" : "the already destroyed"} ${LOCNAME[L.loc].toLowerCase()}${tgt.max[L.loc] === 0 ? " is fitted" : ""} (${L.txt}): no effect</span>`); continue; }   /* QC2 L1: game wording for parts never fitted */
       log(line + (tgt.inf ? `<span class="hit">hit</span> squad ${tgt.members[tgt.cur].n}: ${Math.min(ws.W.dmg, tgt.members[tgt.cur].hp.pool)} soldier${Math.min(ws.W.dmg, tgt.members[tgt.cur].hp.pool) > 1 ? "s" : ""} down`   /* Dao 2026-12-16: 1 soldier per damage point */
       : `<span class="hit">hit</span> ${(side === "F" ? "front" : "rear") + ", "}${LOCNAME[L.loc]} for ${ws.W.dmg} (${L.txt})`));
       damage(tgt, L.loc, ws.W.dmg);
@@ -12345,7 +12369,7 @@ function showBanner(){
     <div class="endb">
       <button class="btn" onclick="document.getElementById('bNew').click()">RUNBACK<small>NEW SEED</small></button>
       <button class="btn" onclick="document.getElementById('bReplay').click()">PLAYBACK<small>SAME SEED</small></button>
-      <button class="btn menu" onclick="document.getElementById('bSetup').click()">MENU<small>NEW MATCHUP</small></button>
+      <button class="btn menu" onclick="document.getElementById('bSetup').click()">SETUP<small>NEW MATCHUP</small></button>
       <button class="btn" onclick="this.closest('#banner').classList.add('hidden')">CLOSE<small>LOG REVIEW</small></button></div>`;
   $("banner").classList.remove("hidden");
 }
@@ -12501,7 +12525,7 @@ const pips = (n, max, L, g) => Array.from({ length:max }, (_, i) => `<i class="p
 const lostAt = (fl, mem, loc) => { if (!fl) return null; const L = fl.lost.filter(l => l.loc === loc && (l.mem ?? null) === (mem ?? null)); return L.length ? { from: Math.min(...L.map(l => l.from)), to: Math.max(...L.map(l => l.to)) } : null; };
 const chip = k => k ? `<span class="wc" style="background:${wcol(k)}">${WCODE[k]}</span>` : "";
 function locBox(u, l, extra = "", fl){ const hp = u.hp[l], mx = u.max[l]; const nm = CLASSES[u.name]?.pilotFront ? { eng:"POWER", pil:"PILOT" }[l] : null;
-  return `<div class="loc${hp === 0 ? " off" : ""}${extra}"><div class="ln"><span>${nm || LOCSHORT[l]}</span>${l === "la" || l === "ra" ? chip(u.mounts[l]) : ""}</div><div class="pips">${pips(hp, mx, lostAt(fl, u.members ? u.cur : null, l))}</div></div>`; }
+  return `<div class="loc${mx === 0 ? " none" : hp === 0 ? " off" : ""}${extra}"><div class="ln"><span>${nm || LOCSHORT[l]}</span>${l === "la" || l === "ra" ? chip(u.mounts[l]) : ""}</div><div class="pips">${pips(hp, mx, lostAt(fl, u.members ? u.cur : null, l))}</div></div>`; }
 function card(u0){
   const u = dsnap.find(x => x.id === u0.id), last = u || lastSnap[u0.id] || u0, gone = !u;
   const tag = gone ? "OUT" : u.wreck ? "WRECK" : u.id === activeId ? "ACT" : u.acted ? "DONE" : "READY";
@@ -12523,7 +12547,7 @@ function card(u0){
     // more pips than slots narrows its pips to fit. Weapons, ammo, battery and Evasion sit to its right.
     const mem = last.members ? last.cur : null;
     const cell = (l, area, R, C0) => { const mx = last.max[l], hp = last.hp[l], C = Math.max(C0, Math.ceil(mx/R));
-      return `<div class="bx${hp === 0 ? " off" : ""}" style="grid-area:${area};--c:${C};--r:${R}">${pips(hp, mx, lostAt(fl, mem, l), l === "pil")}</div>`; };
+      return `<div class="bx${mx === 0 ? " none" : hp === 0 ? " off" : ""}" style="grid-area:${area};--c:${C};--r:${R}">${pips(hp, mx, lostAt(fl, mem, l), l === "pil")}</div>`; };
     const wch = m => { const k = last.mounts[m]; if (!k) return ""; const dead = (m === "la" || m === "ra") && last.hp[m] === 0;
       return `<span class="wc${dead ? " off" : ""}" style="background:${wcol(k)}">${WCODE[k]}</span>` + (m === "back" && WEAPONS[k].ammo ? `<small class="am">×${last.ammo.back}</small>` : ""); };
     body += `<div class="bw"><div class="b10">${cell("la", "1/1/3/4", 2, 3)}${cell("head", "1/4/2/8", 1, 4)}${cell("ra", "1/8/3/11", 2, 3)}${cell("eng", "2/4/4/8", 2, 4)}${cell("ll", "3/1/5/4", 2, 3)}${cell("pil", "4/4/5/8", 1, 4)}${cell("rl", "3/8/5/11", 2, 3)}</div>
@@ -12773,6 +12797,7 @@ if (window.parent !== window){
     if (Object.prototype.hasOwnProperty.call(CLASSES, name) && !CLASSES[name].custom) name += " (custom)";
     delete ARCH[name];   /* QC: an edited suit re-tested under the same name gets its new role and persona */
     const C = { tier: 0, pts: 12, cool: 3, jets: 0, ...d.cls, custom: true }; C.mounts = { la: null, ra: null, back: null, ...(C.mounts || {}) };
+    for (const f of ["cool", "gen", "bat", "jets", "pts", "tier"]) if (!num(C[f])) C[f] = f === "cool" ? 3 : f === "pts" ? 12 : 0;   /* QC2 L5: numbers only */
     for (const m of ["la","ra","back"]) if (C.mounts[m] && !WEAPONS[C.mounts[m]]) C.mounts[m] = null;
     CLASSES[name] = C; if (!PICKS.includes(name)) PICKS.unshift(name);
     lineup.A[0] = name; $("battle").classList.add("hidden"); $("banner").classList.add("hidden"); $("home").classList.remove("hidden"); buildSlots();

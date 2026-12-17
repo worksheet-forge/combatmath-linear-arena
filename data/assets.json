@@ -1,0 +1,229 @@
+{
+ "version": 1,
+ "files": {
+  "data/units/Lark.desktop.js": {
+   "bytes": 1708201,
+   "md5": "6056f678b91f6480d18c999a964fc86f",
+   "kind": "h3d",
+   "name": "Lark",
+   "tier": "desktop"
+  },
+  "data/units/Picket.desktop.js": {
+   "bytes": 1813717,
+   "md5": "84dba870112bdb256dd16c27165193b0",
+   "kind": "h3d",
+   "name": "Picket",
+   "tier": "desktop"
+  },
+  "data/units/Howler.desktop.js": {
+   "bytes": 1706275,
+   "md5": "bed047a80013a5abc912e9d4bc24d8d8",
+   "kind": "h3d",
+   "name": "Howler",
+   "tier": "desktop"
+  },
+  "data/units/Bulwark.desktop.js": {
+   "bytes": 1749161,
+   "md5": "882e47861502d5b0a59f487ffbfa037e",
+   "kind": "h3d",
+   "name": "Bulwark",
+   "tier": "desktop"
+  },
+  "data/units/Talon.desktop.js": {
+   "bytes": 1635851,
+   "md5": "c5e761c261ad5cc3c547f8cf055b7a0e",
+   "kind": "h3d",
+   "name": "Talon",
+   "tier": "desktop"
+  },
+  "data/units/Gunslinger.desktop.js": {
+   "bytes": 1816628,
+   "md5": "648953c01794843e1d77062e9d84c455",
+   "kind": "h3d",
+   "name": "Gunslinger",
+   "tier": "desktop"
+  },
+  "data/units/Shotty.desktop.js": {
+   "bytes": 1539264,
+   "md5": "94d12678f829d760013fc28d10791e50",
+   "kind": "h3d",
+   "name": "Shotty",
+   "tier": "desktop"
+  },
+  "data/units/Mule.desktop.js": {
+   "bytes": 591347,
+   "md5": "243cac2c5f4fbab81d18aa4b09e512bb",
+   "kind": "h3d",
+   "name": "Mule",
+   "tier": "desktop"
+  },
+  "data/units/Kestrel.desktop.js": {
+   "bytes": 1851777,
+   "md5": "862dc4e1cc3497097459408abbfe10a6",
+   "kind": "h3d",
+   "name": "Kestrel",
+   "tier": "desktop"
+  },
+  "data/units/Reaver.desktop.js": {
+   "bytes": 1623302,
+   "md5": "6d93dd4336f6392a094ade88d6ba8efd",
+   "kind": "h3d",
+   "name": "Reaver",
+   "tier": "desktop"
+  },
+  "data/units/Lancer.desktop.js": {
+   "bytes": 1808235,
+   "md5": "7b2ef1ce241e7da66a797f56434d0260",
+   "kind": "h3d",
+   "name": "Lancer",
+   "tier": "desktop"
+  },
+  "data/units/Longbow.desktop.js": {
+   "bytes": 1758271,
+   "md5": "6e032fd72c6cce5a0f758ce343ff313a",
+   "kind": "h3d",
+   "name": "Longbow",
+   "tier": "desktop"
+  },
+  "data/units/Bastion.desktop.js": {
+   "bytes": 1764728,
+   "md5": "c480e2c6d85902a5d9fe2186f9e3461b",
+   "kind": "h3d",
+   "name": "Bastion",
+   "tier": "desktop"
+  },
+  "data/units/Rampart.desktop.js": {
+   "bytes": 1667821,
+   "md5": "480303d7ba653920f33ae9b4400ae13c",
+   "kind": "h3d",
+   "name": "Rampart",
+   "tier": "desktop"
+  },
+  "data/units/Infantry.desktop.js": {
+   "bytes": 1039673,
+   "md5": "409a49e5f1a4c2ccea1fbf7711a4dfdd",
+   "kind": "h3d",
+   "name": "Infantry",
+   "tier": "desktop"
+  },
+  "data/units/_core.desktop.js": {
+   "bytes": 128625,
+   "md5": "b2956bd9f706b31e65e02bd48e984792",
+   "kind": "h3d",
+   "name": "_core",
+   "tier": "desktop"
+  },
+  "data/units/Lark.mobile.js": {
+   "bytes": 718620,
+   "md5": "df61c0538bbf8f90e0b7d4f02d73d921",
+   "kind": "h3d",
+   "name": "Lark",
+   "tier": "mobile"
+  },
+  "data/units/Picket.mobile.js": {
+   "bytes": 867629,
+   "md5": "328286c3cb34545737e8b8440a8544a2",
+   "kind": "h3d",
+   "name": "Picket",
+   "tier": "mobile"
+  },
+  "data/units/Howler.mobile.js": {
+   "bytes": 708705,
+   "md5": "ac2988b44c0a614aaa480bb5696b6c16",
+   "kind": "h3d",
+   "name": "Howler",
+   "tier": "mobile"
+  },
+  "data/units/Bulwark.mobile.js": {
+   "bytes": 752985,
+   "md5": "7b6f4d5f775caef3ee32696f27864a7c",
+   "kind": "h3d",
+   "name": "Bulwark",
+   "tier": "mobile"
+  },
+  "data/units/Talon.mobile.js": {
+   "bytes": 679148,
+   "md5": "e8766c452826e9aef0293189fa2fc624",
+   "kind": "h3d",
+   "name": "Talon",
+   "tier": "mobile"
+  },
+  "data/units/Gunslinger.mobile.js": {
+   "bytes": 847546,
+   "md5": "62fc76d3c391775fdb0b63afc01cc7a0",
+   "kind": "h3d",
+   "name": "Gunslinger",
+   "tier": "mobile"
+  },
+  "data/units/Shotty.mobile.js": {
+   "bytes": 637232,
+   "md5": "530f76da241b7849295a14f9fe2b694c",
+   "kind": "h3d",
+   "name": "Shotty",
+   "tier": "mobile"
+  },
+  "data/units/Mule.mobile.js": {
+   "bytes": 157329,
+   "md5": "cf51f3196bf886a3619ebe3bd045dc3d",
+   "kind": "h3d",
+   "name": "Mule",
+   "tier": "mobile"
+  },
+  "data/units/Kestrel.mobile.js": {
+   "bytes": 870105,
+   "md5": "744772c46a31497b2265877ebabd558b",
+   "kind": "h3d",
+   "name": "Kestrel",
+   "tier": "mobile"
+  },
+  "data/units/Reaver.mobile.js": {
+   "bytes": 655097,
+   "md5": "e986bf36f1dfea72c93420defff78773",
+   "kind": "h3d",
+   "name": "Reaver",
+   "tier": "mobile"
+  },
+  "data/units/Lancer.mobile.js": {
+   "bytes": 844470,
+   "md5": "b458bdd767820bb7e12ade6a5810dea2",
+   "kind": "h3d",
+   "name": "Lancer",
+   "tier": "mobile"
+  },
+  "data/units/Longbow.mobile.js": {
+   "bytes": 764823,
+   "md5": "acb031dc162f41695717952a8aa820ea",
+   "kind": "h3d",
+   "name": "Longbow",
+   "tier": "mobile"
+  },
+  "data/units/Bastion.mobile.js": {
+   "bytes": 763519,
+   "md5": "38b114e2425924c44da05bd725a8718f",
+   "kind": "h3d",
+   "name": "Bastion",
+   "tier": "mobile"
+  },
+  "data/units/Rampart.mobile.js": {
+   "bytes": 686472,
+   "md5": "68267c4a33eb928cbc4eaeb596e85fb5",
+   "kind": "h3d",
+   "name": "Rampart",
+   "tier": "mobile"
+  },
+  "data/units/Infantry.mobile.js": {
+   "bytes": 292732,
+   "md5": "bb05fddf690a1685bfe5a17919d70f37",
+   "kind": "h3d",
+   "name": "Infantry",
+   "tier": "mobile"
+  },
+  "data/units/_core.mobile.js": {
+   "bytes": 32016,
+   "md5": "aadda281d5b10770d606abea524d767d",
+   "kind": "h3d",
+   "name": "_core",
+   "tier": "mobile"
+  }
+ }
+}

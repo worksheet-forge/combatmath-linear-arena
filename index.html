@@ -293,7 +293,7 @@ html:has(#battle:not(.hidden)),body:has(#battle:not(.hidden)){overflow:hidden;he
   <div id="banner" class="panel hidden"></div>
 </div>
 <!--GAME3D-->
-<script>window.CM_RENDER_VERSION = "a23d510c";</script>
+<script>window.CM_RENDER_VERSION = "aa84dc39";</script>
 <script>
 // =================== CombatMath hex geometry (module split step 3, 2026-12-16) ===================
 // Hex grid math and the 2D view constants, shared by the board engine, the renderers (low2d, lowflat, lit2d, high3d),
@@ -7489,11 +7489,12 @@ float tH;`)
   m.customProgramCacheKey = () => key; H3D.mats.set(key, m); return m;
 }
 // --- rock kit: displaced spheres with strata, flattened base; 6 variants ---
-let H3D_ROCKS = null;
-function h3dRockGeos(){
-  if (H3D_ROCKS) return H3D_ROCKS; H3D_ROCKS = [];
+let H3D_ROCKS = null, H3D_PEBBLES = null;
+/* small = the scatter stones (h3dPropsMax): 8x5 spheres, 64 triangles instead of 288 (v2.39 review, Dao 2026-12-17); same shaping */
+function h3dRockGeos(small = false){
+  const have = small ? H3D_PEBBLES : H3D_ROCKS; if (have) return have; const meshes = [];
   for (let v = 0; v < 6; v++){
-    const g0 = new THREE.SphereGeometry(1, 16, 10), g = g0.toNonIndexed(), p = g.attributes.position;   // faceted: reads as split stone, not pillows
+    const g0 = new THREE.SphereGeometry(1, small ? 8 : 16, small ? 5 : 10), g = g0.toNonIndexed(), p = g.attributes.position;   // faceted: reads as split stone, not pillows
     const sx = 1 + h3dRnd(v*3.1)*0.7, sz = 0.8 + h3dRnd(v*5.7)*0.5, sy = 0.55 + h3dRnd(v*7.3)*0.35;
     for (let i = 0; i < p.count; i++){ let x = p.getX(i), y = p.getY(i), z = p.getZ(i);
       const n = h3dFbm(x*1.3 + v*9, y*1.3, z*1.3, 4), ri = 1 - Math.abs(h3dVN3(x*2.4 + v*3, y*2.4, z*2.4)*2 - 1), fac = 0.62 + 0.6*n + 0.18*ri;
@@ -7502,9 +7503,9 @@ function h3dRockGeos(){
       if (y < -0.15) y = -0.15 + (y + 0.15)*0.25;                       // flat-ish base buried in the ground
       if (y > sy*0.55) y = sy*0.55 + (y - sy*0.55)*0.45;                 // flattened tops (mesa-like slabs)
       p.setXYZ(i, x, y, z); }
-    g.computeVertexNormals(); g.userData.keep = true; H3D_ROCKS.push(g);
+    g.computeVertexNormals(); g.userData.keep = true; meshes.push(g);
   }
-  return H3D_ROCKS;
+  if (small) H3D_PEBBLES = meshes; else H3D_ROCKS = meshes; return meshes;
 }
 function h3dInst(G, geo, mat, list, f, shadow = true, recv = true){
   if (!list.length) return null; const im = new THREE.InstancedMesh(geo, mat, list.length), o = new THREE.Object3D(), col = new THREE.Color();
@@ -7809,7 +7810,7 @@ float pN(vec3 p){ vec3 i = floor(p), f = fract(p); f = f*f*(3.0 - 2.0*f); return
   m.customProgramCacheKey = () => key; if (H3D.q === "max" || H3D.q === "ultra") h3dLampPatch(m); H3D.mats.set(key, m); return m;
 }
 function h3dPropsMax(G, map, night, city){
-  const K = h3dPropKit(), R = H3D_M, L = { crate: [], barrel: [], barrier: [], bag: [], log: [], stump: [], fence: [], mast: [], slab: [], hydrant: [], bin: [], bench: [], bollard: [], news: [], cone: [], dumpster: [] }, rocks = h3dRockGeos(), stones = rocks.map(() => []);
+  const K = h3dPropKit(), R = H3D_M, L = { crate: [], barrel: [], barrier: [], bag: [], log: [], stump: [], fence: [], mast: [], slab: [], hydrant: [], bin: [], bench: [], bollard: [], news: [], cone: [], dumpster: [] }, rocks = h3dRockGeos(true), stones = rocks.map(() => []);
   const P = H3D.paint, onPath = (x, z) => P && P.at(x, z)[0] > 0.25;
   const ok = (x, z, minD, c) => Math.hypot(x - c.x, z - c.z) >= minD && !onPath(x, z);
   const tiles = [...map.values()];
@@ -9038,8 +9039,12 @@ Renderers.high3d = Object.assign({}, Base2D, {
     return null;
   },
   event(e){ try { h3dEvent(e); } catch (err){ console.error(err); } },
-  kick(){ if (this.raf || this.off) return; const loop = () => { this.raf = 0; if (this.off) return; if (this.last && performance.now() - (this.drawnAt || 0) <= h3dFrameGap(this.last)){ this.raf = requestAnimationFrame(loop); return; }   /* a frame skipped for coming too soon after a draw waits for the next one; ending the loop here froze a facing turn partway (Prototype v1.85) */
+  kick(){ if (this.raf || this.off || this.paused) return; const loop = () => { this.raf = 0; if (this.off || this.paused) return; if (this.last && performance.now() - (this.drawnAt || 0) <= h3dFrameGap(this.last)){ this.raf = requestAnimationFrame(loop); return; }   /* a frame skipped for coming too soon after a draw waits for the next one; ending the loop here froze a facing turn partway (Prototype v1.85) */
       if (this.last) this.draw(this.last); if (!this.raf && ((H3D.q === "max" && H3D.gl && H3D.gl.c.parentNode) || H3D.fx.length || (H3D.scars && H3D.scars.length) || (H3D.heat && H3D.heat.length) || (H3D.anims && H3D.anims.size) || this.cam.tween)) this.raf = requestAnimationFrame(loop); }; this.raf = requestAnimationFrame(loop); },
+  /* pause(true): stop the self-scheduled redraw loop while the board is hidden (game menu, a hidden shell frame); pause(false) resumes.
+     Draw calls from the UI still go through, so state stays current. v2.39 review (Dao 2026-12-17). */
+  pause(on){ on = !!on; if (on === !!this.paused) return; this.paused = on;
+    if (on){ if (this.raf){ cancelAnimationFrame(this.raf); this.raf = 0; } } else if (this.last && !this.off) this.kick(); },
   draw(S){
     if (this.off) return;                                                    // disposed (switched to 2D): late kicks / timers must not re-attach the 3D canvas
     this.last = S; this.drawnAt = performance.now();

@@ -9760,8 +9760,9 @@ function decodeKit(){
 }
 // Dao (2026-12-17): the head style is tied to tier for battlefield identification (Dao 03:18Z): 16 pts and up wear the
 // Tier 2 head (t2b), below 16 the standard head, whatever the unit file says. head null = built without a head.
-function headOf(u){ if (u.head === null || (u.omit || []).includes("head")) return null; return u.pts >= 16 ? "t2b" : "std"; }
-function loadout(u){ const m = u.mounts || {}; return { la:norm(m.la), ra:norm(m.ra), back:norm(m.back), jets:!!u.jets, head:headOf(u) }; }
+// QC2 M1 (Prototype v2.38): game units carry only headKind (null = built without a head), so test that too
+function headOf(u){ if (u.headKind === null || u.head === null || (u.omit || []).includes("head")) return null; return u.pts >= 16 ? "t2b" : "std"; }
+function loadout(u){ const m = u.mounts || {}; return { la:norm(m.la), ra:norm(m.ra), back:norm(m.back), jets:!!u.jets, head:headOf(u), treads:!u.jets && /^treads?$/.test(u.belly || "") }; }   // QC2 M3: tread pack (looks only, never with jets)
 function isStock(u, L){ const S = STOCK[u.name]; if (u.stock && L.head && H3D.models[u.name]) return true;   // a built-in suit (Tier 2 too) has its own art
   return !!S && H3D.models[u.name] && S.la === L.la && S.ra === L.ra && S.back === L.back && S.jets === L.jets && L.head === "std"; }
 function partsFor(L, boxes){
@@ -9773,6 +9774,7 @@ function partsFor(L, boxes){
   if (L.la === "BL") P.add("bladed_l"); if (L.ra === "BL") P.add("bladed_r");
   if (BACKKIND[L.back]) P.add("back:" + BACKKIND[L.back]);
   if (L.jets) P.add("jets");
+  if (L.treads) P.add("belly:treads");
   if (boxes >= 32){ P.add("akit:heavy"); P.add("akitd:heavy"); } else if (boxes >= 24){ P.add("akit:medium"); P.add("akitd:medium"); }
   return P;
 }
@@ -9848,8 +9850,9 @@ function modelName(u){
   const L = loadout(u); if (isStock(u, L)) return safe(u);
   if (!K.kit){ decodeKit(); return safe(u); }                                       // first frames: stock look until the kit is decoded
   if (!H3D.models[refName(u)]){ if (typeof h3dNeed === "function") h3dNeed([refName(u)]).then(() => { if (window.Renderers && Renderers.high3d && Renderers.high3d.kick) Renderers.high3d.kick(); }).catch(() => {}); return safe(u); }
-  const boxes = u.max ? Object.values(u.max).reduce((a, b) => a + (b || 0), 0) : 0, cls = boxes >= 32 ? "H" : boxes >= 24 ? "M" : "L";
-  const key = "kb:" + [L.la, L.ra, L.back].map(x => x || "-").join("/") + (L.jets ? ":J" : "") + ":" + cls + (L.head === "std" ? "" : ":" + (L.head || "nohead")), mk = H3D.setName + "|" + key;
+  // QC2 L6: the armor kit follows the build's armor weight (Creator CLASSES carry armorWeight); left-off parts no longer drop it a class
+  const boxes = typeof u.armorWeight === "number" ? u.armorWeight : u.max ? Object.values(u.max).reduce((a, b) => a + (b || 0), 0) : 0, cls = boxes >= 32 ? "H" : boxes >= 24 ? "M" : "L";
+  const key = "kb:" + [L.la, L.ra, L.back].map(x => x || "-").join("/") + (L.jets ? ":J" : "") + (L.treads ? ":T" : "") + ":" + cls + (L.head === "std" ? "" : ":" + (L.head || "nohead")), mk = H3D.setName + "|" + key;
   if (!H3D.models[key] || H3D.models[key].bakedSet !== H3D.setName){   // the model set swaps (Mobile / Desktop): re-register for this set
     let Mo = K.cache.get(mk); if (!Mo){ Mo = bake(L, boxes, key); if (!Mo) return safe(u); Mo.bakedSet = H3D.setName; K.cache.set(mk, Mo); }
     H3D.models[key] = Mo; }
@@ -11027,16 +11030,20 @@ function decodeKit(){
 // Dao (2026-12-17): the head style is tied to tier for battlefield identification (Dao 03:18Z): 16 pts and up wear the
 // Tier 2 head (t2b), below 16 the standard head, whatever the unit file says. head null = built without a head.
 // QC2 M1 (Prototype v2.38): game units carry only headKind (null = built without a head), so test that too
-function headOf(u){ if (u.headKind === null || u.head === null || (u.omit || []).includes("head")) return null; return u.pts >= 16 ? "t2b" : "std"; }
-function loadout(u){ const m = u.mounts || {}; return { la:norm(m.la), ra:norm(m.ra), back:norm(m.back), jets:!!u.jets, head:headOf(u), treads:!u.jets && /^treads?$/.test(u.belly || "") }; }   // QC2 M3: tread pack (looks only, never with jets)
+function headOf(u){ if (u.headKind === null || u.head === null || (u.omit || []).includes("head") || (u.max && u.max.head === 0)) return null; return u.pts >= 16 ? "t2b" : "std"; }
+// parts built without (QC pass 2 M2, Dao-approved 2026-12-17): unit file omit:["head","la","ra"], or a location whose max is 0
+const omitOf = u => ["la", "ra"].filter(l => (u.omit || []).includes(l) || (u.max && u.max[l] === 0));
+function loadout(u){ const m = u.mounts || {}, om = omitOf(u); return { la:om.includes("la") ? null : norm(m.la), ra:om.includes("ra") ? null : norm(m.ra), back:norm(m.back), jets:!!u.jets, head:headOf(u), omit:om, treads:!u.jets && /^treads?$/.test(u.belly || "") }; }   // QC2 M3: tread pack (looks only, never with jets)
 function isStock(u, L){ const S = STOCK[u.name]; if (u.stock && L.head && H3D.models[u.name]) return true;   // a built-in suit (Tier 2 too) has its own art
-  return !!S && H3D.models[u.name] && S.la === L.la && S.ra === L.ra && S.back === L.back && S.jets === L.jets && L.head === "std"; }
+  return !!S && H3D.models[u.name] && S.la === L.la && S.ra === L.ra && S.back === L.back && S.jets === L.jets && L.head === "std" && !L.omit.length; }
 function partsFor(L, boxes){
-  const P = new Set(["core", "arm_l:" + (ARMKIND[L.la] || "MAN"), "arm_r:" + (ARMKIND[L.ra] || "MAN")]);
+  L.omit = L.omit || [];
+  const P = new Set(["core"]), noL = L.omit.includes("la"), noR = L.omit.includes("ra");
+  if (!noL) P.add("arm_l:" + (ARMKIND[L.la] || "MAN")); if (!noR) P.add("arm_r:" + (ARMKIND[L.ra] || "MAN"));
   if (L.head) P.add("head:" + L.head);   // kit re-export 2026-12-17: the sensor head is its own part (head:std / head:t2b)
   if (L.la === "BL") P.add("blade_l"); if (L.ra === "BL") P.add("blade_r");
   // damaged twins (kit re-export 2026-12-17 03:34): armd_* / bladed_* show on <arm>_dmg, akitd:* on kitd_*; harmless if the kit lacks them
-  P.add("armd_l:" + (ARMKIND[L.la] || "MAN")); P.add("armd_r:" + (ARMKIND[L.ra] || "MAN"));
+  if (!noL) P.add("armd_l:" + (ARMKIND[L.la] || "MAN")); if (!noR) P.add("armd_r:" + (ARMKIND[L.ra] || "MAN"));
   if (L.la === "BL") P.add("bladed_l"); if (L.ra === "BL") P.add("bladed_r");
   if (BACKKIND[L.back]) P.add("back:" + BACKKIND[L.back]);
   if (L.jets) P.add("jets");
@@ -11051,12 +11058,28 @@ function tip(chs){
   let y = 0, z = 0, n = 0; for (const c of chs){ const p = c.geo.attributes.position.array; for (let i = 0; i < p.length; i += 3) if (p[i] > mx - 0.06){ y += p[i+1]; z += p[i+2]; n++; } }
   return n ? [mx, y/n, z/n] : null;
 }
+// body pieces that reach out over a shoulder (the team-colour shoulder plates are one strip across the hull) lose the
+// triangles past the hull side when that arm is built without (+z = right side, -z = left in unit space)
+const HULL_Z = 1.4;
+function trimSides(geo, om){
+  if (!om.length || !geo.index) return geo;
+  const zs = geo.attributes.position.array; let far = false;
+  for (let i = 2; i < zs.length; i += 3) if (Math.abs(zs[i]) > HULL_Z){ far = true; break; } if (!far) return geo;
+  const ix = geo.index.array, keep = [], cut = z => (om.includes("ra") && z > HULL_Z) || (om.includes("la") && z < -HULL_Z);
+  for (let t = 0; t < ix.length; t += 3){ const z = (zs[ix[t]*3+2] + zs[ix[t+1]*3+2] + zs[ix[t+2]*3+2])/3; if (!cut(z)) keep.push(ix[t], ix[t+1], ix[t+2]); }
+  if (keep.length === ix.length) return geo;
+  const g = new THREE.BufferGeometry(); for (const [n, at] of Object.entries(geo.attributes)) g.setAttribute(n, at);
+  g.setIndex(keep); g.computeBoundingSphere(); g.computeBoundingBox(); return g;
+}
 function bake(L, boxes, key){
+  L.omit = L.omit || [];
   const ref = H3D.models[L.jets ? "Lark" : "Picket"] || H3D.models.Picket; if (!ref) return null;
   const want = partsFor(L, boxes), out = [], hasTurret = ref.chunks.some(c => c.seg === "turret");
   const refPristine = ref.chunks.filter(c => !c.show);
+  const gone = new Set([...L.omit, ...(L.head ? [] : ["head"])]);   // built without: no body piece, no armor plate, no stump
   for (const c of K.kit){
     if (!want.has(c.part)) continue;
+    if (c.loc && gone.has(c.loc)) continue;
     let seg = c.seg || undefined, hide = [];
     if (c.part.startsWith("back:") && hasTurret) seg = "turret";                      // back weapon slews with the turret
     if (c.own){ out.push({ geo:c.geo, loc:c.loc, mat:c.mat, seg, show:c.show || undefined, hide:c.hide.slice() }); continue; }   // kit part with its own damage tags
@@ -11068,12 +11091,13 @@ function bake(L, boxes, key){
       if (c.part.startsWith("akit") && c.loc && !hide.includes(c.loc + "_off")) hide.push(c.loc + "_off");
     } else if (c.loc) hide = [c.loc + "_off"];                                          // weapon assemblies: gone with their limb
     if (c.loc === "head" && !hide.includes("head_off")) hide.push("head_off");
-    out.push({ geo:c.geo, loc:c.loc, mat:c.mat, seg, show:undefined, hide });
+    out.push({ geo:trimSides(c.geo, L.omit), loc:c.loc, mat:c.mat, seg, show:undefined, hide });
   }
   // damage deltas of the body (not the reference's weapons or lenses)
   for (const r of ref.chunks){
     if (!r.show) continue; const m = /^([a-z]+)_(dmg|dead|off)$/.exec(r.show); if (!m) continue; const X = m[1], st = m[2];
     if (X === "kit" || X === "kitd" || X === "belly") continue;
+    if (gone.has(X) || (r.loc && gone.has(r.loc))) continue;
     if ((X === "la" || X === "ra") && st === "dmg") continue;
     if (X === "head" && L.head !== "std") continue;   // the stock damage pieces fit the standard head only (none for t2b / no head)
     if (r.seg === "turret" || r.seg === "blade") continue;
@@ -11118,7 +11142,7 @@ function modelName(u){
   if (!H3D.models[refName(u)]){ if (typeof h3dNeed === "function") h3dNeed([refName(u)]).then(() => { if (window.Renderers && Renderers.high3d && Renderers.high3d.kick) Renderers.high3d.kick(); }).catch(() => {}); return safe(u); }
   // QC2 L6: the armor kit follows the build's armor weight (Creator CLASSES carry armorWeight); left-off parts no longer drop it a class
   const boxes = typeof u.armorWeight === "number" ? u.armorWeight : u.max ? Object.values(u.max).reduce((a, b) => a + (b || 0), 0) : 0, cls = boxes >= 32 ? "H" : boxes >= 24 ? "M" : "L";
-  const key = "kb:" + [L.la, L.ra, L.back].map(x => x || "-").join("/") + (L.jets ? ":J" : "") + (L.treads ? ":T" : "") + ":" + cls + (L.head === "std" ? "" : ":" + (L.head || "nohead")), mk = H3D.setName + "|" + key;
+  const key = "kb:" + [L.la, L.ra, L.back].map(x => x || "-").join("/") + (L.jets ? ":J" : "") + (L.treads ? ":T" : "") + ":" + cls + (L.head === "std" ? "" : ":" + (L.head || "nohead")) + (L.omit.length ? ":no-" + L.omit.join("") : ""), mk = H3D.setName + "|" + key;
   if (!H3D.models[key] || H3D.models[key].bakedSet !== H3D.setName){   // the model set swaps (Mobile / Desktop): re-register for this set
     let Mo = K.cache.get(mk); if (!Mo){ Mo = bake(L, boxes, key); if (!Mo) return safe(u); Mo.bakedSet = H3D.setName; K.cache.set(mk, Mo); }
     H3D.models[key] = Mo; }

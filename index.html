@@ -634,7 +634,7 @@ body:has(#betScreen:not(.hidden)) #bgc{display:none}
         <button class="btn hidden" id="betCashOut">CASH OUT DEBTS</button>
         <div class="betCardControls"><button class="btn hidden" id="betNextNight"></button><label>Format <select class="btn" id="betFormat"><option value="1">1v1 · Singles</option><option value="2">2v2 · Doubles</option></select></label><button class="btn" id="betSeason">Start season</button><button class="btn" id="betNewCard">New card</button><label>Replay card code <input id="betCodeInput" maxlength="5" autocomplete="off"></label><button class="btn" id="betLoadCode">Load</button></div><div id="betCodeError" role="alert"></div>
         <details><summary>Casino regulars · Records</summary><div id="betStandings"></div></details>
-        <p class="betFootnote">Arena game v2.75 · render 42b6a761 · Betting R27 · Fictional credits · Season starts at 250 cr. <span id="betTerms"></span> Loading a code starts a new card in the selected format.</p></div>
+        <p class="betFootnote">Arena game v2.77 · render ff002b79 · Betting R27 · Fictional credits · Season starts at 250 cr. <span id="betTerms"></span> Loading a code starts a new card in the selected format.</p></div>
     </section>
     <section data-sheet="bettor" class="betSheet hidden"><div class="betPanel betBettor" id="betBettor"></div><div id="betDots" class="betDots"></div></section>
     <section data-sheet="pilots" class="betSheet hidden"><div class="betTwo" id="betPilots"></div></section>
@@ -664,7 +664,7 @@ body:has(#betScreen:not(.hidden)) #bgc{display:none}
   <div id="banner" class="panel hidden"></div>
 </div>
 <!--GAME3D-->
-<script>window.CM_RENDER_VERSION = "42b6a761";</script>
+<script>window.CM_RENDER_VERSION = "ff002b79";</script>
 <script>
 // =================== CombatMath hex geometry (module split step 3, 2026-12-16) ===================
 // Hex grid math and the 2D view constants, shared by the board engine, the renderers (low2d, lowflat, lit2d, high3d),
@@ -1159,12 +1159,13 @@ function tjTile(t){
   if (kind){ const v = 1 + tjHash(t.q, t.r) % 3, im = ARTJ.terr[`hex_${kind}_${v}`], sh = ARTJ.terr[`hexsh_${kind}_${v}`];
     if (sh){ c.save(); poly(tc, 0.7); c.clip(); c.globalAlpha = 0.6; c.drawImage(sh, cx - 28, cy - 32, 56, 56); c.restore(); }   // shadows stay on this hex
     if (im) c.drawImage(im, cx - 28, cy - 32, 56, 56); }
-  tjGrade(cv, ARTJ.night ? (e) => tjEmit(e, t, walls, lamps, vk) : null);
+  const oe = t.obj && window.CM_OBJ2D ? CM_OBJ2D.tile(t, c, cx, cy) : null;   // v2.77 objective art (Artwork)
+  tjGrade(cv, ARTJ.night ? (e) => { tjEmit(e, t, walls, lamps, vk); if (oe) oe(e); } : null);
   return { cv, x0, y0 };
 }
 function tjEnsure(S){
   ARTJ.night = !!S.night;
-  const map = RV.map, k = yaw.toFixed(4) + "|" + map.size + "|" + ARTJ.night;
+  const map = RV.map, k = yaw.toFixed(4) + "|" + map.size + "|" + ARTJ.night + "|" + (window.CM_OBJ2D ? CM_OBJ2D.key() : "");   // v2.77 objective art (Artwork)
   if (ARTJ.mapRef !== map){ ARTJ.mapRef = map; ARTJ.debris.clear(); ARTJ.wrecks.clear(); ARTJ.key = ""; }
   if (ARTJ.key === k && ARTJ.tiles) return;
   ARTJ.key = k; ARTJ.tiles = new Map();
@@ -7329,7 +7330,7 @@ const H3D_TPM = 2*17/3.8;                               // style J texture pixel
 // neighbours with a smooth kernel, so levels become rolling hills. Ground textures blend the same way (with noise), steep
 // slopes turn to rock, and the hex grid is drawn by the ground shader so it drapes over the hills. Buildings stay solid.
 const H3D_KER = 4.9;                                    // blend kernel radius (m): flat for ~1.7 m around each hex centre
-const h3dElevOf = t => !t ? H3D.oobE : t.ter === "bldg" ? 0 : t.elev;
+const h3dElevOf = t => !t ? H3D.oobE : t.ter === "bldg" ? 0 : t.obj === "block" ? t.elev - 2 : t.elev;   /* objective block hexes: the ground stays at ring level, the bastion stands on it (h3dObjBuild) */
 /* Baked street lamp light (Dao 2026-12-14: "let's bake the lights"). Lamps never move, so all of their light is summed once per map into a small
    texture over the board (R = warm light reaching the ground, buildings cast shadows in it). Ground, walls, props and suits add it as extra lit
    colour, so the cost per pixel is one texture read however many lamps there are, and every lamp looks the same from any camera position. */
@@ -7378,7 +7379,7 @@ function h3dHf0(x, z){                                  // smooth ground height 
   return sw ? se/sw*H3D_LM : H3D.oobE*H3D_LM;
 }
 function h3dGroundKind(t){                              // splat channel: 0 grass 1 rough 2 asphalt 3 concrete 4 mud 5 forest
-  if (!t) return 0; if (t.ter === "water") return 4; if (t.ter === "light" || t.ter === "heavy") return 5;
+  if (!t) return 0; if (t.obj) return 3; /* objective cluster: concrete, no grass or pebbles */ if (t.ter === "water") return 4; if (t.ter === "light" || t.ter === "heavy") return 5;
   if (t.art === "road" || t.art === "car") return 2; if (t.art === "walk" || t.art === "lot" || t.ter === "bldg") return t.art === "lot" ? 1 : 3;
   if (t.ter === "rough") return 1; return 0;
 }
@@ -7655,6 +7656,7 @@ function h3dFoliageMax(G, props, map, noGrass = false){   // noGrass: Mobile get
     const wet = stp && byWater(t);
     for (let i = 0; i < n; i++){ const s = t.q*977 + t.r*131 + i*7.3, a = rnd(s)*6.28, d = Math.sqrt(rnd(s + 1))*H3D_M*1.02, x = c.x + Math.cos(a)*d, z = c.z + Math.sin(a)*d;
       if (Math.hypot(x - c.x, z - c.z) < 1.1 && rnd(s + 5) < 0.7) continue;      // keep the stand spot mostly clear
+      if (h3dOnObj(x, z)) continue;                                                /* objective pads stay bare */
       if (H3D.paint){ const pt = H3D.paint.at(x, z); if (pt[0] > 0.3 + rnd(s + 6)*0.3 || pt[2] > 0.4) continue; }   // worn paths and puddles stay bare
       if (stp){ const dn = h3dStpDry(x, z), dry = Math.max(0, Math.min(1, (dn - 0.5)/0.3 + (t.elev > 0 ? 0.4 : 0) - (wet ? 0.9 : 0)));
         (dry > 0.55 ? clumps : dry > 0.2 ? midG : lush).push([x, h3dHf(x, z), z, (0.75 + rnd(s + 2)*0.85)*(wet ? 1.25 : 1), rnd(s + 3)*6.28]); continue; }
@@ -7978,22 +7980,147 @@ function h3dInst(G, geo, mat, list, f, shadow = true, recv = true){
 // --- 2 cliffs: rock slabs along every hex edge with a height change, scree at the foot ---
 function h3dCliffs(G, map, night){
   const R = H3D_M, rocks = h3dRockGeos(), byV = rocks.map(() => []), scree = rocks.map(() => []), out = [];
-  for (const t of map.values()){ if (t.ter === "bldg" || t.ter === "water") continue;
-    for (let d = 0; d < 6; d++){ const n = rtile(t.q + DIRS[d][0], t.r + DIRS[d][1]); if (!n || n.ter === "bldg") continue;
+  for (const t of map.values()){ if (t.ter === "bldg" || t.ter === "water" || t.obj) continue;   /* objective clusters: no cliff rocks or scree on the ring */
+    for (let d = 0; d < 6; d++){ const n = rtile(t.q + DIRS[d][0], t.r + DIRS[d][1]); if (!n || n.ter === "bldg" || n.obj) continue;
       const dl = t.elev - (n.ter === "water" ? n.elev : n.elev); if (dl < 1) continue;            // place from the high side only
       const a = h3dW(t.q, t.r, 0), b = h3dW(n.q, n.r, 0), mx = (a.x + b.x)/2, mz = (a.z + b.z)/2, ex = -(b.z - a.z), ez = b.x - a.x, el = Math.hypot(ex, ez), ux = ex/el, uz = ez/el, dx = (b.x - a.x)/el, dz = (b.z - a.z)/el;
       const H = tjHash(t.q*13 + d, t.r*7 - d), cnt = dl >= 2 ? 3 + Math.min(2, dl - 2) : (H % 10 < 3 ? 1 : 0); if (!cnt) continue;
       for (let i = 0; i < cnt; i++){ const s = H*0.001 + i*3.7, along = (i/(cnt - 1 || 1) - 0.5)*R*1.5 + (h3dRnd(s) - 0.5)*1.2, out0 = (h3dRnd(s + 1) - 0.35)*1.4;
         const x = mx + ux*along + dx*out0, z = mz + uz*along + dz*out0, sc = (0.9 + 0.45*dl)*(0.8 + 0.5*h3dRnd(s + 2));
-        byV[Math.floor(h3dRnd(s + 3)*rocks.length)].push([x, h3dHf(x, z) - sc*0.25, z, sc, Math.atan2(dz, dx) + (h3dRnd(s + 4) - 0.5)*0.8, 0.9 + 0.25*h3dRnd(s + 5)]); }
+        if (!h3dOnObj(x, z)) byV[Math.floor(h3dRnd(s + 3)*rocks.length)].push([x, h3dHf(x, z) - sc*0.25, z, sc, Math.atan2(dz, dx) + (h3dRnd(s + 4) - 0.5)*0.8, 0.9 + 0.25*h3dRnd(s + 5)]); }
       for (let i = 0; i < (dl >= 2 ? 3 + dl*2 : 2); i++){ const s = H*0.002 + i*5.3, along = (h3dRnd(s) - 0.5)*R*1.6, o2 = R*0.35 + h3dRnd(s + 1)*R*0.45;     // scree on the low side
         const x = mx + ux*along + dx*o2, z = mz + uz*along + dz*o2, sc = 0.15 + 0.3*h3dRnd(s + 2);
-        scree[Math.floor(h3dRnd(s + 3)*rocks.length)].push([x, h3dHf(x, z) - sc*0.1, z, sc, h3dRnd(s + 4)*6.28, 1]); }
+        if (!h3dOnObj(x, z)) scree[Math.floor(h3dRnd(s + 3)*rocks.length)].push([x, h3dHf(x, z) - sc*0.1, z, sc, h3dRnd(s + 4)*6.28, 1]); }
     } }
   const mat = h3dTriMat(4, { moss: night || H3D.theme === "desert" ? 0 : 0.35, scale: 3.2, bump: 0.08, tint: H3D.theme === "desert" && !night ? [1.5, 0.82, 0.48] : night ? [0.5, 0.55, 0.7] : [1, 1, 1] });
   const place = (o, v) => { o.position.set(v[0], v[1], v[2]); o.scale.set(v[3]*1.15, v[3]*v[5], v[3]); o.rotation.set(0, v[4], 0); };
   byV.forEach((l, i) => h3dInst(G, rocks[i], mat, l, place, true, true)); scree.forEach((l, i) => h3dInst(G, rocks[i], mat, l, place, false, true));
   return byV.reduce((a, l) => a + l.length, 0);
+}
+// ---------- objective clusters (game v2.76, Dao 2026-12-18): concrete pads on the control ring, a bastion + beacon tower on the centre, a building on the
+// function hex (landing pad / repair gantry / transformer / uplink dish / raised barrier), and holder lights in team colour (neutral = dim white).
+// The engine marks tiles t.obj = "ctl" | "fn" | "block" and t.objId; the effect and function kind come from the engine's objectives list (S.objectives or the
+// engine global). The ground under a block hex stays at ring level (h3dElevOf) and the bastion stands on it; no rocks, stones or grass on cluster hexes.
+const h3dOnObj = (x, z) => { const h = h3dHex(x, z), t = rtile(h.q, h.r); return !!(t && t.obj); };   /* a scattered prop that would land on an objective cluster hex */
+window.CM_H3D_OBJ = true;                              /* obj_ui.js: the 3D renderer draws the cluster art itself (skip the placeholder outlines / pylon there) */
+const H3D_OBJC = { A: 0x4aa3ff, B: 0xff9a3c, N: 0xc9d0d8 }, H3D_OBJ_PADH = 0.12;
+let H3D_OBJTX = null;
+function h3dObjTex(k){                                  // 128 px icon (sign) or 256 px paint decal, cached for the session
+  H3D_OBJTX = H3D_OBJTX || {}; if (H3D_OBJTX[k]) return H3D_OBJTX[k];
+  const icon = k.startsWith("i:"), S = icon ? 128 : 256, c = document.createElement("canvas"); c.width = c.height = S; const x = c.getContext("2d"), K = k.slice(2);
+  x.lineCap = x.lineJoin = "round";
+  if (icon){
+    x.fillStyle = "#101315"; x.fillRect(0, 0, S, S); x.strokeStyle = "#fff"; x.lineWidth = 6; x.strokeRect(7, 7, S - 14, S - 14); x.fillStyle = x.strokeStyle; x.lineWidth = 9;
+    if (K === "score"){ x.beginPath(); for (let i = 0; i < 10; i++){ const a = -Math.PI/2 + i*Math.PI/5, r = i % 2 ? 19 : 44; x.lineTo(64 + Math.cos(a)*r, 68 + Math.sin(a)*r); } x.closePath(); x.fill(); }
+    else if (K === "mule"){ x.fillRect(38, 30, 52, 30); x.fillRect(46, 22, 20, 10); x.beginPath(); x.moveTo(50, 60); x.lineTo(42, 98); x.lineTo(32, 100); x.moveTo(78, 60); x.lineTo(86, 98); x.lineTo(96, 100); x.stroke(); }
+    else if (K === "infantry"){ for (const cx of [34, 64, 94]){ x.beginPath(); x.arc(cx, 40, 8, 0, 6.29); x.fill(); x.beginPath(); x.moveTo(cx, 52); x.lineTo(cx, 76); x.moveTo(cx, 76); x.lineTo(cx - 8, 98); x.moveTo(cx, 76); x.lineTo(cx + 8, 98); x.moveTo(cx - 10, 60); x.lineTo(cx + 10, 60); x.stroke(); } }
+    else if (K === "drones"){ x.beginPath(); x.moveTo(40, 40); x.lineTo(88, 88); x.moveTo(88, 40); x.lineTo(40, 88); x.stroke(); x.lineWidth = 6; for (const [px, py] of [[36, 36], [92, 36], [36, 92], [92, 92]]){ x.beginPath(); x.arc(px, py, 13, 0, 6.29); x.stroke(); } x.fillRect(56, 56, 16, 16); }
+    else { x.fillRect(54, 26, 20, 76); x.fillRect(26, 54, 76, 20); }          /* repair: a plus */
+  } else {
+    const pale = K === "ctl", col = pale ? "rgba(232,228,212,0.85)" : "rgba(236,196,64,0.92)"; x.strokeStyle = x.fillStyle = col; x.lineWidth = 9;
+    const hex = (r, dash) => { x.setLineDash(dash || []); x.beginPath(); for (let i = 0; i <= 6; i++){ const a = Math.PI/3*i; x.lineTo(128 + Math.cos(a)*r, 128 + Math.sin(a)*r); } x.stroke(); x.setLineDash([]); };
+    if (pale){ hex(112, [22, 14]); x.beginPath(); x.moveTo(214, 128); x.lineTo(176, 104); x.lineTo(176, 152); x.closePath(); x.fill(); }   /* dashed rim + arrow toward the objective (+u) */
+    else if (K === "spawn"){ x.lineWidth = 12; x.beginPath(); x.arc(128, 128, 84, 0, 6.29); x.stroke(); for (const o of [-34, 10]){ x.beginPath(); x.moveTo(150 + o, 90); x.lineTo(112 + o, 128); x.lineTo(150 + o, 166); x.stroke(); } }
+    else if (K === "repairbay"){ x.lineWidth = 10; x.strokeRect(46, 46, 164, 164); x.fillRect(116, 72, 24, 112); x.fillRect(72, 116, 112, 24); }
+    else if (K === "power"){ x.beginPath(); x.moveTo(150, 40); x.lineTo(92, 136); x.lineTo(130, 136); x.lineTo(104, 216); x.lineTo(168, 112); x.lineTo(128, 112); x.closePath(); x.fill(); hex(108); }
+    else if (K === "uplink"){ x.lineWidth = 12; for (const r of [36, 70, 104]){ x.beginPath(); x.arc(70, 128, r, -0.75, 0.75); x.stroke(); } x.beginPath(); x.arc(70, 128, 14, 0, 6.29); x.fill(); }
+  }
+  const t = new THREE.CanvasTexture(c); t.anisotropy = 4; H3D_OBJTX[k] = t; return t;
+}
+// draped hex fan around c (follows the ground + lift); frame angle th sets the decal's +u direction; ring band when rIn > 0; skirt drops the rim into the ground
+function h3dObjFan(c, rad, lift, th = 0, rIn = 0, skirt = 0){
+  const P = [], U = [], N = 4, ct = Math.cos(th), st = Math.sin(th), gy = (x, z) => h3dHf(x, z) + lift;
+  const V = (x, z, y) => { const dx = x - c.x, dz = z - c.z; P.push(x, y == null ? gy(x, z) : y, z); U.push(0.5 + (dx*ct + dz*st)/(2*rad), 0.5 - (-dx*st + dz*ct)/(2*rad)); };
+  for (let i = 0; i < 6; i++){ const a0 = Math.PI/3*i, a1 = Math.PI/3*(i + 1), C0 = [Math.cos(a0), Math.sin(a0)], C1 = [Math.cos(a1), Math.sin(a1)];
+    if (rIn > 0){ for (let j = 0; j < N; j++){ const s0 = j/N, s1 = (j + 1)/N, e = (s, r) => [c.x + (C0[0] + (C1[0] - C0[0])*s)*r, c.z + (C0[1] + (C1[1] - C0[1])*s)*r];
+        const o0 = e(s0, rad), o1 = e(s1, rad), i0 = e(s0, rIn), i1 = e(s1, rIn); V(...i0); V(...i1); V(...o0); V(...i1); V(...o1); V(...o0); } }   /* up-facing (checked: same winding as the move fans) */
+    else { const A = [c.x, c.z], B = [c.x + C1[0]*rad, c.z + C1[1]*rad], Cc = [c.x + C0[0]*rad, c.z + C0[1]*rad];
+      const Pt = (u, v) => [A[0] + (B[0] - A[0])*u/N + (Cc[0] - A[0])*v/N, A[1] + (B[1] - A[1])*u/N + (Cc[1] - A[1])*v/N];
+      for (let u = 0; u < N; u++) for (let v = 0; u + v < N; v++){ const p0 = Pt(u, v), p1 = Pt(u + 1, v), p2 = Pt(u, v + 1); V(...p0); V(...p1); V(...p2); if (u + v < N - 1){ const p3 = Pt(u + 1, v + 1); V(...p1); V(...p3); V(...p2); } } }
+    if (skirt){ for (let j = 0; j < N; j++){ const e = s => [c.x + (C0[0] + (C1[0] - C0[0])*s)*rad, c.z + (C0[1] + (C1[1] - C0[1])*s)*rad], a = e(j/N), b = e((j + 1)/N);
+      const ya = gy(...a), yb = gy(...b), da = h3dHf(...a) - skirt, db = h3dHf(...b) - skirt; V(a[0], a[1], ya); V(b[0], b[1], yb); V(a[0], a[1], da); V(b[0], b[1], yb); V(b[0], b[1], db); V(a[0], a[1], da); } }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(U, 2)); g.computeVertexNormals(); return g;
+}
+function h3dObjBuild(OB, map, night){
+  const G = new THREE.Group(); G.userData.obj = true; H3D.objR = new Map(); const R = H3D_M, LM = H3D_LM;
+  const tex = H3D.q === "max" && window.H3D_TEXU;
+  const conc = tex ? h3dTriMat(6, { scale: 2.0, bump: 0.03, tint: night ? [0.5, 0.52, 0.62] : [0.95, 0.95, 0.93] }) : h3dPropMat(night ? 0x3b3d44 : 0x9b9890, 0.9);
+  const pad = tex ? h3dTriMat(6, { scale: 2.6, bump: 0.02, tint: night ? [0.42, 0.44, 0.52] : [0.82, 0.82, 0.8] }) : h3dPropMat(night ? 0x34363c : 0x8a8780, 0.92);
+  const steel = h3dPropMat(night ? 0x23272b : 0x4a5058, 0.55, 0.35), dark = h3dPropMat(night ? 0x17191b : 0x2b2e31, 0.8), yel = h3dPropMat(night ? 0x5a4718 : 0xc79a22, 0.6, 0.2);
+  const grn = h3dPropMat(night ? 0x252c26 : 0x56614f, 0.7, 0.2), ins = h3dPropMat(night ? 0x4a4440 : 0xb9aa98, 0.4), white = h3dPropMat(night ? 0x5b5f63 : 0xd2d6d8, 0.45, 0.25);
+  const dishM = H3D.mats.get("objdish") || (() => { const m = new THREE.MeshStandardMaterial({ color: night ? 0x5b5f63 : 0xd2d6d8, roughness: 0.45, metalness: 0.25, side: THREE.DoubleSide }); H3D.mats.set("objdish", m); return m; })();
+  const paintM = k => { const key = "objpaint|" + k; if (H3D.mats.has(key)) return H3D.mats.get(key);
+    const m = new THREE.MeshStandardMaterial({ map: h3dObjTex("p:" + k), transparent: true, depthWrite: false, roughness: 0.85, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }); H3D.mats.set(key, m); return m; };
+  const hexG = (rt, rb, h, open) => new THREE.CylinderGeometry(rt, rb, h, 6, 1, !!open, Math.PI/2);
+  const o3 = new THREE.Object3D();
+  for (const o of OB){
+    const c = rtile(o.q, o.r), f = rtile(o.fq, o.fr); if (!c) continue;
+    const bags = new Map(), put = (m, g, x, y, z, ry = 0, rx = 0, rz = 0, keepUV = false) => { g = g.index ? g.toNonIndexed() : g; if (!keepUV) g.deleteAttribute("uv");
+      o3.position.set(x, y, z); o3.rotation.set(rx, ry, rz, "YXZ"); o3.scale.set(1, 1, 1); o3.updateMatrix(); g.applyMatrix4(o3.matrix); (bags.get(m) || bags.set(m, []).get(m)).push(g); };
+    const fr = (cx, cy, cz, th) => (m, g, lx, ly, lz, ry = 0, rx = 0, rz = 0) => put(m, g, cx + lx*Math.cos(th) - lz*Math.sin(th), cy + ly, cz + lx*Math.sin(th) + lz*Math.cos(th), ry - th, rx, rz);
+    const light = new THREE.MeshBasicMaterial({ color: H3D_OBJC.N }), sign = new THREE.MeshBasicMaterial({ color: H3D_OBJC.N, map: h3dObjTex("i:" + (o.effect || "score")), side: THREE.DoubleSide });
+    const cw = h3dW(c.q, c.r, 0);
+    const bastion = (t, tower) => { const w = h3dW(t.q, t.r, 0), top = t.elev*LM, gy = h3dHf(w.x, w.z), h = top - gy + 0.8, P = fr(w.x, 0, w.z, 0);
+      P(conc, hexG(R*0.9, R*0.98, h), 0, top - h/2, 0); P(conc, hexG(R*0.935, R*0.935, 0.3), 0, top - 0.05, 0);
+      for (let i = 0; i < 6; i++){ const a = Math.PI/3*i; P(conc, new THREE.BoxGeometry(0.55, h - 0.4, 0.55), Math.cos(a)*R*0.92, top - 0.2 - (h - 0.4)/2, Math.sin(a)*R*0.92, -a); }
+      P(light, hexG(R*0.945, R*0.945, 0.1, true), 0, top - 0.3, 0);
+      if (tower){ P(conc, hexG(1.45, 1.7, 0.8), 0, top + 0.4, 0); P(steel, hexG(0.42, 0.55, 4.6), 0, top + 3.1, 0); P(light, hexG(0.5, 0.5, 0.22, true), 0, top + 2.3, 0);
+        for (let i = 0; i < 3; i++){ const a = Math.PI*2/3*i + Math.PI/6, ca = Math.cos(a), sa = Math.sin(a);
+          P(dark, new THREE.BoxGeometry(0.1, 1.22, 1.6), ca*0.56, top + 3.7, sa*0.56, -a); put(sign, new THREE.PlaneGeometry(1.42, 1.1), w.x + ca*0.62, top + 3.7, w.z + sa*0.62, Math.PI/2 - a, 0, 0, true); }
+        P(steel, hexG(0.7, 0.5, 0.3), 0, top + 5.55, 0); P(light, new THREE.SphereGeometry(0.3, 12, 8), 0, top + 5.98, 0);
+        P(steel, new THREE.CylinderGeometry(0.04, 0.05, 2.2, 6), 0, top + 7.1, 0); P(steel, new THREE.BoxGeometry(1.3, 0.06, 0.06), 0, top + 6.7, 0); P(steel, new THREE.BoxGeometry(0.06, 0.06, 0.9), 0, top + 7.3, 0);
+        const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: h3dGlowTex(), color: H3D_OBJC.N, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
+        sp.position.set(w.x, top + 5.98, w.z); sp.scale.setScalar(3.2); G.add(sp); return sp; }
+      for (let i = 0; i < 3; i++){ const a = Math.PI*2/3*i + 0.4, x = Math.cos(a)*R*0.42, z = Math.sin(a)*R*0.42;          /* raised barrier: steel hedgehogs on the deck */
+        for (let k = 0; k < 3; k++) P(steel, new THREE.BoxGeometry(1.9, 0.16, 0.16), x, top + 0.75, z, a + k*Math.PI/3, 0.6*(k - 1), 0.62); }
+      return null; };
+    const glow = bastion(c, true);
+    for (const d of DIRS){ const t = rtile(c.q + d[0], c.r + d[1]); if (!t || t.objId !== o.id || t.obj === "block") continue;
+      const w = h3dW(t.q, t.r, 0), toC = Math.atan2(cw.z - w.z, cw.x - w.x);
+      put(pad, h3dObjFan(w, R*0.95, H3D_OBJ_PADH, 0, 0, 0.45), 0, 0, 0);
+      if (t.obj === "ctl"){ put(light, h3dObjFan(w, R*0.86, H3D_OBJ_PADH + 0.02, 0, R*0.8), 0, 0, 0); put(paintM("ctl"), h3dObjFan(w, R*0.95, H3D_OBJ_PADH + 0.012, toC), 0, 0, 0, 0, 0, 0, true); }
+      else put(paintM(o.fn || "spawn"), h3dObjFan(w, R*0.95, H3D_OBJ_PADH + 0.012, toC + Math.PI), 0, 0, 0, 0, 0, 0, true); }
+    if (f && f.objId === o.id){ const w = h3dW(f.q, f.r, 0), th = Math.atan2(w.z - cw.z, w.x - cw.x), y0 = h3dHf(w.x, w.z) + H3D_OBJ_PADH, P = fr(w.x, y0, w.z, th), fn = f.obj === "block" ? "block" : o.fn || "spawn";
+      if (fn === "block") bastion(f, false);
+      else if (fn === "spawn"){ for (const s of [-1, 1]){ const a = s*Math.PI/3, x = Math.cos(a)*R*0.8, z = Math.sin(a)*R*0.8;          /* landing pad: two floodlight masts on the outer corners, aimed at the pad */
+          P(steel, new THREE.CylinderGeometry(0.07, 0.11, 3.4, 8), x, 1.7, z); P(dark, new THREE.BoxGeometry(0.4, 0.32, 0.6), x*0.93, 3.45, z*0.93, a + Math.PI/2, 0, 0); P(light, new THREE.BoxGeometry(0.05, 0.22, 0.48), x*0.93 - Math.cos(a)*0.21, 3.45, z*0.93 - Math.sin(a)*0.21, a + Math.PI/2); }
+        for (let i = 0; i < 4; i++){ const a = Math.PI/2*i + Math.PI/4; P(yel, new THREE.CylinderGeometry(0.06, 0.22, 0.5, 8), Math.cos(a)*R*0.55, 0.25, Math.sin(a)*R*0.55); } }
+      else if (fn === "repairbay"){ for (const s of [-1, 1]){ P(conc, new THREE.BoxGeometry(0.8, 0.3, 0.8), 0, 0.12, s*2.5); P(yel, new THREE.BoxGeometry(0.32, 4.4, 0.32), 0, 2.3, s*2.5); P(yel, new THREE.BoxGeometry(0.12, 2.2, 0.12), 0.55, 1.2, s*2.5, 0, 0, 0.45); }   /* repair gantry with a hoist */
+        P(yel, new THREE.BoxGeometry(0.38, 0.4, 5.4), 0, 4.55, 0); P(dark, new THREE.BoxGeometry(0.6, 0.42, 0.55), 0, 4.15, 0.6); P(steel, new THREE.CylinderGeometry(0.03, 0.03, 1.7, 5), 0, 3.1, 0.6); P(dark, new THREE.BoxGeometry(0.34, 0.34, 0.34), 0, 2.1, 0.6);
+        P(light, new THREE.BoxGeometry(0.08, 0.08, 1.4), 0.12, 4.33, -1.2); P(dark, new THREE.BoxGeometry(0.9, 1.0, 0.7), -1.6, 0.5, 1.8); P(light, new THREE.BoxGeometry(0.05, 0.12, 0.4), -1.14, 0.75, 1.8); }
+      else if (fn === "power"){ P(grn, new THREE.BoxGeometry(1.7, 1.5, 1.2), -0.7, 0.75, 0); for (let i = 0; i < 5; i++) P(grn, new THREE.BoxGeometry(0.07, 1.1, 0.5), -1.5 + i*0.4, 0.7, 0.85);   /* transformer + pylon */
+        for (let i = 0; i < 3; i++) P(ins, new THREE.CylinderGeometry(0.07, 0.11, 0.6, 8), -1.2 + i*0.5, 1.8, -0.2); P(light, new THREE.BoxGeometry(0.05, 0.16, 0.9), 0.16, 1.0, 0);
+        P(steel, new THREE.CylinderGeometry(0.14, 0.5, 5.2, 4), 1.5, 2.6, 0, Math.PI/4); P(steel, new THREE.BoxGeometry(0.12, 0.12, 2.8), 1.5, 4.7, 0); for (const z of [-1.2, 0, 1.2]) P(ins, new THREE.CylinderGeometry(0.06, 0.06, 0.45, 6), 1.5, 4.42, z);
+        P(dark, new THREE.CylinderGeometry(0.03, 0.03, 2.4, 4), 0.4, 3.4, -0.2, 0, 0, 1.0); }
+      else if (fn === "uplink"){ P(steel, new THREE.CylinderGeometry(0.32, 0.5, 1.6, 10), 0, 0.8, 0);                       /* uplink dish on a pedestal, tilted outward */
+        const dg = new THREE.SphereGeometry(1.7, 20, 6, 0, Math.PI*2, Math.PI - 0.8, 0.8); P(dishM, dg, 0, 2.5, 0, 0, 0, -0.6); P(steel, new THREE.CylinderGeometry(0.035, 0.035, 1.6, 5), 0.42, 3.0, 0, 0, 0, -0.6 + 0.0);
+        P(dark, new THREE.BoxGeometry(1.0, 1.2, 0.8), -1.5, 0.6, 1.3); P(light, new THREE.BoxGeometry(0.05, 0.14, 0.5), -0.98, 0.9, 1.3); }
+    }
+    for (const [m, gs] of bags){ const mesh = new THREE.Mesh(THREE.mergeGeometries(gs), m); gs.forEach(g => g.dispose());
+      if (m.map && m !== sign){ mesh.renderOrder = 1; mesh.receiveShadow = true; } else if (m === pad){ mesh.receiveShadow = true; } else if (m !== light){ mesh.castShadow = true; mesh.receiveShadow = true; }
+      G.add(mesh); }
+    H3D.objR.set(o.id, { h: null, t0: 0, light, sign, glow, col: new THREE.Color() });
+  }
+  return G;
+}
+// per frame: rebuild when the objective set changes, colour the lights by holder; a change of holder flashes for 2.4 s (kicks redraws only while it runs)
+function h3dObjFrame(S, L){
+  const W = L.world; if (!W) return false;
+  let OB = S && S.objectives; if (!OB){ try { OB = typeof objectives !== "undefined" ? objectives : null; } catch (_){ OB = null; } }
+  const key = OB && OB.length ? OB.map(o => [o.id, o.q, o.r, o.fq, o.fr, o.effect, o.fn].join(",")).join("|") : "";
+  if (W.userData.objKey !== key){ W.userData.objKey = key; const old = W.userData.objG;
+    if (old){ W.remove(old); old.traverse(x => { if (x.geometry) x.geometry.dispose(); if (x.material && !x.material.userData.keep && ![...H3D.mats.values()].includes(x.material)) x.material.dispose(); }); }
+    W.userData.objG = key ? h3dObjBuild(OB, RV.map, !!S.night) : null; if (W.userData.objG) W.add(W.userData.objG); }
+  if (!key || !H3D.objR) return false;
+  const now = h3dWall()/1000; let anim = false;
+  for (const o of OB){ const R = H3D.objR.get(o.id); if (!R) continue; const h = o.holder === "A" || o.holder === "B" ? o.holder : "N";
+    if (R.h !== h){ if (R.h !== null) R.t0 = now; R.h = h; R.col.setHex(H3D_OBJC[h]); }
+    const dt = now - R.t0, fl = dt < 2.4 ? Math.max(0, Math.sin(dt*Math.PI*2.5))*(1 - dt/2.4) : 0; if (dt < 2.4) anim = true;
+    const k = (h === "N" ? 0.5 : H3D.q === "max" ? 0.9 + 0.1*Math.sin(now*2.2) : 1) + 1.1*fl;
+    R.light.color.copy(R.col).multiplyScalar(k); R.sign.color.copy(R.col).multiplyScalar(h === "N" ? 0.7 : 1);
+    if (R.glow){ R.glow.material.color.copy(R.col).multiplyScalar(0.55*k); R.glow.scale.setScalar(3.2 + 3*fl); } }
+  return anim;
 }
 // --- 1 vista: backdrop hills and mesas past the board, under the same ground shader; haze set in draw ---
 function h3dVista(G, cx, cz, r0, baseY, night, city){
@@ -8277,7 +8404,7 @@ function h3dPropsMax(G, map, night, city){
   const P = H3D.paint, onPath = (x, z) => P && P.at(x, z)[0] > 0.25;
   const ok = (x, z, minD, c) => Math.hypot(x - c.x, z - c.z) >= minD && !onPath(x, z);
   const tiles = [...map.values()];
-  for (const t of tiles){ if (t.ter === "bldg" || t.ter === "water") continue; const c = h3dW(t.q, t.r, 0), H = tjHash(t.q*41 + 5, t.r*29 - 3), r = k => h3dRnd(H*0.0013 + k*1.37);
+  for (const t of tiles){ if (t.ter === "bldg" || t.ter === "water" || t.obj) continue; const c = h3dW(t.q, t.r, 0), H = tjHash(t.q*41 + 5, t.r*29 - 3), r = k => h3dRnd(H*0.0013 + k*1.37);
     const n = t.art === "road" ? 0 : 1 + (H % 3);                       // small stones everywhere
     for (let i = 0; i < n; i++){ const a = r(i)*6.28, d = 1.4 + r(i + 7)*R*0.75, x = c.x + Math.cos(a)*d, z = c.z + Math.sin(a)*d; if (!ok(x, z, 1.3, c)) continue; const s = 0.1 + r(i + 13)*0.25;
       stones[i % rocks.length].push([x, h3dHf(x, z) - s*0.15, z, s, r(i + 19)*6.28, 1]); }
@@ -8295,7 +8422,7 @@ function h3dPropsMax(G, map, night, city){
     } }
   if (!city){
     // two small outposts on flat open ground: sandbag arc + crates + barrels (+ a radio mast); fences along a few field edges
-    const open = tiles.filter(t => (t.ter === "open" || t.ter === "rough") && !t.art && DIRS.every(d => { const n = rtile(t.q + d[0], t.r + d[1]); return n && Math.abs(n.elev - t.elev) < 1 && n.ter !== "water"; }));
+    const open = tiles.filter(t => (t.ter === "open" || t.ter === "rough") && !t.art && !t.obj && DIRS.every(d => { const n = rtile(t.q + d[0], t.r + d[1]); return n && Math.abs(n.elev - t.elev) < 1 && n.ter !== "water" && !n.obj; }));
     const seed = tjHash(tiles.length*3, 17) % 997;
     for (let k = 0; k < Math.min(2, open.length); k++){ const t = open[Math.floor(h3dRnd(seed + k*13.1)*open.length)], c = h3dW(t.q, t.r, 0), a0 = h3dRnd(seed + k*5.3)*6.28;
       const ex = c.x + Math.cos(a0)*R*0.68, ez = c.z + Math.sin(a0)*R*0.68;
@@ -8304,11 +8431,11 @@ function h3dPropsMax(G, map, night, city){
       for (let i = 0; i < 3; i++){ const a = a0 + Math.PI*0.5 + i*0.35, x = c.x + Math.cos(a)*R*0.6, z = c.z + Math.sin(a)*R*0.6; (i === 1 ? L.barrel : L.crate).push([x, h3dHf(x, z), z, 1, a]); }
       if (h3dRnd(seed + k) < 0.7){ const a = a0 + Math.PI*1.2, x = c.x + Math.cos(a)*R*0.7, z = c.z + Math.sin(a)*R*0.7; L.mast.push([x, h3dHf(x, z), z, 1, a]); }
       void ex; void ez; }
-    const fen = tiles.filter(t => t.ter === "open" && !t.art);
+    const fen = tiles.filter(t => t.ter === "open" && !t.art && !t.obj);
     for (let k = 0; k < Math.min(3, fen.length); k++){ let t = fen[Math.floor(h3dRnd(seed + 40 + k*3.3)*fen.length)], d = Math.floor(h3dRnd(seed + 50 + k)*6);
       for (let s = 0; s < 4; s++){ const c = h3dW(t.q, t.r, 0), a1 = Math.PI/3*d, a2 = Math.PI/3*(d + 1), x1 = c.x + Math.cos(a1)*R, z1 = c.z + Math.sin(a1)*R, x2 = c.x + Math.cos(a2)*R, z2 = c.z + Math.sin(a2)*R, x = (x1 + x2)/2, z = (z1 + z2)/2;
         if (!onPath(x, z) && h3dRnd(seed + s*7 + k) < 0.8) L.fence.push([x, h3dHf(x, z), z, 1, -Math.atan2(z2 - z1, x2 - x1), (h3dRnd(seed + s + k*9) - 0.5)*0.15]);
-        const nt = rtile(t.q + DIRS[(d + 1) % 6][0], t.r + DIRS[(d + 1) % 6][1]); if (!nt || nt.ter !== "open") break; t = nt; d = (d + 5) % 6; } }
+        const nt = rtile(t.q + DIRS[(d + 1) % 6][0], t.r + DIRS[(d + 1) % 6][1]); if (!nt || nt.ter !== "open" || nt.obj) break; t = nt; d = (d + 5) % 6; } }
   }
   if (city && H3D.street && H3D.street.furn) for (const f of H3D.street.furn){ const fc = Math.atan2(f.nz, -f.nx), tx = -f.nz, tz = f.nx, P = (off, al = 0) => { const x = f.x + f.nx*off + tx*al, z = f.z + f.nz*off + tz*al; return [x, h3dGround(x, z), z]; };   /* street furniture in the strip behind the curb */
     if (f.k === "bench") L.bench.push([...P(1.0), 1, fc + Math.PI/2]); else if (f.k === "bollard") for (let i = -1; i <= 1; i++) L.bollard.push([...P(0.5, i*1.5), 1, 0]);
@@ -8710,8 +8837,15 @@ function h3dTerrain(map, meta, night){
   if (steppe && h3dFeat("vista") && window.CM_MOUNTAIN) h3dSteppeRange(G, (mnx + mxx)/2, (mnz + mxz)/2, Math.min(mxx - mnx, mxz - mnz)/2 - PAD, H3D.oobE*H3D_LM - 0.06, night);
   // shallow water: a surface over each water hex, a little below the surrounding ground
   const wp = [];
-  for (const t of map.values()) if (t.ter === "water"){ const c = h3dW(t.q, t.r, 0), y = steppe ? -1.2 : -0.75;   /* steppe: the river sits lower, so it reads as a channel between banks */
-    for (let i = 0; i < 6; i++){ const a = corner(i), b = corner((i + 1) % 6); wp.push(c.x, y, c.z, c.x + b.x*1.18, y, c.z + b.z*1.18, c.x + a.x*1.18, y, c.z + a.z*1.18); } }
+  { const wt = [...map.values()].filter(t => t.ter === "water").map(t => h3dW(t.q, t.r, 0)), y = steppe ? -1.2 : -0.75;   /* steppe: the river sits lower, so it reads as a channel between banks */
+    /* one sheet over the union of the water hexes (each grown 1.18x under the banks), on a 0.75 m grid: the old per-hex fans overlapped,
+       and the see-through water blended twice where they did, which showed as pale hex cells (Mobile, 2026-12-18) */
+    if (wt.length){ const S = 0.75, lim = 1.18*R*Math.cos(Math.PI/6), N = [0, 1, 2].map(i => [Math.cos(Math.PI/6 + Math.PI/3*i), Math.sin(Math.PI/6 + Math.PI/3*i)]);
+      const inW = (x, z) => wt.some(c => { const dx = x - c.x, dz = z - c.z; return Math.abs(dx) <= lim*1.2 && Math.abs(dz) <= lim*1.2 && N.every(n => Math.abs(dx*n[0] + dz*n[1]) <= lim); });
+      let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const c of wt){ x0 = Math.min(x0, c.x); x1 = Math.max(x1, c.x); z0 = Math.min(z0, c.z); z1 = Math.max(z1, c.z); }
+      x0 = Math.floor((x0 - R*1.2)/S)*S; z0 = Math.floor((z0 - R*1.2)/S)*S;
+      for (let x = x0; x <= x1 + R*1.2; x += S) for (let z = z0; z <= z1 + R*1.2; z += S){ if (!inW(x + S/2, z + S/2)) continue;
+        wp.push(x, y, z, x, y, z + S, x + S, y, z, x + S, y, z, x, y, z + S, x + S, y, z + S); } } }
   if (wp.length){ const wg = new THREE.BufferGeometry(); wg.setAttribute("position", new THREE.Float32BufferAttribute(wp, 3)); wg.computeVertexNormals();
     const wm = (H3D.q === "max" || (H3D.q === "ultra" && !window.CM_NO_WATER_M)) && window.H3D_TEXU ? h3dWaterMax(night) : new THREE.MeshStandardMaterial({ color: night ? 0x18263a : 0x3b5a66, roughness: 0.06, metalness: 0.2, transparent: true, opacity: 0.78 });
     const w = new THREE.Mesh(wg, wm); w.receiveShadow = true; w.renderOrder = 1; G.add(w); G.userData.water = w; }
@@ -8729,6 +8863,7 @@ function h3dTerrain(map, meta, night){
     for (const f of H3D.street.furn || []) if (f.k === "tree"){ const x = f.x + f.nx*0.95, z = f.z + f.nz*0.95; props.leaf.push([x, h3dHf(x, z), z, 0.5 + (f.h % 7)*0.03, (f.h % 63)*0.1]); } }
   // props sit on the smooth ground
   for (const t of map.values()){
+    if (t.obj) continue;                                 /* objective cluster hexes: pads and buildings instead (h3dObjBuild) */
     const c = h3dW(t.q, t.r, 0);
     const H = tjHash(t.q, t.r), rr = (k) => ((tjHash(t.q*31 + k, t.r*17 - k) % 1000)/1000), at = (x, z) => [x, h3dHf(x, z), z];
     const oasisW = desert && (t.ter === "light" || t.ter === "heavy") && DIRS.some(d => { const n = rtile(t.q + d[0], t.r + d[1]); return n && n.ter === "water"; });   /* cover hex beside the oasis pool = a palm grove, not cacti */
@@ -8747,9 +8882,9 @@ function h3dTerrain(map, meta, night){
       if (wd.length && !oasisW) for (let i = 0; i < 1 + H % 2; i++){ const d = wd[(H + i) % wd.length], w = wxy(d[0], d[1]), l = Math.hypot(w.x, w.y), x = c.x + w.x/l*R*(0.25 + 0.3*rr(i + 3)) + (rr(i + 5) - 0.5)*2.4, z = c.z + w.y/l*R*(0.25 + 0.3*rr(i + 3)) + (rr(i + 7) - 0.5)*2.4;
         (props.palm || (props.palm = [])).push([...at(x, z), 0.8 + rr(i + 11)*0.45, rr(i + 13)*6.28]); } }
     if (t.ter === "rough" && steppe){ const n = 6 + H % 5;   /* steppe: stony ground, small stones half sunk in the grass */
-      for (let i = 0; i < n; i++){ const a = rr(i)*6.28, d = Math.sqrt(rr(i + 9))*R*0.95, x = c.x + Math.cos(a)*d, z = c.z + Math.sin(a)*d; props.rock.push([...at(x, z), 0.12 + rr(i + 20)*0.26, rr(i + 30)*6.28]); } }
+      for (let i = 0; i < n; i++){ const a = rr(i)*6.28, d = Math.sqrt(rr(i + 9))*R*0.95, x = c.x + Math.cos(a)*d, z = c.z + Math.sin(a)*d; if (!h3dOnObj(x, z)) props.rock.push([...at(x, z), 0.12 + rr(i + 20)*0.26, rr(i + 30)*6.28]); } }
     else if (t.ter === "rough"){ const n = 4 + H % 4;     /* Dao 2026-12-14: no cars for now (units clipped through them); a car hex shows rubble like any rough hex */
-      for (let i = 0; i < n; i++){ const a = rr(i)*6.28, d = Math.sqrt(rr(i + 9))*R*0.9, x = c.x + Math.cos(a)*d, z = c.z + Math.sin(a)*d; props.rock.push([...at(x, z), 0.25 + rr(i + 20)*0.6, rr(i + 30)*6.28]); } }
+      for (let i = 0; i < n; i++){ const a = rr(i)*6.28, d = Math.sqrt(rr(i + 9))*R*0.9, x = c.x + Math.cos(a)*d, z = c.z + Math.sin(a)*d; if (!h3dOnObj(x, z)) props.rock.push([...at(x, z), 0.25 + rr(i + 20)*0.6, rr(i + 30)*6.28]); } }
     if (t.art === "car" && window.CM_CARS){ const x = c.x + (rr(1) - 0.5)*2, z = c.z + (rr(2) - 0.5)*2; props.car.push([x, H3D.q === "max" ? h3dHf(x, z) : 0, z, 1, rr(3)*6.28]); }
     if (t.art === "walk" && H % 4 === 0 && !SL) props.lamp.push([c.x + (rr(5) - 0.5)*3, 0, c.z + (rr(6) - 0.5)*3]);
     const k = h3dGroundKind(t);
@@ -8844,7 +8979,7 @@ function h3dCentre(id, h){ const u = h3dUnit(id), r = h3dRec(id); if (!u || !r) 
 const H3D_DMIN = 10.5, H3D_LOOK = new THREE.Vector3();   /* closest camera distance in metres: a 4.6 m suit fills most of the view (was fit/5, about 33 m on a duel board) */
 function h3dBelly(u){ return u && !u.inf ? (u.belly === "tread" || u.belly === "treads" ? "tread" : u.belly === "jump" ? "jump" : u.jets ? "jump" : null) : null; }   /* creator field: null = empty bay, "treads"; jets = jump pack */
 function h3dDMin(c){ const a = H3D.gl ? H3D.gl.cam.aspect : 1.6, v = Math.tan(15*Math.PI/180); return Math.min(c.fitDist/5, Math.max(H3D_DMIN, 5.4/(2*v*a))); }   /* portrait phones: keep the suit (about 3.6 m wide with arms) inside the view with some margin */
-function h3dGround(x, z){ const h = h3dHex(x, z), t = rtile(h.q, h.r); return t && t.ter === "bldg" ? t.elev*H3D_LM : h3dHf(x, z); }
+function h3dGround(x, z){ const h = h3dHex(x, z), t = rtile(h.q, h.r); return t && t.ter === "bldg" ? t.elev*H3D_LM : t && t.obj ? (t.obj === "block" ? t.elev*H3D_LM + 0.1 : h3dHf(x, z) + H3D_OBJ_PADH) : h3dHf(x, z); }   /* objective pads / bastion decks */
 // which mounts carry this weapon (the engine names the weapon, not the mount): ML/ML volleys alternate arms
 function h3dMounts(id, to, weapon){
   if (h3dIsTank(h3dUnit(id))) return [/MG|machine|\.50/i.test(String(weapon || "")) ? "mg" : "gun"];   /* tank: main gun or the cupola MG, both on the turret */
@@ -9809,6 +9944,7 @@ Renderers.high3d = Object.assign({}, Base2D, {
       const b = this.bounds(); this.cam.b = b;
       const sc = L.sun.shadow.camera; sc.left = sc.bottom = -b.rad - 8; sc.right = sc.top = b.rad + 8; sc.near = 1; sc.far = 400; sc.updateProjectionMatrix();
     }
+    if (h3dObjFrame(S, L)) this.kick();                /* objective clusters: build once per objective set, holder lights per frame */
     // light: sun (day) or moon (night); world-fixed direction
     h3dQuality(L, night);
     const b = this.cam.b || this.bounds(), ctr = new THREE.Vector3(b.cx, 0, b.cz);

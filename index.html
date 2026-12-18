@@ -11834,6 +11834,10 @@ const { WEAPONS, WFOR, LOCS, LOCNAME, CLASSES, MAX_STRAIN, capOf, HIT, SIDENAME,
 // Dao (2026-12-16): pilot compartment 4 boxes on every suit and the Mule, free (the 4th box "is the pilot"); built-in classes only,
 // custom suits keep their own split. max() so a later game data update to 4 doesn't double it.
 for (const C of Object.values(CLASSES)) if (C.boxes && C.boxes.pil != null && !C.custom) C.boxes.pil = Math.max(4, C.boxes.pil);
+// Dao 2026-12-18 07:16Z (standing rule): tanks never appear in the Arena (way too powerful on the line). Dropped from the rules core's
+// suit list at load, by name and by any tank/vehicle flag the core gives them, so the picker, sims and AI never see them.
+const ARENA_BANNED = ["Defender", "Dreadnought", "Desolator"];
+for (const [n, C] of Object.entries(CLASSES)) if (ARENA_BANNED.includes(n) || C.tank || C.vehicle || C.kind === "tank") delete CLASSES[n];
 // (the Lark SL/SG override was dropped 2026-12-16: the game data now has it; rules_data.js re-extracted)
 const TURN_COST = 2;   // line rule (Dao): turning around costs 2 MP (board: 3 hexsides)
 const STACK = { Infantry: 3, Mule: 3 };

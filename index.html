@@ -12654,7 +12654,7 @@ const LineAI = (() => {
     if (G.winner || G.side !== team) return null;
     const rd = ready(team); if (!rd.length) return null;
     const focus = focusOf(team);
-    for (const x of G.units) if (x.team === team){ if (pOf(x.name).vsHeavy && focus && !focus.inf && boxesMax(focus) >= HEAVY_BOXES) heavy.add(x.id); else heavy.delete(x.id); }
+    for (const x of G.units) if (x.team === team){ if (pOf(x.name).vsHeavy && boxesMax(x) < HEAVY_BOXES && focus && !focus.inf && boxesMax(focus) >= HEAVY_BOXES) heavy.add(x.id);   /* Dao 05:37Z: suits with 28+ boxes of their own never take the anti-heavy fear mode */ else heavy.delete(x.id); }
     let pick = null;
     for (const u of rd){
       const ctx = { quiet: Math.max(quiet(), clockQ(team)), focus, threats: G.units.filter(x => x.team !== team && !x.wreck).map(e => makeThreat(e, u)) };

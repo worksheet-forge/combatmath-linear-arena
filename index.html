@@ -11311,7 +11311,7 @@ function bake(L, boxes, key){
   return Mo;
 }
 const refName = u => u.jets ? "Lark" : "Picket";
-const BUILTIN = new Set([...Object.keys(STOCK), "Kestrel", "Reaver", "Lancer", "Longbow", "Bastion", "Rampart"]);   // suits with their own model file
+const BUILTIN = new Set([...Object.keys(STOCK), "Kestrel", "Reaver", "Lancer", "Longbow", "Bastion", "Rampart", "Harrier", "Ravager", "Vanguard", "Siege", "Citadel"]);   // + Tier 3 (2026-12-18)   // suits with their own model file
 const customName = u => u && !u.inf && u.name !== "Mule" && u.stock !== true && !BUILTIN.has(u.name);
 const _name = window.h3dModelName;
 // never hand high3d a model name it doesn't have (Prototype v2.35: with split loading, the stock fallback "Picket" may not

@@ -293,7 +293,7 @@ html:has(#battle:not(.hidden)),body:has(#battle:not(.hidden)){overflow:hidden;he
   <div id="banner" class="panel hidden"></div>
 </div>
 <!--GAME3D-->
-<script>window.CM_RENDER_VERSION = "6d4a4afa";</script>
+<script>window.CM_RENDER_VERSION = "2c6b6f33";</script>
 <script>
 // =================== CombatMath hex geometry (module split step 3, 2026-12-16) ===================
 // Hex grid math and the 2D view constants, shared by the board engine, the renderers (low2d, lowflat, lit2d, high3d),
@@ -636,7 +636,7 @@ Renderers.lowflat = Object.assign({}, Base2D, {
 <script>
 // v1.37: placeholder art for units the art thread hasn't drawn yet. Each alias reuses another unit's sprites, lit pack
 // and doll until the real pack lands (a unit that has its own art is never overridden). Shotty = Picket body.
-window.CM_ART_ALIAS = {};   // v1.39: Shotty has its own art now
+window.CM_ART_ALIAS = { Harrier:"Kestrel", Ravager:"Reaver", Vanguard:"Lancer", Siege:"Longbow", Citadel:"Bastion" };   // v1.39: Shotty has its own art now. v2.55: Tier 3 borrows the closest Tier 2 look (2D sprites, lit, doll) until Artwork draws them
 window.cmArtAlias = function(kind){
   const A = window.CM_ART_ALIAS;
   for (const [n, src] of Object.entries(A)){
@@ -11414,6 +11414,12 @@ const CLASSES = {
   Longbow: {tier:2,pts:16,mp:5,jets:0,cool:3,mounts:{la:"ML",ra:"ML",back:"M2"},boxes:{head:1,la:3,ra:3,leg:4,eng:6,pil:4},gen:2},   // support (Howler persona), 25 boxes
   Bastion: {tier:2,pts:16,mp:3,jets:0,cool:3,mounts:{la:"ML",ra:"SG",back:"LL"},boxes:{head:1,la:6,ra:6,leg:7,eng:10,pil:4}},   // anchor (Bulwark persona), 41 boxes (armor 40), no upgrades (v2.38 FINAL)
   Rampart: {tier:2,pts:16,mp:3,jets:0,cool:3,mounts:{la:"BL",ra:"SG",back:"LL"},boxes:{head:1,la:6,ra:6,leg:7,eng:10,pil:4}},   // anchor (Bulwark persona), 41 boxes
+  // v2.55 (Dao 2026-12-18, Tier 3 FINAL, units/sim/tier3/final5.json = units/defs): 20 pts each. No own art yet: bake:true = 3D built from Creator kit parts (drop it when the suit gets its own model file), 2D borrows the closest Tier 2 look.
+  Harrier: {tier:3,pts:20,armorWeight:36,mp:5,jets:2,cool:3,mounts:{la:"SL",ra:"SL",back:"ML"},boxes:{head:1,la:6,ra:6,leg:6,eng:8,pil:4},gen:4,bat:3,bake:true},   // skirmisher (Lark persona), 37 boxes (armor 36)
+  Ravager: {tier:3,pts:20,armorWeight:36,mp:6,jets:0,cool:3,mounts:{la:"BL",ra:"BL",back:"SL"},boxes:{head:1,la:6,ra:6,leg:6,eng:8,pil:4},gen:4,bat:6,bake:true},   // striker (Talon persona), 37 boxes (armor 36)
+  Vanguard:{tier:3,pts:20,armorWeight:40,mp:5,jets:0,cool:3,mounts:{la:"ML",ra:"SL",back:"LL"},boxes:{head:1,la:6,ra:6,leg:7,eng:10,pil:4},gen:2,bake:true},   // line (Picket persona), 41 boxes (armor 40)
+  Siege:   {tier:3,pts:20,armorWeight:32,mp:6,jets:0,cool:3,mounts:{la:"ML",ra:"ML",back:"M2"},boxes:{head:1,la:5,ra:5,leg:5,eng:8,pil:4},gen:2,bat:3,bake:true},   // support (Howler persona), 33 boxes (armor 32)
+  Citadel: {tier:3,pts:20,armorWeight:36,mp:5,jets:0,cool:3,mounts:{la:"ML",ra:"SG",back:"LL"},boxes:{head:1,la:6,ra:6,leg:6,eng:8,pil:4},gen:2,bat:3,bake:true},   // anchor (Bulwark persona), 37 boxes (armor 36)
   Infantry:{ tier:0, pts:2, mp:1, jets:0, cool:3, inf:true, mounts:{la:null, ra:"ISL", back:null}, boxes:{pool:4} },   // v0.50 (Dao): MG -> Strain-free Small Laser   // v0.45 (Dao): 2 pts (v0.94 3 pts, v1.00 back to 2); no facing, no melee; art = 3 soldiers + MRAP
 };const MAX_STRAIN = 6;
 // v0.74 (Dao): per-suit battery and generator. Class fields bat (+cells, 1 pt per +3) and gen (+recharge, 1 pt per +2 since v1.06/rev 190). Tier 2 Gunslinger buys gen +4.
@@ -11588,7 +11594,9 @@ const ROLE_OF = { Lark:"skirmisher", Talon:"striker", Shotty:"striker", Picket:"
 const ARCH = {};
 // Tier 2 (Dao 2026-12-17, final set in units/defs): fixed roles, AI persona from the matching starter, whether the class comes from rules/core.js or tier2_data.js
 const T2_ARCH = { Kestrel:{ role:"skirmisher", persona:"Lark" }, Reaver:{ role:"striker", persona:"Talon" }, Lancer:{ role:"line", persona:"Picket" },
-  Longbow:{ role:"support", persona:"Howler" }, Bastion:{ role:"anchor", persona:"Bulwark" }, Rampart:{ role:"anchor", persona:"Bulwark" } };
+  Longbow:{ role:"support", persona:"Howler" }, Bastion:{ role:"anchor", persona:"Bulwark" }, Rampart:{ role:"anchor", persona:"Bulwark" },
+  /* Tier 3 (game v2.55, 20 pts) */ Harrier:{ role:"skirmisher", persona:"Lark" }, Ravager:{ role:"striker", persona:"Talon" }, Vanguard:{ role:"line", persona:"Picket" },
+  Siege:{ role:"support", persona:"Howler" }, Citadel:{ role:"anchor", persona:"Bulwark" } };
 function archetypeOf(name){
   const key = CLASSES[name]?.custom ? name + "|" + JSON.stringify([CLASSES[name].mounts, CLASSES[name].mp, CLASSES[name].jets, CLASSES[name].boxes]) : name;   /* QC: an edited custom suit gets a fresh role */
   if (ARCH[key]) return ARCH[key];
@@ -11611,7 +11619,7 @@ function makeUnit(team, idx, name, x){
   const u = { id:team+idx, team, name, x, f: team === "A" ? 1 : -1, mp:C.mp, jets:C.jets||0, belly:(C.belly === "treads" || C.belly === "tread") && !C.jets ? "treads" : null, cool:C.cool + (C.gen||0),
     cap: MAX_STRAIN + (C.bat||0), mounts:{...C.mounts}, strain:0, evasion:0, ammo:{ back: WEAPONS[C.mounts.back]?.ammo ?? null },
     acted:false, wreck:false, inf:!!C.inf,
-    pts:C.pts, stock:!C.custom, armorWeight:C.armorWeight, omit:C.omit, headKind:(C.omit || []).includes("head") || C.head === null ? null : (C.head || "std") };   // looks only (3D kit bake): sensor head style, null = built without a head
+    pts:C.pts, stock:!C.custom && !C.bake, armorWeight:C.armorWeight, omit:C.omit, headKind:(C.omit || []).includes("head") || C.head === null ? null : (C.head || "std") };   // looks only (3D kit bake): sensor head style, null = built without a head
   const mk = () => C.inf ? { pool:b.pool } : { head:b.head, la:b.la ?? b.arm, ra:b.ra ?? b.arm, ll:b.ll ?? b.leg, rl:b.rl ?? b.leg, eng:b.eng, pil:b.pil };
   if (C.inf) u.f = 0;
   if (n > 1){ u.members = Array.from({ length:n }, (_, i) => ({ n:i+1, max:mk(), hp:mk(), dead:false })); u.cur = 0; u.hp = u.members[0].hp; u.max = u.members[0].max; }

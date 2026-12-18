@@ -99,6 +99,41 @@
    "name": "Rampart",
    "tier": "desktop"
   },
+  "data/units/Harrier.desktop.js": {
+   "bytes": 1861531,
+   "md5": "bb4317e2019264fb4cf56833875585cc",
+   "kind": "h3d",
+   "name": "Harrier",
+   "tier": "desktop"
+  },
+  "data/units/Ravager.desktop.js": {
+   "bytes": 1663992,
+   "md5": "8d4c5d09b592decfc986024dcf6c477e",
+   "kind": "h3d",
+   "name": "Ravager",
+   "tier": "desktop"
+  },
+  "data/units/Vanguard.desktop.js": {
+   "bytes": 1774579,
+   "md5": "46d562604cf32436c2108f3255b8450a",
+   "kind": "h3d",
+   "name": "Vanguard",
+   "tier": "desktop"
+  },
+  "data/units/Siege.desktop.js": {
+   "bytes": 1667356,
+   "md5": "db71a91be5a7616f18c5d80431db2d2b",
+   "kind": "h3d",
+   "name": "Siege",
+   "tier": "desktop"
+  },
+  "data/units/Citadel.desktop.js": {
+   "bytes": 1702126,
+   "md5": "3e4e4b5f38c4ae49e5f1cff587abd3a7",
+   "kind": "h3d",
+   "name": "Citadel",
+   "tier": "desktop"
+  },
   "data/units/Infantry.desktop.js": {
    "bytes": 1039673,
    "md5": "409a49e5f1a4c2ccea1fbf7711a4dfdd",
@@ -107,8 +142,8 @@
    "tier": "desktop"
   },
   "data/units/_core.desktop.js": {
-   "bytes": 128625,
-   "md5": "b2956bd9f706b31e65e02bd48e984792",
+   "bytes": 128816,
+   "md5": "77341d7016745abbc5796b6248efe3e0",
    "kind": "h3d",
    "name": "_core",
    "tier": "desktop"
@@ -211,6 +246,41 @@
    "name": "Rampart",
    "tier": "mobile"
   },
+  "data/units/Harrier.mobile.js": {
+   "bytes": 857996,
+   "md5": "8c19b96f804ac5ed25c86628f5a2ab7a",
+   "kind": "h3d",
+   "name": "Harrier",
+   "tier": "mobile"
+  },
+  "data/units/Ravager.mobile.js": {
+   "bytes": 703164,
+   "md5": "6d37b97e7afeadf13be3ae3f067143b7",
+   "kind": "h3d",
+   "name": "Ravager",
+   "tier": "mobile"
+  },
+  "data/units/Vanguard.mobile.js": {
+   "bytes": 850992,
+   "md5": "d2f170f51c0601171517aad009df23fe",
+   "kind": "h3d",
+   "name": "Vanguard",
+   "tier": "mobile"
+  },
+  "data/units/Siege.mobile.js": {
+   "bytes": 765186,
+   "md5": "dc9314af2d0db21040bc32a24f5a1401",
+   "kind": "h3d",
+   "name": "Siege",
+   "tier": "mobile"
+  },
+  "data/units/Citadel.mobile.js": {
+   "bytes": 767716,
+   "md5": "1c54dbe9aecae678b37dd3245fd11be4",
+   "kind": "h3d",
+   "name": "Citadel",
+   "tier": "mobile"
+  },
   "data/units/Infantry.mobile.js": {
    "bytes": 292732,
    "md5": "bb05fddf690a1685bfe5a17919d70f37",
@@ -219,8 +289,8 @@
    "tier": "mobile"
   },
   "data/units/_core.mobile.js": {
-   "bytes": 32016,
-   "md5": "aadda281d5b10770d606abea524d767d",
+   "bytes": 32207,
+   "md5": "0a188846f26568e08249f7da27928298",
    "kind": "h3d",
    "name": "_core",
    "tier": "mobile"

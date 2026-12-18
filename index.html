@@ -11420,6 +11420,8 @@ const CLASSES = {
   Vanguard:{tier:3,pts:20,armorWeight:40,mp:5,jets:0,cool:3,mounts:{la:"ML",ra:"SL",back:"LL"},boxes:{head:1,la:6,ra:6,leg:7,eng:10,pil:4},gen:2},   // line (Picket persona), 41 boxes (armor 40)
   Siege:   {tier:3,pts:20,armorWeight:32,mp:6,jets:0,cool:3,mounts:{la:"ML",ra:"ML",back:"M2"},boxes:{head:1,la:5,ra:5,leg:5,eng:8,pil:4},gen:2,bat:3},   // support (Howler persona), 33 boxes (armor 32)
   Citadel: {tier:3,pts:20,armorWeight:36,mp:5,jets:0,cool:3,mounts:{la:"ML",ra:"SG",back:"LL"},boxes:{head:1,la:6,ra:6,leg:6,eng:8,pil:4},gen:2,bat:3},   // anchor (Bulwark persona), 37 boxes (armor 36)
+  // v2.58 (Dao 2026-12-18): one pick = 3 chunks of 8 drones = 24 drones, 12 pts, one slot. Not a unit: engine/drones.js.
+  Drones:  { tier:0, pts:12, mp:6, jets:0, cool:0, drone:true, n:24, mounts:{la:null, ra:null, back:null}, boxes:{pool:1} },
   Infantry:{ tier:0, pts:2, mp:1, jets:0, cool:3, inf:true, mounts:{la:null, ra:"ISL", back:null}, boxes:{pool:4} },   // v0.50 (Dao): MG -> Strain-free Small Laser   // v0.45 (Dao): 2 pts (v0.94 3 pts, v1.00 back to 2); no facing, no melee; art = 3 soldiers + MRAP
 };const MAX_STRAIN = 6;
 // v0.74 (Dao): per-suit battery and generator. Class fields bat (+cells, 1 pt per +3) and gen (+recharge, 1 pt per +2 since v1.06/rev 190). Tier 2 Gunslinger buys gen +4.
@@ -11945,7 +11947,8 @@ function passTurn(){
 // in its range and arc, closest first; no hit roll; uses the whole attack, after moving; draws battery as a shot. A side left with
 // only drones has lost (drones hold no ground).
 const DRONE = { pick:24, mp:6, hit:3, dmg:3, slot:2, reach:7 };   // slot: Dao 04:26Z Arena cap = 2 drones per neighbour hex (an Arena-only change, like the Lark and infantry shot rules)   // hit: d6 <= 3 = 50%
-CLASSES.Drones = CLASSES.Drones || { drones:true, tier:0, pts:12, mp:DRONE.mp, jets:0, cool:0, mounts:{}, boxes:{} };
+CLASSES.Drones = Object.assign({ tier:0, pts:12, mp:DRONE.mp, jets:0, cool:0, mounts:{}, boxes:{} }, CLASSES.Drones || {}, { drones:true });   // game v2.58 core entry (drone:true, n:24) or this fallback
+if (CLASSES.Drones.n) DRONE.pick = CLASSES.Drones.n;
 const dronesOf = t => G.drones.filter(d => d.team === t);
 const droneReady = t => !!G.drones && !G.dActed[t] && G.drones.some(d => d.team === t);
 const lanesN = () => G.doubles ? 2 : 1;

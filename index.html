@@ -634,7 +634,7 @@ body:has(#betScreen:not(.hidden)) #bgc{display:none}
         <button class="btn hidden" id="betCashOut">CASH OUT DEBTS</button>
         <div class="betCardControls"><button class="btn hidden" id="betNextNight"></button><label>Format <select class="btn" id="betFormat"><option value="1">1v1 · Singles</option><option value="2">2v2 · Doubles</option></select></label><button class="btn" id="betSeason">Start season</button><button class="btn" id="betNewCard">New card</button><label>Replay card code <input id="betCodeInput" maxlength="5" autocomplete="off"></label><button class="btn" id="betLoadCode">Load</button></div><div id="betCodeError" role="alert"></div>
         <details><summary>Casino regulars · Records</summary><div id="betStandings"></div></details>
-        <p class="betFootnote">Arena game v2.73 · render 42b6a761 · Betting R27 · Fictional credits · Season starts at 250 cr. <span id="betTerms"></span> Loading a code starts a new card in the selected format.</p></div>
+        <p class="betFootnote">Arena game v2.75 · render 42b6a761 · Betting R27 · Fictional credits · Season starts at 250 cr. <span id="betTerms"></span> Loading a code starts a new card in the selected format.</p></div>
     </section>
     <section data-sheet="bettor" class="betSheet hidden"><div class="betPanel betBettor" id="betBettor"></div><div id="betDots" class="betDots"></div></section>
     <section data-sheet="pilots" class="betSheet hidden"><div class="betTwo" id="betPilots"></div></section>
@@ -13612,23 +13612,23 @@ const LineAI = (() => {
     // unused first names or surnames, that ethnicity's memory resets and starts fresh, like reshuffling its deck
     // (Dao 21:44Z); other ethnicities are untouched. Callsigns reset the same way when all are used. Never short.
     squad(n, opts){
-      opts = opts || {}; const rng = opts.rng, out = [], mem = {};
+      opts = opts || {}; const rng = opts.rng, out = [], mem = {}, gFirst = new Set(), gLast = new Set();   // v2.73 (QC3 L1): one memory across all groups
       let used = new Set(opts.exclude || []);
       const fixedEth = groupOf(opts.ethnicity);
       while (out.length < n){
         const sex = sexOf(opts.sex, rng), eth = fixedEth || CMNames.ethnicity(opts);
         const m = mem[eth] || (mem[eth] = { first: new Set(), last: new Set() });
-        let first = pickUnused(firstTab(sex, eth), m.first, rng);
-        let last = pickUnused(surTab(eth, !!opts.strict), m.last, rng);
-        if (first == null || last == null){
-          m.first.clear(); m.last.clear();
-          if (first == null) first = pickUnused(firstTab(sex, eth), m.first, rng);
-          if (last == null) last = pickUnused(surTab(eth, !!opts.strict), m.last, rng);
+        let first = pickUnused(firstTab(sex, eth), gFirst, rng);
+        let last = pickUnused(surTab(eth, !!opts.strict), gLast, rng);
+        if (first == null || last == null){   // this group ran out: reshuffle only its own names back into the deck
+          for (const x of m.first) gFirst.delete(x); for (const x of m.last) gLast.delete(x); m.first.clear(); m.last.clear();
+          if (first == null) first = pickUnused(firstTab(sex, eth), gFirst, rng) ?? pick(firstTab(sex, eth), rng);
+          if (last == null) last = pickUnused(surTab(eth, !!opts.strict), gLast, rng) ?? pick(surTab(eth, !!opts.strict), rng);
         }
         let callsign;
         try { callsign = CMNames.callsign({ type: opts.callsignType, rng, exclude: used }); }
         catch (e){ if (!/no callsigns left/.test(e.message)) throw e; used = new Set(); callsign = CMNames.callsign({ type: opts.callsignType, rng }); }
-        m.first.add(first); m.last.add(last); used.add(callsign);
+        m.first.add(first); m.last.add(last); gFirst.add(first); gLast.add(last); used.add(callsign);
         out.push({ first, last, sex, ethnicity: eth, ethnicityLabel: LABELS[eth], callsign, name: first + " " + last, full: `${first} "${callsign}" ${last}` });
       }
       return out;

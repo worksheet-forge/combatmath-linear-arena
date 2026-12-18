@@ -12847,7 +12847,7 @@ function drawDroneLayer(c, P, now, sz){
   if (!drn.length && !dfx.length) return;
   const cls = droneClusters(), pulse = 0.55 + 0.45*Math.abs(Math.sin(now/260));
   for (const cl of cls){ const p = P.hex(cl.x, cl.lane); if (!p) continue;
-    for (const [id, k] of Object.entries(cl.locks)){ const q = P.unit(id); if (q) arrow(c, p.x, p.y + sz*0.1, q.x, q.y, [255, 40, 30], 2 + Math.min(3, k), pulse); } }
+    for (const [id, k] of Object.entries(cl.locks)){ const q = P.unit(id); if (q) arrow(c, p.x, p.y + sz*0.1, q.x, q.y, [255, 40, 30], 1.4 + Math.min(1.2, k*0.4), 0.28*pulse);   /* Dao 04:39Z: lock arrows much more transparent */ } }
   for (const cl of cls){ const p = P.hex(cl.x, cl.lane); if (!p) continue; drawDrones(c, p.x, p.y + sz*0.55, sz, cl.team, Math.min(cl.n, 8), now);
     c.font = `800 ${Math.round(Math.max(14, sz*0.32))}px 'Barlow Condensed'`; c.textAlign = "center"; c.lineWidth = 4; c.strokeStyle = "rgba(0,0,0,.8)"; c.fillStyle = "#fff";
     c.shadowColor = cl.team === "A" ? "#4aa3ff" : "#ff8a45"; c.shadowBlur = 8; const ty = p.y - sz*0.42; c.strokeText(`${cl.n}×`, p.x, ty); c.fillText(`${cl.n}×`, p.x, ty); c.shadowBlur = 0; }

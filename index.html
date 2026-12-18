@@ -293,7 +293,7 @@ html:has(#battle:not(.hidden)),body:has(#battle:not(.hidden)){overflow:hidden;he
   <div id="banner" class="panel hidden"></div>
 </div>
 <!--GAME3D-->
-<script>window.CM_RENDER_VERSION = "2c6b6f33";</script>
+<script>window.CM_RENDER_VERSION = "203bb7ea";</script>
 <script>
 // =================== CombatMath hex geometry (module split step 3, 2026-12-16) ===================
 // Hex grid math and the 2D view constants, shared by the board engine, the renderers (low2d, lowflat, lit2d, high3d),
@@ -9947,7 +9947,7 @@ function bake(L, boxes, key){
   return Mo;
 }
 const refName = u => u.jets ? "Lark" : "Picket";
-const BUILTIN = new Set([...Object.keys(STOCK), "Kestrel", "Reaver", "Lancer", "Longbow", "Bastion", "Rampart"]);   // suits with their own model file
+const BUILTIN = new Set([...Object.keys(STOCK), "Kestrel", "Reaver", "Lancer", "Longbow", "Bastion", "Rampart", "Harrier", "Ravager", "Vanguard", "Siege", "Citadel"]);   // + Tier 3 (2026-12-18)   // suits with their own model file
 const customName = u => u && !u.inf && u.name !== "Mule" && u.stock !== true && !BUILTIN.has(u.name);
 const _name = window.h3dModelName;
 // never hand high3d a model name it doesn't have (Prototype v2.35: with split loading, the stock fallback "Picket" may not
@@ -11580,7 +11580,7 @@ let G = null;   // game state
 const d6 = () => 1 + Math.floor(G.dice()*6);
 const roll2 = () => CMRules.roll2(d6);
 const teamName = t => t === "A" ? "Blue" : "Orange";
-const emit = e => { if (G.snapOn && e.type !== "log") e.units = JSON.parse(JSON.stringify(G.units)); G.ev.push(e); };   // UI mode: each event carries the unit states at that moment
+const emit = e => { if (G.snapOn && e.type !== "log"){ e.units = JSON.parse(JSON.stringify(G.units)); e.drones = G.drones.map(d => ({ ...d })); } G.ev.push(e); };   // UI mode: each event carries the unit states at that moment
 const log = s => { G.log.push(s); emit({ type:"log", html:s }); };
 const st = id => G.stats[id] || (G.stats[id] = { shots:0, hits:0, dealt:0, taken:0, kills:0, limbs:0 });
 
@@ -11598,6 +11598,7 @@ const T2_ARCH = { Kestrel:{ role:"skirmisher", persona:"Lark" }, Reaver:{ role:"
   /* Tier 3 (game v2.55, 20 pts) */ Harrier:{ role:"skirmisher", persona:"Lark" }, Ravager:{ role:"striker", persona:"Talon" }, Vanguard:{ role:"line", persona:"Picket" },
   Siege:{ role:"support", persona:"Howler" }, Citadel:{ role:"anchor", persona:"Bulwark" } };
 function archetypeOf(name){
+  if (CLASSES[name]?.drones) return { role:"striker", persona:"Drones" };   // drones (2026-12-18): flying suicide strikers
   const key = CLASSES[name]?.custom ? name + "|" + JSON.stringify([CLASSES[name].mounts, CLASSES[name].mp, CLASSES[name].jets, CLASSES[name].boxes]) : name;   /* QC: an edited custom suit gets a fresh role */
   if (ARCH[key]) return ARCH[key];
   if (ROLE_OF[name]) return (ARCH[name] = { role: ROLE_OF[name], persona: name });
@@ -11669,26 +11670,29 @@ const label = (u, m) => u.members ? `${u.id} ${u.inf ? "squad" : u.name} ${m ? m
 function newGame(o){
   const len = o.len || 24;
   G = { len, cap: o.cap || 20, seed: o.seed >>> 0, dice: lrng(Math.imul((o.seed>>>0) + 1, 0x9E3779B1) ^ 0x5BD1E995), units:[], round:1, side:"A",
-        first:"A", snapOn: !!o.snap, winner:null, result:null, log:[], ev:[], stats:{}, atkRound:{}, lastAtk:1, sideAtk:{ A:0, B:0 }, roster:{ A:o.A.slice(), B:o.B.slice() } };
+        first:"A", snapOn: !!o.snap, winner:null, result:null, log:[], ev:[], stats:{}, atkRound:{}, lastAtk:1, sideAtk:{ A:0, B:0 }, roster:{ A:o.A.slice(), B:o.B.slice() }, drones:[], dActed:{ A:false, B:false }, dStat:{ A:{ dives:0, hits:0, dmg:0, lost:0 }, B:{ dives:0, hits:0, dmg:0, lost:0 } } };
   // 1v1: slot 1 = front, later slots stand behind. Doubles (o.doubles): slot 1 = front lane, slot 2 = back lane, both start at the
   // team's end of the line (Blue hex 4 facing +1, Orange len-5 facing -1); split stacks stand one behind the other in their lane.
   G.doubles = !!o.doubles;
   // QC (2026-12-16): a side needing more than 5 hexes starts further in, so nobody starts off the line; a line too short throws
-  const need = t => { const d = [0, 0]; let n = 0; o[t].forEach((nm, slot) => { if (!nm) return; const k = SPLIT[nm] || 1; n += k; d[G.doubles ? Math.min(1, slot) : 0] += k; }); return G.doubles ? Math.max(d[0], d[1]) : n; };
+  const need = t => { const d = [0, 0]; let n = 0; o[t].forEach((nm, slot) => { if (!nm || CLASSES[nm]?.drones) return; const k = SPLIT[nm] || 1; n += k; d[G.doubles ? Math.min(1, slot) : 0] += k; }); return G.doubles ? Math.max(d[0], d[1]) : n; };
   const nA = need("A"), nB = need("B"), frontA = Math.max(4, nA - 1), frontB = Math.min(len - 5, len - nB);
   if (frontA >= frontB) throw new Error(`newGame: a ${len}-hex line is too short for ${nA} + ${nB} starting hexes`);
   for (const t of ["A","B"]){ let idx = 0; const depth = [0, 0];
     o[t].forEach((n, slot) => { if (!n) return; const lane = G.doubles ? Math.min(1, slot) : 0;
+      if (CLASSES[n]?.drones){ const x = t === "A" ? frontA - 1 : frontB + 1;   // drones hold no hex: the pick hovers one hex behind its lane's front
+        for (let k = 0; k < DRONE.pick; k++) G.drones.push({ id:`${t}d${G.drones.length + 1}`, team:t, x, lane, lock:null }); return; }
       for (let k = 0; k < (SPLIT[n] || 1); k++){ const back = G.doubles ? depth[lane]++ : idx, x = t === "A" ? frontA - back : frontB + back;
         const u = makeUnit(t, ++idx, n, x); u.lane = lane; G.units.push(u); } }); }
   G.start = JSON.parse(JSON.stringify(G.units));
   startRound();
+  checkWin();   // a side with only drones (or nothing) has lost before it starts: drones hold no ground
   return G;
 }
 function startRound(){
   let a, b; do { a = roll2(); b = roll2(); } while (a.t === b.t);
   G.first = a.t > b.t ? "A" : "B"; G.side = G.first;
-  G.units.forEach(u => { u.acted = u.wreck; });
+  G.units.forEach(u => { u.acted = u.wreck; }); G.dActed = { A:false, B:false };
   log(`<b>Round ${G.round}.</b> Initiative: Blue ${a.a}+${a.b}=${a.t}, Orange ${b.a}+${b.b}=${b.t}. ${teamName(G.first)} activates first.`);
   emit({ type:"round", round:G.round });
 }
@@ -11916,15 +11920,105 @@ function endActivation(u){
   u.evasion = evasionFor(u.stepped || 0) + (u.jumped ? JUMP_EV : 0);
   u.acted = true; log(`${u.id} ends its activation. Evasion ${evasionOf(u) >= 0 ? "+" : ""}${evasionOf(u)}.`);
   u.act = null; emit({ type:"end", id:u.id });
-  const other = G.side === "A" ? "B" : "A";
-  if (ready(other).length) G.side = other;
-  else if (!ready(G.side).length){
+  passTurn();
+}
+// next side to activate (drones count as one activation per side per round, like infantry orders)
+function passTurn(){
+  const other = G.side === "A" ? "B" : "A", any = t => ready(t).length || droneReady(t);
+  if (any(other)) G.side = other;
+  else if (!any(G.side)){
     G.units.forEach(CMRules.roundRecharge);
     log(`End of round ${G.round}: generators recharge their batteries.`);
     if (G.round >= G.cap){ const a = dmgScore("A"), b = dmgScore("B"); G.winner = a > b ? "A" : b > a ? "B" : "tie"; G.result = { reason:"rounds", A:a, B:b };
       log(`<b>Round limit (${G.cap}).</b> Damage score Blue ${a}, Orange ${b} (boxes + ${LIMB_BONUS} per limb): <b>${G.winner === "tie" ? "tie" : teamName(G.winner) + " wins"}.</b>`); emit({ type:"win", winner:G.winner }); return; }
     G.round++; startRound();
   }
+}
+
+// =================== drones (Dao 2026-12-18; design/drones/HANDOFF.md) ===================
+// One Drones pick = 3 chunks of 8 = 24 drones (12 pts). Each drone is its own record; drones sharing a hex show as one cluster (×N).
+// Flying: move 6, ignore terrain, units and lanes, hold no hex, block nothing, no ZoC, no facing. All of a side's drones act in one
+// activation. Lock-on: a drone that ends its activation next to an enemy locks onto it; at its next activation it dives if the target
+// is still within 7 hexes (6 move + adjacent), else the lock breaks. Dive: suicide, flat 50%, 3 damage, hit table for the side it
+// comes from (infantry: the squad pool). Arena (Dao 04:17Z): at most 2 drones locked on a target per neighbouring hex (Dao 04:26Z; was 3 = 6 per wave on
+// one lane, like the board's six attack slots). Drone defense (suits only): each working ranged arm gun kills up to 1d3 enemy drones
+// in its range and arc, closest first; no hit roll; uses the whole attack, after moving; draws battery as a shot. A side left with
+// only drones has lost (drones hold no ground).
+const DRONE = { pick:24, mp:6, hit:3, dmg:3, slot:2, reach:7 };   // slot: Dao 04:26Z Arena cap = 2 drones per neighbour hex (an Arena-only change, like the Lark and infantry shot rules)   // hit: d6 <= 3 = 50%
+CLASSES.Drones = CLASSES.Drones || { drones:true, tier:0, pts:12, mp:DRONE.mp, jets:0, cool:0, mounts:{}, boxes:{} };
+const dronesOf = t => G.drones.filter(d => d.team === t);
+const droneReady = t => !!G.drones && !G.dActed[t] && G.drones.some(d => d.team === t);
+const lanesN = () => G.doubles ? 2 : 1;
+// hexes next to a unit (same lane x±1; in doubles also the two touching hexes of the other lane)
+function nbrHexes(t){ const out = [];
+  for (let l = 0; l < lanesN(); l++) for (let x = t.x - 1; x <= t.x + 1; x++) if (x >= 0 && x < G.len && hexD(x, l, t.x, laneOf(t)) === 1) out.push({ x, lane:l });
+  return out; }
+const lockedAt = (t, h) => G.drones.filter(d => d.lock === t.id && d.x === h.x && d.lane === h.lane).length;
+const droneTarget = d => { const t = d.lock && unitById(d.lock); return t && !t.wreck ? t : null; };
+function droneFly(d, x, lane){
+  if (x < 0 || x >= G.len || lane < 0 || lane >= lanesN() || hexD(d.x, d.lane, x, lane) > DRONE.mp) return false;
+  if (x === d.x && lane === d.lane) return true;
+  const from = { x:d.x, lane:d.lane }; d.x = x; d.lane = lane; emit({ type:"droneMove", id:d.id, team:d.team, from, to:{ x, lane } }); return true;
+}
+function droneLock(d, t){
+  if (!t || t.wreck || t.team === d.team || hexD(d.x, d.lane, t.x, laneOf(t)) !== 1 || lockedAt(t, d) >= DRONE.slot) return false;
+  d.lock = t.id; emit({ type:"droneLock", id:d.id, to:t.id }); return true;
+}
+// start of a side's drone activation: locks on dead or far targets break
+function droneBegin(t){
+  if (!droneReady(t) || G.side !== t || G.winner) return false;
+  for (const d of dronesOf(t)){ const u = droneTarget(d); if (d.lock && (!u || hexD(d.x, d.lane, u.x, laneOf(u)) > DRONE.reach)) d.lock = null; }
+  const n = dronesOf(t).length; log(`${teamName(t)} drones activate: ${n} drone${n === 1 ? "" : "s"}${G.drones.some(d => d.team === t && d.lock) ? `, ${G.drones.filter(d => d.team === t && d.lock).length} locked on` : ""}.`);
+  emit({ type:"droneAct", team:t }); return true;
+}
+// a locked drone dives: flies to a hex next to its target (h if given and free of a lock limit, else where it is or the nearest neighbour)
+function droneDive(d, h){
+  const t = droneTarget(d); if (!t || G.winner) return false;
+  const nb = nbrHexes(t), at = nb.find(o => o.x === d.x && o.lane === d.lane), to = h && nb.find(o => o.x === h.x && o.lane === h.lane) || at || nb.filter(o => hexD(d.x, d.lane, o.x, o.lane) <= DRONE.mp).sort((a, b) => hexD(d.x, d.lane, a.x, a.lane) - hexD(d.x, d.lane, b.x, b.lane))[0];
+  if (!to || !droneFly(d, to.x, to.lane)) return false;
+  const S = G.dStat[d.team], r = d6(), hit = r <= DRONE.hit; S.dives++;
+  G.drones = G.drones.filter(x => x !== d); G.lastAtk = G.round; G.sideAtk[d.team] = G.round;
+  emit({ type:"droneDive", id:d.id, team:d.team, to:t.id, x:d.x, lane:d.lane, hit });
+  const line = `${teamName(d.team)} drone dives on ${label(t)}: d6 ${r} (hits on 1-3) `;
+  if (!hit){ log(line + `<span class="miss">miss</span>`); return true; }
+  S.hits++;
+  const side = hitSide(d, t), L = t.inf ? { loc:"pool", txt:"squad" } : locFor(side, t);
+  if (!t.inf && t.hp[L.loc] === 0){ log(line + `<span class="miss">hit ${t.max[L.loc] === 0 ? "where no" : "the already destroyed"} ${LOCNAME[L.loc].toLowerCase()}${t.max[L.loc] === 0 ? " is fitted" : ""} (${L.txt}): no effect</span>`); return true; }
+  log(line + (t.inf ? `<span class="hit">hit</span> squad ${t.members[t.cur].n}: ${Math.min(DRONE.dmg, t.members[t.cur].hp.pool)} soldiers down` : `<span class="hit">hit</span> ${side === "F" ? "front" : "rear"}, ${LOCNAME[L.loc]} for ${DRONE.dmg} (${L.txt})`));
+  const before = st(t.id).taken; G.curAtk = d.team + "D"; damage(t, L.loc, DRONE.dmg); G.curAtk = null; S.dmg += st(t.id).taken - before;
+  return true;
+}
+function droneEnd(t){
+  if (G.winner || G.side !== t) return;
+  // drones next to an enemy with a free slot lock on (closest target first) if they aren't locked yet
+  for (const d of dronesOf(t)) if (!d.lock){ const u = G.units.filter(x => x.team !== t && !x.wreck && hexD(d.x, d.lane, x.x, laneOf(x)) === 1)[0]; if (u) droneLock(d, u); }
+  G.dActed[t] = true; log(`${teamName(t)} drones end their activation.`); emit({ type:"droneEnd", team:t });
+  passTurn();
+}
+// drone defense: arm guns that can engage drones (ranged, not missile racks)
+const ddGun = (u, m, mem) => { if (m === "back" || u.inf) return null; const W = WEAPONS[u.mounts[m]]; const hp = mem ? mem.hp : u.hp;
+  return W && !W.melee && !W.shots && W.bands && hp[m] > 0 ? W : null; };
+const ddReach = (u, m, W, d) => !CMRules.rangeBand(W, hexD(u.x, laneOf(u), d.x, d.lane)).why && inArc(u, m, d);
+function droneDefense(u){
+  if (!u || u.inf || u.attacked || u.fired || u.meleed || u.wreck || G.winner || !u.act) return 0;
+  const mems = u.members ? u.members.filter(x => !x.dead) : [null], cap = u.members ? fireCount(u) : 99, guns = [];
+  for (const mem of mems) for (const m of ["la","ra"]){ const W = ddGun(u, m, mem); if (W && guns.length < cap) guns.push({ mem, m, W }); }
+  const foes = () => G.drones.filter(d => d.team !== u.team).sort((a, b) => hexD(u.x, laneOf(u), a.x, a.lane) - hexD(u.x, laneOf(u), b.x, b.lane));
+  if (!guns.some(g => foes().some(d => ddReach(u, g.m, g.W, d)))) return 0;
+  let killed = 0, strain = 0; const drawn = new Set(), used = [];
+  G.atkRound[u.id] = G.round; G.lastAtk = G.round; G.sideAtk[u.team] = G.round;
+  for (const g of guns){
+    const inR = foes().filter(d => ddReach(u, g.m, g.W, d)); if (!inR.length) continue;
+    const k = Math.ceil(d6()/2), hitN = Math.min(k, inR.length);
+    if (!drawn.has(g.m)){ drawn.add(g.m); strain += g.W.strain || 0; } used.push(g.m);
+    for (const d of inR.slice(0, hitN)){ G.drones = G.drones.filter(x => x !== d); G.dStat[d.team].lost++; emit({ type:"droneShot", from:u.id, mount:g.m, wname:g.W.name, id:d.id, team:d.team, x:d.x, lane:d.lane }); }
+    killed += hitN; st(u.id).droneKills = (st(u.id).droneKills || 0) + hitN;
+    log(`${label(u, g.mem)} ${g.W.name}: drone defense, 1d3 = ${k}, <span class="hit">${hitN} drone${hitN === 1 ? "" : "s"} down</span>${inR.length - hitN > 0 ? ` (${inR.length - hitN} more in reach)` : ""}.`);
+  }
+  u.fired = used.length; u.firedMounts = [...new Set(used)]; u.left = 0; u.attacked = true; u.droneDef = true;
+  if (strain) log(`${u.id} draws ${strain} energy (battery ${Math.max(0, u.cap-u.strain-strain)}/${u.cap}).`);
+  addStrain(u, strain);
+  return killed;
 }
 
 // =================== CombatMath linear combat tester: squad AI on the line (Dao, 2026-12-15) ===================
@@ -12063,8 +12157,59 @@ const LineAI = (() => {
         if (!bestMelee || mb.val > bestMelee.val) bestMelee = mb;
       }
     }
-    if (bestMelee && !(best.val > MELEE_FIRST*bestMelee.val)) return bestMelee;
-    return best;
+    const fin = bestMelee && !(best.val > MELEE_FIRST*bestMelee.val) ? bestMelee : best;
+    const dd = ddPlan(u, charge); return dd && dd.val > fin.val ? dd : fin;
+  }
+  // ---- drones (2026-12-18). Defense: value of the drones the arm guns would expect to kill from here (closest first, 1d3 a gun).
+  // A drone locked on a friend is worth about its dive (50% x 3 boxes = 1.5, more on infantry or a frail friend); a free one less.
+  const DD_FREE = 0.6, DD_LOCK = 1.5; let WAIT_COVER = 1.5, SLOT_MIN = -0.6;
+  const lockVal = d => { const t = d.lock && unitById(d.lock); return t && !t.wreck ? DD_LOCK * (t.inf ? 1.3 : 1) * (1 + 0.5*frail(t)) : DD_FREE; };
+  function ddPlan(u, charge){
+    if (u.inf || !G.drones || !G.drones.some(d => d.team !== u.team)) return null;
+    const mems = u.members ? u.members.filter(x => !x.dead) : [null], cap = u.members ? fireCount(u) : 99, guns = [];
+    for (const mem of mems) for (const m of ["la","ra"]){ const W = ddGun(u, m, mem); if (W && guns.length < cap) guns.push({ m, W }); }
+    if (!guns.length) return null;
+    const pool = G.drones.filter(d => d.team !== u.team).map(d => ({ d, v: lockVal(d), r: hexD(u.x, laneOf(u), d.x, d.lane) })).sort((a, b) => a.r - b.r);
+    let val = 0, draw = 0; const drawn = new Set();
+    for (const g of guns){ const inR = pool.filter(p => !p.gone && ddReach(u, g.m, g.W, p.d)); if (!inR.length) continue;
+      const n = inR.length, e = n >= 3 ? 2 : n === 2 ? 5/3 : 1, top = inR.slice(0, Math.min(n, 3));
+      val += e * top.reduce((a, p) => a + p.v, 0) / top.length; inR.slice(0, Math.round(e)).forEach(p => p.gone = true);
+      if (!drawn.has(g.m)){ drawn.add(g.m); draw += g.W.strain || 0; } }
+    if (!val || draw > charge) return null;
+    return { val, t:null, mounts:[], melee:false, droneDef:true, draw };
+  }
+  // Drones: dive with every locked drone, then fill free slots (up to 3 per neighbour hex) on the best targets, least-covered hexes
+  // first; the rest wait two hexes out on the least-covered side of the best target. Cover = enemy arm guns reaching that hex now
+  // (half for guns that need a turn-around to bear).
+  function cover(team, h){ let c = 0;
+    for (const e of G.units){ if (e.team === team || e.wreck || e.inf) continue;
+      for (const m of ["la","ra"]){ const W = ddGun(e, m, null); if (!W) continue;
+        if (ddReach(e, m, W, h)) c += 1; else if (legs(e) === 2){ e.f = -e.f; if (ddReach(e, m, W, h)) c += 0.5; e.f = -e.f; } } }
+    return c; }
+  function droneTurn(team){
+    if (!droneBegin(team)) return false;
+    for (const d of dronesOf(team).filter(d => d.lock)){ if (G.winner) return true; droneDive(d); }
+    if (G.winner) return true;
+    const foes = G.units.filter(x => x.team !== team && !x.wreck);
+    if (foes.length){
+      const tv = t => (t.inf ? 2.5 : 1) * (1 + frail(t));
+      const slots = [];
+      for (const t of foes) for (const h of nbrHexes(t)){ const c = cover(team, h); slots.push({ t, h, c, val: tv(t) - 0.6*c + (hitSide(h, t) === "R" ? 0.3 : 0) }); }
+      slots.sort((a, b) => b.val - a.val);
+      const free = new Set(dronesOf(team).filter(d => !d.lock));
+      for (const S of slots){ if (S.val < SLOT_MIN && !S.t.inf) continue;
+        let room = DRONE.slot - lockedAt(S.t, S.h);
+        const near = [...free].filter(d => hexD(d.x, d.lane, S.h.x, S.h.lane) <= DRONE.mp).sort((a, b) => hexD(a.x, a.lane, S.h.x, S.h.lane) - hexD(b.x, b.lane, S.h.x, S.h.lane));
+        for (const d of near){ if (room <= 0) break; if (droneFly(d, S.h.x, S.h.lane) && droneLock(d, S.t)){ free.delete(d); room--; } } }
+      const best = slots.length ? slots[0].t : foes[0];
+      for (const d of free){ let bh = null, bv = -1e9;
+        for (let l = 0; l < lanesN(); l++) for (let x = Math.max(0, d.x - DRONE.mp); x <= Math.min(G.len - 1, d.x + DRONE.mp); x++){
+          if (hexD(d.x, d.lane, x, l) > DRONE.mp) continue; const r = hexD(x, l, best.x, laneOf(best));
+          if (r < 2) continue; const h = { x, lane:l }; const v = -WAIT_COVER*cover(team, h) - 0.3*Math.max(0, r - DRONE.reach) - 0.05*r - (G.units.some(u => u.team !== team && !u.wreck && hexD(x, l, u.x, laneOf(u)) === 1) ? 0.5 : 0);
+          if (v > bv){ bv = v; bh = h; } }
+        if (bh) droneFly(d, bh.x, bh.lane); }
+    }
+    droneEnd(team); return true;
   }
 
   // ---- threat map on the line: where each enemy can attack from next activation, and with which facing
@@ -12233,19 +12378,22 @@ const LineAI = (() => {
   }
   // play one activation for the side to move. Returns the unit that acted (or null).
   function step(){
-    const team = G.side, pick = think(team);
+    const team = G.side;
+    if (droneReady(team)){ droneTurn(team); return null; }
+    const pick = think(team);
     if (!pick){ const u = ready(team)[0]; if (u){ activate(u, "hold"); endActivation(u); } return u || null; }
     const u = pick.u, c = pick.best;
     activate(u, c.act);
     if (!u.wreck && (c.x !== u.x || (!u.inf && c.f !== u.f))){ const m = moves(u).find(m => m.x === c.x && (u.inf || m.f === c.f)); if (m) doMove(u, m); }
     if (!u.wreck && !G.winner){
       const plan = planAttack(u, pick.ctx.focus, u.cap - u.strain);
-      if (plan.t){ if (plan.melee) melee(u, plan.t, { blades: !!plan.blades, gun: plan.mounts[0] }); else fire(u, plan.t, plan.mounts); }
+      if (plan.droneDef) droneDefense(u);
+      else if (plan.t){ if (plan.melee) melee(u, plan.t, { blades: !!plan.blades, gun: plan.mounts[0] }); else fire(u, plan.t, plan.mounts); }
     }
     if (!G.winner && !u.acted) endActivation(u);
     return u;
   }
-  return { step, think, planAttack, PERSONA, BASE };
+  return { step, think, planAttack, PERSONA, BASE, droneCfg(o){ if (o.wait != null) WAIT_COVER = o.wait; if (o.slot != null) SLOT_MIN = o.slot; } };
 })();
 
 // =================== CombatMath Linear Arena: UI (Dao, 2026-12-15) ===================
@@ -12383,9 +12531,20 @@ function drawInf(c, u, x, y, s, team){
   tp(); c.strokeStyle = T.lite; c.lineWidth = S(0.05); tp(); c.fillStyle = T.lite; c.beginPath(); c.arc(S(0.6), S(-0.42), S(0.05), 0, 7); c.fill(); c.fillStyle = "#ff5a4a"; c.fillRect(S(0.72), S(-0.31), S(0.06), S(0.02));
   c.restore();
 }
-function drawModel(c, u, x, y, s, f, team, o){ if (u.inf || CLASSES[u.name]?.inf) drawInf(c, u, x, y, s, team); else drawSuit(c, u, x, y, s, f, team, o); }
+function drawModel(c, u, x, y, s, f, team, o){ if (u.drones){ drawDrones(c, x, y, s, team, Math.min(u.n || 8, 8), o && o.t); return; } if (u.inf || CLASSES[u.name]?.inf) drawInf(c, u, x, y, s, team); else drawSuit(c, u, x, y, s, f, team, o); }
 // a fresh unit of a class, for previews
-const fresh = (name, team) => makeUnit(team, 1, name, 0);
+const isDr = n => !!CLASSES[n]?.drones;   // drones (2026-12-18): a pick of DRONE.pick flying drones, no unit card or model of its own
+const playable = t => teamList(t).some(n => !isDr(n));   // a side with only drones has lost before it starts (drones hold no ground)
+const fresh = (name, team) => isDr(name) ? { name, team, drones:true, n:DRONE.pick } : makeUnit(team, 1, name, 0);
+// placeholder drone look until Artwork's quadcopter art lands: small X-frame quads with 4 rotor rings, team colour, in a loose cloud
+function drawQuad(c, x, y, q, col, t){ c.save(); c.translate(x, y); c.strokeStyle = col; c.lineWidth = Math.max(1, q*0.18); c.lineCap = "round";
+  c.beginPath(); c.moveTo(-q, -q*0.45); c.lineTo(q, q*0.45); c.moveTo(-q, q*0.45); c.lineTo(q, -q*0.45); c.stroke();
+  c.fillStyle = "#1b1b1b"; c.beginPath(); c.ellipse(0, 0, q*0.42, q*0.28, 0, 0, 7); c.fill(); c.stroke();
+  for (const [a, b] of [[-1,-1],[1,1],[-1,1],[1,-1]]){ c.globalAlpha = 0.55 + 0.35*Math.abs(Math.sin((t || 0)/60 + a + 2*b)); c.beginPath(); c.ellipse(a*q, b*q*0.45, q*0.55, q*0.2, 0, 0, 7); c.stroke(); }
+  c.restore(); }
+const QUADP = [[0,0],[-1.6,-0.5],[1.6,-0.4],[-0.8,-1.5],[0.9,-1.6],[-2.3,-1.4],[2.4,-1.3],[0,-2.5]];
+function drawDrones(c, x, y, s, team, n, t){ const q = s*0.11, col = TEAM[team].lite, k = Math.max(1, Math.min(QUADP.length, n));
+  for (let i = k - 1; i >= 0; i--){ const [dx, dy] = QUADP[i]; drawQuad(c, x + dx*q*1.9, y - s*0.55 + dy*q*1.5 + Math.sin(((t || performance.now())/300) + i)*q*0.25, q, col, t); } }
 
 // ---------- home: selector boxes with model previews
 const LS = "cm.line.v1";
@@ -12434,9 +12593,10 @@ function openPick(k){
   if (mode === "2v2"){ const none = document.createElement("button"); none.className = "pcard none" + (!lineup[t][sl] ? " on" : "");
     none.innerHTML = `<div class="spr"><span class="noneX">∅</span></div><b>NO UNIT</b><i class="rTag">leave this lane empty</i><small>0 pts</small>`;
     none.onclick = () => { lineup[t][sl] = null; $("pickOv").classList.add("hidden"); buildSlots(); }; g.append(none); }
-  for (const n of PICKS){ const card = document.createElement("button"); card.className = "pcard" + (lineup[t][sl] === n ? " on" : "");
+  for (const n of PICKS){ if (isDr(n) && mode !== "2v2") continue;   /* drones need a partner unit: doubles only */
+    const card = document.createElement("button"); card.className = "pcard" + (lineup[t][sl] === n ? " on" : "");
     const N = PICKN(n), sp = document.createElement("div"); sp.className = "spr"; sp.append(spriteEl(n, t)); card.append(sp);
-    card.insertAdjacentHTML("beforeend", `<b>${esc(n.toUpperCase())}</b><i class="rTag">${ROLE_INFO[roleOf(n)].ico} ${ROLE_INFO[roleOf(n)].name}</i><small>${ptsOf(n)} pts${N > 1 ? ` · ${SPLIT[n] ? SPLIT[n] + "×" + STACK[n] : N + "×"}` : ""}</small>`);
+    card.insertAdjacentHTML("beforeend", `<b>${esc(n.toUpperCase())}</b><i class="rTag">${ROLE_INFO[roleOf(n)].ico} ${ROLE_INFO[roleOf(n)].name}</i><small>${ptsOf(n)} pts${isDr(n) ? ` · ${DRONE.pick}×` : N > 1 ? ` · ${SPLIT[n] ? SPLIT[n] + "×" + STACK[n] : N + "×"}` : ""}</small>`);
     card.onclick = () => { lineup[t][sl] = n; $("pickOv").classList.add("hidden"); buildSlots(); };
     g.append(card); }
   ov.classList.remove("hidden");
@@ -12446,7 +12606,7 @@ function homeRefresh(){
   for (const k of KEYS()){ const n = lineup[tOf(k)][sOf(k)];
     $("pts"+k).textContent = n ? `${ptsOf(n)} pts` : "empty"; drawPreview(k); }
   if (mode === "2v2") for (const t of ["A","B"]){ const tot = teamList(t).reduce((a, n) => a + ptsOf(n), 0); $("pts"+t).textContent += ` · team ${tot}`; }
-  $("fight").disabled = !teamList("A").length || !teamList("B").length;
+  $("fight").disabled = !playable("A") || !playable("B");   /* each side needs a unit that isn't drones */
   try { localStorage.setItem(LS, JSON.stringify({ A:lineup.A, B:lineup.B, mode, len:$("optLen").value, cap:$("optCap").value })); } catch(_){}
 }
 function drawPreview(k){
@@ -12466,6 +12626,7 @@ function drawPreview(k){
     const depth = n === 1 ? 0 : k/(n-1), s = H*(n === 1 ? 0.62 : 0.56 - 0.2*depth);
     const x = n === 1 ? W/2 : W/2 + f*(W*0.18 - depth*W*0.4), y = H*(0.82 - 0.2*depth);
     const u = fresh(name, t); const im = n === 1 && prevImg3(t, name, W/H); if (im) c.drawImage(im, 0, 0, W, H); else drawModel(c, u, x, y, s, f, t);
+    if (isDr(name)){ c.font = `800 ${Math.round(s*0.3)}px 'Barlow Condensed'`; c.textAlign = "center"; c.fillStyle = "#fff"; c.shadowColor = `rgb(${col})`; c.shadowBlur = 8; c.fillText(`${DRONE.pick}×`, x, y - s*1.05); c.shadowBlur = 0; }
     if (STACK[name]){ c.font = `800 ${Math.round(s*0.3)}px 'Barlow Condensed'`; c.textAlign = im ? "right" : "center"; c.fillStyle = "#fff"; c.shadowColor = `rgb(${col})`; c.shadowBlur = 8;
       c.fillText(SPLIT[name] ? `${SPLIT[name]}×${STACK[name]}` : `${STACK[name]}×`, im ? W - 8 : x, im ? H*0.16 : y - s*(CLASSES[name].inf ? 0.62 : 0.92)); c.shadowBlur = 0; }
     c.font = "700 11px 'Barlow Condensed'"; c.textAlign = "center"; c.fillStyle = `rgba(${col},.95)`; c.fillText(`${name.toUpperCase()}`, x, im ? H - 6 : y + 13); }
@@ -12474,6 +12635,7 @@ function drawPreview(k){
 // drawn by a small second WebGL renderer into an offscreen canvas and copied into each box, turning slowly.
 const P3 = { r: null, scene: null, cam: null, objs: {}, img: {}, t0: performance.now(), last: 0 };
 function prevImg3(t, name, aspect = 1){
+  if (isDr(name)) return null;   // no drone model yet (placeholder vector drawing)
   if (typeof use3d === "undefined" || !use3d || !r3ok || typeof H3D === "undefined" || !H3D.ready) return null;
   try {
     if (!P3.r){ const c = document.createElement("canvas"); P3.r = new THREE.WebGLRenderer({ canvas: c, antialias: true, alpha: true });
@@ -12513,7 +12675,7 @@ addEventListener("resize", () => { if (!$("home").classList.contains("hidden")) 
 document.fonts && document.fonts.ready.then(() => homeRefresh());
 
 // ---------- battle playback
-let dsnap = [], dHold = 0;   // what the unit cards show (held back in 3D until hits land)
+let dsnap = [], dHold = 0, drn = [], dfx = [];   // drn = drone positions now, dfx = drone shots and dives being drawn   // what the unit cards show (held back in 3D until hits land)
 let cfg = null, queue = [], cur = null, curT0 = 0, playing = true, speed = 1, snap = [], lastSnap = {}, anim = null, beams = [], floats = [], activeId = null, banner = false, stepOnce = false;
 function start(code){
   const A = teamArr("A"), B = teamArr("B");
@@ -12521,7 +12683,7 @@ function start(code){
   cfg = { A, B, doubles: mode === "2v2", seed, len: Math.max(14, Math.min(40, +$("optLen").value || 24)), cap: Math.max(5, Math.min(99, +$("optCap").value || 20)) };
   newGame({ ...cfg, snap:true });
   snap = JSON.parse(JSON.stringify(G.units)); dsnap = snap; dHold = 0; for (const k in land3) delete land3[k]; lastSnap = {}; for (const u of snap) lastSnap[u.id] = u;
-  queue = G.ev.splice(0); cur = null; anim = null; beams = []; floats = []; activeId = null; banner = false;
+  queue = G.ev.splice(0); cur = null; anim = null; beams = []; floats = []; drn = G.drones.map(d => ({ ...d })); dfx = []; activeId = null; banner = false;
   $("log").innerHTML = ""; $("banner").classList.add("hidden");
   $("code").textContent = "CODE " + codeOf(seed);
   $("home").classList.add("hidden"); $("battle").classList.remove("hidden");
@@ -12547,7 +12709,7 @@ showSpeed();
 $("bSpeed").querySelectorAll("button").forEach(x => { x.onclick = () => { speed = +x.dataset.s; showSpeed(); try { localStorage.setItem(SPD_KEY, String(speed)); } catch(_){} }; });
 $("banner").onclick = () => $("banner").classList.add("hidden");
 
-const DUR = { round:450, activate:260, fire:320, missile:650, melee:360, member:520, wreck:650, cleared:420, end:140, jump:520 };
+const DUR = { round:450, activate:260, fire:320, missile:650, melee:360, member:520, wreck:650, cleared:420, end:140, jump:520, droneAct:380, droneEnd:260, droneDive:360, droneShot:150 };
 const durOf = e => speed === 0 ? 0 : use3d ? dur3(e) / speed : (e.type === "move" ? (120*Math.abs(e.to.x - e.from.x) + (e.to.f !== e.from.f ? 220 : 0) + 80) : (DUR[e.type] || 0)) / speed;
 // volley flash (Dao): a second after each volley the target's card blinks red (hits, lost pips flash) or green (no hits)
 let volley = null; const flashes = {};
@@ -12560,6 +12722,9 @@ function startEvent(e){
     const mem = e.mem != null && u ? u.members[e.mem] : null, hp = mem ? mem.hp : u ? u.hp : null;
     if (hp) volley.lost.push({ mem:e.mem, loc:e.loc, from:hp[e.loc], to:hp[e.loc] + e.n }); }
   else if (["end","activate","round","win"].includes(e.type)) closeVolley();
+  if (e.drones){ drn = e.drones; dollsDirty = true; }
+  if (e.type === "droneShot" || e.type === "droneDive"){ dfx.push({ e, t0:performance.now(), dur:Math.max(200, durOf(e)) }); if (e.type === "droneDive") activeId = null; }
+  if (e.type === "droneAct"){ $("who").textContent = `${e.team === "A" ? "BLUE" : "ORANGE"} DRONES`; activeId = null; }
   noteLand(e);   // before the cards update: a fire event can already carry the post-hit state
   if (e.units){ snap = e.units; for (const u of snap) lastSnap[u.id] = u;
     // (Dao: hit markers showed before the missile landed) in 3D the cards and damage numbers wait for the hit to land;
@@ -12622,8 +12787,10 @@ function showBanner(){
   const rows = G.start.map(u0 => { const s = G.stats[u0.id] || {}, u = G.units.find(x => x.id === u0.id);
     const state = !u ? "out" : u.wreck ? "wreck" : u.members ? `${alive(u)}/${u.members.length} left` : "alive";
     return `<tr><td class="t${u0.team}" style="color:${u0.team === "A" ? "var(--blue)" : "var(--orange)"}">${u0.id} ${u0.name}</td><td>${state}</td><td>dealt ${s.dealt||0}</td><td>taken ${s.taken||0}</td><td>${s.shots ? Math.round(100*s.hits/s.shots) : 0}% hits</td></tr>`; }).join("");
+  const drow = ["A","B"].filter(t => G.roster[t].some(isDr)).map(t => { const S = G.dStat[t], n = G.drones.filter(d => d.team === t).length;
+    return `<tr><td style="color:${t === "A" ? "var(--blue)" : "var(--orange)"}">${t} Drones</td><td>${n} left</td><td>dealt ${S.dmg}</td><td>shot down ${S.lost}</td><td>${S.dives ? Math.round(100*S.hits/S.dives) : 0}% hits</td></tr>`; }).join("");
   $("banner").innerHTML = `<div class="w holo">${w === "tie" ? "TIE" : (w === "A" ? "BLUE" : "ORANGE") + " WINS"}</div>
-    <div class="s">${r.reason === "rounds" ? `Round limit: damage score Blue ${r.A}, Orange ${r.B}` : `Round ${G.round}`} · code ${codeOf(cfg.seed)}</div><table>${rows}</table>
+    <div class="s">${r.reason === "rounds" ? `Round limit: damage score Blue ${r.A}, Orange ${r.B}` : `Round ${G.round}`} · code ${codeOf(cfg.seed)}</div><table>${rows}${drow}</table>
     <div class="endb">
       <button class="btn" onclick="document.getElementById('bNew').click()">RUNBACK<small>NEW SEED</small></button>
       <button class="btn" onclick="document.getElementById('bReplay').click()">PLAYBACK<small>SAME SEED</small></button>
@@ -12664,6 +12831,33 @@ function glowDot(c, x, y, r, col, alpha){ c.save(); c.globalCompositeOperation =
   c.fillStyle = g; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); c.restore(); }
 function burst(x, y, col, n){ const now = performance.now(); for (let i = 0; i < n; i++){ const a = Math.random()*Math.PI*2, sp = 60 + Math.random()*140;
   parts.push({ x, y, vx:Math.cos(a)*sp, vy:Math.sin(a)*sp*0.6 - 60, c: Math.random() < .5 ? col : [255,220,150], t0:now, life: 300 + Math.random()*350 }); } }
+// drones on the battle view (2D line and the 3D overlay): clusters with a ×N count, red glowing lock arrows to their targets,
+// drone-defense tracers from the shooter, dives with a flash. P.hex(x, lane) and P.unit(id) give screen points; sz = drawing size.
+function droneClusters(){ const m = new Map();
+  for (const d of drn){ const k = d.team + "|" + d.x + "|" + d.lane; let c = m.get(k); if (!c) m.set(k, c = { team:d.team, x:d.x, lane:d.lane, n:0, locks:{} }); c.n++; if (d.lock) c.locks[d.lock] = (c.locks[d.lock] || 0) + 1; }
+  return [...m.values()]; }
+function arrow(c, x0, y0, x1, y1, col, w, a){ const ang = Math.atan2(y1 - y0, x1 - x0), L = Math.hypot(x1 - x0, y1 - y0); if (L < 4) return;
+  const ex = x1 - Math.cos(ang)*6, ey = y1 - Math.sin(ang)*6; glowLine(c, x0, y0, ex, ey, col, w, a);
+  c.save(); c.globalAlpha = a; c.fillStyle = `rgb(${col.join(",")})`; c.shadowColor = `rgb(${col.join(",")})`; c.shadowBlur = 10; c.beginPath();
+  c.moveTo(x1, y1); c.lineTo(ex - Math.cos(ang - 0.5)*9, ey - Math.sin(ang - 0.5)*9); c.lineTo(ex - Math.cos(ang + 0.5)*9, ey - Math.sin(ang + 0.5)*9); c.closePath(); c.fill(); c.restore(); }
+function drawDroneLayer(c, P, now, sz){
+  if (!drn.length && !dfx.length) return;
+  const cls = droneClusters(), pulse = 0.55 + 0.45*Math.abs(Math.sin(now/260));
+  for (const cl of cls){ const p = P.hex(cl.x, cl.lane); if (!p) continue;
+    for (const [id, k] of Object.entries(cl.locks)){ const q = P.unit(id); if (q) arrow(c, p.x, p.y + sz*0.1, q.x, q.y, [255, 40, 30], 2 + Math.min(3, k), pulse); } }
+  for (const cl of cls){ const p = P.hex(cl.x, cl.lane); if (!p) continue; drawDrones(c, p.x, p.y + sz*0.55, sz, cl.team, Math.min(cl.n, 8), now);
+    c.font = `800 ${Math.round(Math.max(14, sz*0.32))}px 'Barlow Condensed'`; c.textAlign = "center"; c.lineWidth = 4; c.strokeStyle = "rgba(0,0,0,.8)"; c.fillStyle = "#fff";
+    c.shadowColor = cl.team === "A" ? "#4aa3ff" : "#ff8a45"; c.shadowBlur = 8; const ty = p.y - sz*0.42; c.strokeText(`${cl.n}×`, p.x, ty); c.fillText(`${cl.n}×`, p.x, ty); c.shadowBlur = 0; }
+  dfx = dfx.filter(f => now - f.t0 < f.dur + 400);
+  for (const f of dfx){ const e = f.e, age = now - f.t0, k = Math.min(1, age/f.dur), fade = 1 - Math.max(0, (age - f.dur)/400), p = P.hex(e.x, e.lane); if (!p) continue;
+    if (e.type === "droneShot"){ const a = P.unit(e.from); if (!a) continue; const col = hexRGB(wcol(WEAPONS[e.wname] ? e.wname : Object.keys(WEAPONS).find(k => WEAPONS[k].name === e.wname) || "SL"));
+      if (age < f.dur) glowLine(c, a.x, a.y, a.x + (p.x - a.x)*k, a.y + (p.y - a.y)*k, col, 2.4, fade);
+      if (k >= 1 && !f.sp){ f.sp = 1; burstAt(c, f, p.x, p.y, [255, 200, 120]); } }
+    else { const t = P.unit(e.to); if (!t) continue; const x = p.x + (t.x - p.x)*k, y = p.y + (t.y - p.y)*k; glowDot(c, x, y, 6, [255, 80, 40], fade);
+      if (k >= 1){ glowDot(c, t.x, t.y, 14 + 18*Math.min(1, (age - f.dur)/300), e.hit ? [255, 180, 60] : [180, 160, 150], fade*0.9);
+        if (!f.ms && !e.hit){ f.ms = 1; c.font = "800 13px 'Barlow Condensed'"; } if (!e.hit && fade > 0){ c.globalAlpha = fade; c.fillStyle = "#b59a86"; c.font = "800 13px 'Barlow Condensed'"; c.textAlign = "center"; c.fillText("MISS", t.x, t.y - 18); c.globalAlpha = 1; } } } }
+}
+const burstAt = (c, f, x, y, col) => { if (typeof burst === "function" && !use3d) burst(x, y, col, 8); else f.flash = performance.now(); };
 function drawLine(now){
   if (!G || $("battle").classList.contains("hidden")) return;
   const c = lx, base = LH - 42, r = HW/Math.sqrt(3), sq = 0.42;
@@ -12697,6 +12891,7 @@ function drawLine(now){
     c.fillText(u.id + (u.wreck ? " WRECK" : ""), X, LY);
     if (!u.wreck && u.evasion && HW >= 24){ c.fillStyle = "rgba(255,179,71,.9)"; c.fillText(`EV ${u.evasion > 0 ? "+" : ""}${u.evasion}`, X, LY + 11); }
   }
+  drawDroneLayer(c, { hex: (x, l) => ({ x:lx2(x, l), y:Math.max(s*0.75, ly(base, l) - s*1.3) }), unit: id => { const p = pos[id]; return p ? { x:lx2(p.x, p.lane), y:ly(base, p.lane) - s*0.6 - (p.lift || 0) } : null; } }, now, s*0.75);
   // weapon effects, styled like the game's fx2d: layered additive beams with a white core, hit ~140 ms after the shot,
   // sparks on hits, misses fly past; missiles arc with a smoke trail; melee = white slash
   beams = beams.filter(b => now - b.t0 < b.dur + 300);
@@ -12817,8 +13012,13 @@ function card(u0){
     ${body}
 </div>`;
 }
+function droneCard(t){ const nP = G.roster[t].filter(isDr).length; if (!nP) return "";
+  const mine = drn.filter(d => d.team === t), n = mine.length, lk = mine.filter(d => d.lock).length, S = G.dStat[t];
+  return `<div class="card panel ${t}${n ? "" : " dead"}"><div class="ch"><span class="nm">DRONES</span><span class="id">${t} · FLYING</span><span class="tag ${n ? (G.dActed[t] ? "DONE" : "READY") : "OUT"}">${n ? (G.dActed[t] ? "DONE" : "READY") : "OUT"}</span></div>
+    <div class="cnt"><span class="n">${n}</span><span class="l">OF ${DRONE.pick*nP} LEFT · ${lk} LOCKED ON</span></div>
+    <div class="dstat">dives ${S.dives} · hits ${S.hits} · damage ${S.dmg} · shot down ${S.lost}</div></div>`; }
 function renderDolls(){ if (!G) return; dollsDirty = false;
-  for (const t of ["A","B"]) $("dolls"+t).innerHTML = G.start.filter(u => u.team === t).sort((a, b) => (b.lane || 0) - (a.lane || 0)).map(card).join("");
+  for (const t of ["A","B"]) $("dolls"+t).innerHTML = G.start.filter(u => u.team === t).sort((a, b) => (b.lane || 0) - (a.lane || 0)).map(card).join("") + droneCard(t);
   // Dao: both cards the same size (a stack card has an extra count row): pad the shorter one to the taller's height
   // (Dao, 2v2) pad per row: the i-th Blue card matches the i-th Orange card
   const ca = [...document.querySelectorAll("#dollsA .card")], cb = [...document.querySelectorAll("#dollsB .card")]; [...ca, ...cb].forEach(c => c.style.minHeight = "");
@@ -12885,7 +13085,7 @@ function dur3(e){
     if (e.pellet != null) return same && n.pellet > e.pellet ? 40 : 650;
     return /^(FL)$/.test(e.weapon) ? 1150 : e.weapon === "MG" ? 750 : 700; }
   if (e.type === "melee") return 950;
-  return { round: 450, activate: 300, member: 900, wreck: 1200, cleared: 700, end: 160 }[e.type] || 0;
+  return { round: 450, activate: 300, member: 900, wreck: 1200, cleared: 700, end: 160, droneAct: 450, droneEnd: 300, droneDive: 520, droneShot: 200 }[e.type] || 0;
 }
 function damageState(d){ const u = d.units.find(x => x.id === d.id); if (!u) return "off";
   const hp = d.mem != null && u.members ? u.members[d.mem].hp : u.hp, mx = d.mem != null && u.members ? u.members[d.mem].max : u.max;
@@ -12918,6 +13118,8 @@ function event3(e){
       else { R3.event({ type: "wreck", id: e.id, q: u.x, r: -(u.lane || 0) }); setTimeout(() => { try { R3.event({ type: "cleared", id: e.id, q: u.x, r: -(u.lane || 0) }); } catch(_){} }, 2500); }
       break; }
     case "wreck": { const u = U(e.id); if (u) R3.event({ type: "wreck", id: e.id, q: u.x, r: -(u.lane || 0) }); break; }
+    case "droneDive": if (e.hit && speed !== 0) for (const q of queue){ if (q.type === "droneDive" || q.type === "droneEnd") break;
+      if (q.type === "damage" && q.id === e.to && !sent3.has(q)){ sent3.add(q); R3.event({ type: "damage", id: q.id, loc: q.loc, state: damageState(q) }); break; } } break;
     case "cleared": R3.event({ type: "cleared", id: e.id, q: e.x, r: -(e.lane || 0) }); break;
   }
   if (e.type === "damage" || e.type === "member" || e.type === "wreck"){ const u = U(e.id), t0 = Math.max(performance.now(), speed === 0 ? 0 : land3[e.id] || 0), lt = lostTxt(e);
@@ -12967,6 +13169,9 @@ function draw3d(now){
     ox.font = "700 12px 'Barlow Condensed', system-ui"; ox.lineWidth = 3; ox.strokeStyle = "rgba(0,0,0,.75)"; ox.fillStyle = col;
     const nm = u.name.toUpperCase(); ox.strokeText(nm, top.x, top.y); ox.fillText(nm, top.x, top.y);
     if (u.members){ const n = u.members.filter(m => !m.dead).length; ox.font = "800 22px 'Barlow Condensed', system-ui"; ox.lineWidth = 4; ox.fillStyle = "#fff"; ox.strokeText(n + "×", top.x, top.y - 15); ox.fillText(n + "×", top.x, top.y - 15); } }
+  if (drn.length || dfx.length){ const hexP = (x, l) => { const w = h3dW(x, -(l || 0), l ? 1 : 0), v = new THREE.Vector3(w.x, (w.y || 0) + 8.5, w.z); const a = pr(v), b = pr(v.clone().setX(v.x + 6.58)); return { x:a.x, y:a.y, d:Math.hypot(b.x - a.x, b.y - a.y) }; };
+    const p0 = hexP(Math.floor(G.len/2), 0), sz = Math.max(26, Math.min(80, p0.d*0.9));
+    drawDroneLayer(ox, { hex: hexP, unit: id => { const rec = H3D.units.get(id); if (!rec) return null; const b = rec.obj.position; return pr(b.clone().setY(b.y + 2.8)); } }, now, sz); }
   for (let i = float3.length - 1; i >= 0; i--){ const f = float3[i], age = (now - f.t0)/1000; if (age > 1.6){ float3.splice(i, 1); continue; } if (age < 0) continue;
     const rec = H3D.units.get(f.id); if (!rec) continue; const b = rec.obj.position, p = pr(b.clone().setY(b.y + 3)), j = 0, sy = (f.slot || 0)*26;
     ox.globalAlpha = Math.min(1, 2*(1.6 - age)); ox.font = `800 ${f.big ? 20 : 15}px 'Barlow Condensed', system-ui`; ox.lineWidth = 4; ox.strokeStyle = "rgba(0,0,0,.8)"; ox.fillStyle = f.col;
@@ -12978,7 +13183,7 @@ requestAnimationFrame(frame);
 
 // ---------- batch sims (no animation)
 $("sim").onclick = () => {
-  const A = teamArr("A"), B = teamArr("B"), doubles = mode === "2v2"; if (!teamList("A").length || !teamList("B").length) return;
+  const A = teamArr("A"), B = teamArr("B"), doubles = mode === "2v2"; if (!playable("A") || !playable("B")) return;
   const N = Math.max(10, Math.min(2000, +$("optN").value || 200)), len = Math.max(14, Math.min(40, +$("optLen").value || 24)), cap = Math.max(5, Math.min(99, +$("optCap").value || 20));
   const out = $("simOut"), res = { A:0, B:0, tie:0, rounds:0, capped:0, per:{} }; let i = 0; const base = Math.floor(Math.random()*1e6);
   $("sim").disabled = true;

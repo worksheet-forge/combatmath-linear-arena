@@ -134,6 +134,13 @@
    "name": "Citadel",
    "tier": "desktop"
   },
+  "data/units/Drone.desktop.js": {
+   "bytes": 25376,
+   "md5": "2b0c8a9b67d5a2814f2c7b8de29a1fe8",
+   "kind": "h3d",
+   "name": "Drone",
+   "tier": "desktop"
+  },
   "data/units/Infantry.desktop.js": {
    "bytes": 1039673,
    "md5": "409a49e5f1a4c2ccea1fbf7711a4dfdd",
@@ -142,8 +149,8 @@
    "tier": "desktop"
   },
   "data/units/_core.desktop.js": {
-   "bytes": 128816,
-   "md5": "77341d7016745abbc5796b6248efe3e0",
+   "bytes": 130017,
+   "md5": "cae991c3248ad60e6d7fc65e4566b8f0",
    "kind": "h3d",
    "name": "_core",
    "tier": "desktop"
@@ -281,6 +288,13 @@
    "name": "Citadel",
    "tier": "mobile"
   },
+  "data/units/Drone.mobile.js": {
+   "bytes": 12888,
+   "md5": "2406ae17a6e4d8c0155f5c6b7410b363",
+   "kind": "h3d",
+   "name": "Drone",
+   "tier": "mobile"
+  },
   "data/units/Infantry.mobile.js": {
    "bytes": 292732,
    "md5": "bb05fddf690a1685bfe5a17919d70f37",
@@ -289,8 +303,8 @@
    "tier": "mobile"
   },
   "data/units/_core.mobile.js": {
-   "bytes": 32207,
-   "md5": "0a188846f26568e08249f7da27928298",
+   "bytes": 32890,
+   "md5": "eed59c947c796661f93c84c90d775141",
    "kind": "h3d",
    "name": "_core",
    "tier": "mobile"

@@ -418,7 +418,7 @@ body:has(#betScreen:not(.hidden)) #bgc{display:none}
 @media(max-width:760px){
  #betScreen .betHeader h1{font-size:24px;gap:7px}#betScreen h1 small{font-size:10px;margin-top:4px}
  #betScreen .betHeader{padding:2px 0 5px}.lasOwner{font-size:10px}
- #betScreen:has(.betSheet:not(.hidden):not([data-sheet="card"])) :is(.lasOwner,h1 i){display:none}
+ #betScreen:has(.betSheet:not(.hidden):not([data-sheet="card"])) :is(.lasOwner,h1 i,.lasPortrait){display:none}
 }
 
 .lasProp{display:flex;align-items:center;justify-content:space-between;gap:6px;border:1px solid #ff7ac6;background:#371937;color:#fff3fe;border-radius:5px;padding:7px;text-align:left;cursor:pointer;font:700 15px/1.15 'Barlow Condensed',system-ui}
@@ -485,7 +485,7 @@ body:has(#betScreen:not(.hidden)) #bgc{display:none}
 /* The three-line wordmark sets the height of the proprietor hologram. */
 .lasPortrait{display:block;width:2.52em;height:2.52em;flex:none;object-fit:contain;filter:drop-shadow(0 0 8px #ffbf6340) drop-shadow(3px 0 6px #fd40ae33)}
 @media(max-width:760px){.lasPortrait{width:2.15em;height:2.15em}}
-@media(max-width:460px){.lasPortrait{display:none}}
+@media(max-width:460px){.lasPortrait{width:2.6em;height:2.6em;margin-left:2px}}   /* Dao 2026-12-18: show Alex on phones too, right of the wordmark */
 
 #banner .betLedger{width:100%;font-variant-numeric:tabular-nums;margin:6px 0 12px}
 #banner .betLedger :is(td,th){font:600 clamp(15px,1.1vw,19px)/1.25 'Barlow Condensed',system-ui;letter-spacing:0;padding:8px 5px;text-align:right;border-bottom:1px solid #bb9ed533}

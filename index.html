@@ -13172,7 +13172,7 @@ function draw3d(now){
     ox.font = "700 12px 'Barlow Condensed', system-ui"; ox.lineWidth = 3; ox.strokeStyle = "rgba(0,0,0,.75)"; ox.fillStyle = col;
     const nm = u.name.toUpperCase(); ox.strokeText(nm, top.x, top.y); ox.fillText(nm, top.x, top.y);
     if (u.members){ const n = u.members.filter(m => !m.dead).length; ox.font = "800 22px 'Barlow Condensed', system-ui"; ox.lineWidth = 4; ox.fillStyle = "#fff"; ox.strokeText(n + "×", top.x, top.y - 15); ox.fillText(n + "×", top.x, top.y - 15); } }
-  if (drn.length || dfx.length){ const hexP = (x, l) => { const w = h3dW(x, -(l || 0), l ? 1 : 0), v = new THREE.Vector3(w.x, (w.y || 0) + 8.5, w.z); const a = pr(v), b = pr(v.clone().setX(v.x + 6.58)); return { x:a.x, y:a.y, d:Math.hypot(b.x - a.x, b.y - a.y) }; };
+  if (drn.length || dfx.length){ const hexP = (x, l) => { const w = h3dW(x, -(l || 0), l ? 1 : 0), v = new THREE.Vector3(w.x, (w.y || 0) + 7, w.z); const a = pr(v), b = pr(v.clone().setX(v.x + 6.58)); return { x:a.x, y:Math.max(46, a.y), d:Math.hypot(b.x - a.x, b.y - a.y) }; };   /* kept inside the view (close desktop camera) */
     const p0 = hexP(Math.floor(G.len/2), 0), sz = Math.max(26, Math.min(80, p0.d*0.9));
     drawDroneLayer(ox, { hex: hexP, unit: id => { const rec = H3D.units.get(id); if (!rec) return null; const b = rec.obj.position; return pr(b.clone().setY(b.y + 2.8)); } }, now, sz); }
   for (let i = float3.length - 1; i >= 0; i--){ const f = float3[i], age = (now - f.t0)/1000; if (age > 1.6){ float3.splice(i, 1); continue; } if (age < 0) continue;

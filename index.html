@@ -13060,6 +13060,9 @@ function pump(now){ if (!G || $("battle").classList.contains("hidden")) return;
     // (Dao, same fix as the game's v1.99 stagger): a wreck / dead Mule / cleared stack waits until the last missile or blow aimed
     // at it has visibly landed (3D missiles fly 1-2.5 s; the queue used to move on after ~1.7 s from the launch)
     { const q = queue[0]; if (use3d && speed !== 0 && (q.type === "wreck" || q.type === "member" || q.type === "cleared") && (land3[q.id] || 0) > now) break; }
+    // (Dao 06:19Z: at 300% units moved before missiles resolved) the renderer flies missiles and drone strikes in real time, not at the
+    // playback speed, so the next activation, move or round waits until every shot in flight has visibly landed
+    { const q = queue[0]; if (use3d && speed !== 0 && /^(activate|move|jump|round|droneAct|end)$/.test(q.type)){ let last = 0; for (const k in land3) if (land3[k] > last) last = land3[k]; if (last > now) break; } }
     cur = queue.shift(); curT0 = now; startEvent(cur);
     if (speed === 0 && cur.type !== "win") { cur = null; continue; }
   }
@@ -13585,6 +13588,7 @@ if (window.parent !== window){
   document.body.appendChild(tb);
   parent.postMessage({ type: "cm-trial-ready" }, "*");
 }
+window.CM_LINE_DBG = () => ({ cur, land3, speed });   /* test hook (playback timing checks) */
 })();
 
 })();

@@ -107,8 +107,8 @@
    "tier": "desktop"
   },
   "data/units/Ravager.desktop.js": {
-   "bytes": 1663992,
-   "md5": "8d4c5d09b592decfc986024dcf6c477e",
+   "bytes": 1682193,
+   "md5": "4145532e583277e6e9f51a5d6fa9e38a",
    "kind": "h3d",
    "name": "Ravager",
    "tier": "desktop"
@@ -261,8 +261,8 @@
    "tier": "mobile"
   },
   "data/units/Ravager.mobile.js": {
-   "bytes": 703164,
-   "md5": "6d37b97e7afeadf13be3ae3f067143b7",
+   "bytes": 701064,
+   "md5": "5c82866cd410085a37b0ecc95a71a0aa",
    "kind": "h3d",
    "name": "Ravager",
    "tier": "mobile"

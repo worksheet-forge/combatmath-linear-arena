@@ -634,7 +634,7 @@ body:has(#betScreen:not(.hidden)) #bgc{display:none}
         <button class="btn hidden" id="betCashOut">CASH OUT DEBTS</button>
         <div class="betCardControls"><button class="btn hidden" id="betNextNight"></button><label>Format <select class="btn" id="betFormat"><option value="1">1v1 · Singles</option><option value="2">2v2 · Doubles</option></select></label><button class="btn" id="betSeason">Start season</button><button class="btn" id="betNewCard">New card</button><label>Replay card code <input id="betCodeInput" maxlength="5" autocomplete="off"></label><button class="btn" id="betLoadCode">Load</button></div><div id="betCodeError" role="alert"></div>
         <details><summary>Casino regulars · Records</summary><div id="betStandings"></div></details>
-        <p class="betFootnote">Arena game v2.77 · render ff002b79 · Betting R27 · Fictional credits · Season starts at 250 cr. <span id="betTerms"></span> Loading a code starts a new card in the selected format.</p></div>
+        <p class="betFootnote">Arena game v2.81 · render ff002b79 · Betting R27 · Fictional credits · Season starts at 250 cr. <span id="betTerms"></span> Loading a code starts a new card in the selected format.</p></div>
     </section>
     <section data-sheet="bettor" class="betSheet hidden"><div class="betPanel betBettor" id="betBettor"></div><div id="betDots" class="betDots"></div></section>
     <section data-sheet="pilots" class="betSheet hidden"><div class="betTwo" id="betPilots"></div></section>
@@ -11363,6 +11363,7 @@ const MUSIC = (() => {
     const g = ctx.createGain(); g.gain.value = 0.0025; s.connect(bp); bp.connect(g); g.connect(bus); s.start(); hiss = s;
   }
   function schedule(){
+    if (nextBar < ctx.currentTime - 0.25){ const k = Math.ceil((ctx.currentTime + 0.05 - nextBar)/BARLEN); nextBar += k*BARLEN; bar += k; }   // v2.81 (Dao: iPhone alarm fix): after a stall, carry on from where the song is now, no burst of missed bars
     while (nextBar < ctx.currentTime + 1.5){
       const t = nextBar, b = bar, lb = b % LOOP, ch = CHORDS[lb];
       pad(ch, t); bass(ch, t); drums(t, b);
@@ -11635,6 +11636,7 @@ const NIGHTCITY = (() => {
       HOOK.forEach(([bt, m]) => lb === 4 && bell(m, t + bt * BEAT, 0.035, 0.3));
   }
   function schedule(horizon = 1.5){
+    if (nextBar < ctx.currentTime - 0.25){ const k = Math.ceil((ctx.currentTime + 0.05 - nextBar)/BARLEN); nextBar += k*BARLEN; bar += k; }   // v2.81 (Dao: iPhone alarm fix): after a stall, carry on from where the song is now, no burst of missed bars
     while (nextBar < ctx.currentTime + horizon){ playBar(nextBar, bar); nextBar += BARLEN; bar++; }
   }
   function start(c){
@@ -11923,6 +11925,7 @@ const ARENA = (() => {
     }
   }
   function schedule(horizon = 1.5){
+    if (nextBar < ctx.currentTime - 0.25){ const k = Math.ceil((ctx.currentTime + 0.05 - nextBar)/BARLEN); nextBar += k*BARLEN; bar += k; }   // v2.81 (Dao: iPhone alarm fix): after a stall, carry on from where the song is now, no burst of missed bars
     while (nextBar < ctx.currentTime + horizon){ playBar(nextBar, bar); nextBar += BARLEN; bar++; }
   }
   function start(c){
@@ -12183,6 +12186,7 @@ const BETTING = (() => {
     }
   }
   function schedule(horizon = 1.5){
+    if (nextBar < ctx.currentTime - 0.25){ const k = Math.ceil((ctx.currentTime + 0.05 - nextBar)/BARLEN); nextBar += k*BARLEN; bar += k; }   // v2.81 (Dao: iPhone alarm fix): after a stall, carry on from where the song is now, no burst of missed bars
     while (nextBar < ctx.currentTime + horizon){ playBar(nextBar, bar); nextBar += BARLEN; bar++; }
   }
   function start(c){
@@ -12258,11 +12262,27 @@ window.CMAudioHeal = { install(o){
   window.addEventListener("pageshow", () => { probe = null; heal("pageshow"); });
   window.addEventListener("focus", () => heal("focus"));
   for (const ev of ["touchend", "click", "keydown"]) window.addEventListener(ev, () => heal("tap"), { capture:true, passive:true });
-  const status = () => ({ ...stats, state: SFX.ctx ? SFX.ctx.state : "none", time: SFX.ctx ? +SFX.ctx.currentTime.toFixed(2) : null, effects: o.effectsOn(), music: o.musicOn(), musicPlaying: hasMusic ? MUSIC.playing : false });
+  // (5) v2.81 (Dao 2026-12-19, same scheme as MathWorksheets): the iPhone silent switch mutes web audio unless the page plays as
+  //     media. iOS 17+: navigator.audioSession.type = "playback". Older iOS: a looping silent <audio> started by a tap does the
+  //     same. Side effect, as with any media playback: starting sound may pause another app's music. Off when both switches are off.
+  const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  let loopEl = null;
+  function session(){
+    const want = wantSound();
+    try { if (navigator.audioSession){ const t = want ? "playback" : "auto"; if (navigator.audioSession.type !== t) navigator.audioSession.type = t; return; } } catch(_){}
+    if (!isIOS) return;
+    if (!want){ if (loopEl && !loopEl.paused) loopEl.pause(); return; }
+    if (!loopEl){ loopEl = new Audio("data:audio/wav;base64,UklGRvQHAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YdAHAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA=="); loopEl.loop = true; loopEl.preload = "auto"; loopEl.setAttribute("playsinline", ""); loopEl.setAttribute("x-webkit-airplay", "deny"); }
+    if (loopEl.paused){ const p = loopEl.play(); if (p && p.catch) p.catch(() => {}); }
+  }
+  session();
+  for (const ev of ["touchend", "click", "keydown"]){ window.addEventListener(ev, session, { capture:true, passive:true }); window.addEventListener(ev, session, { passive:true }); }   // bubble too: sees a switch the tap just turned on
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) session(); });
+  const status = () => ({ ...stats, session: navigator.audioSession ? navigator.audioSession.type : isIOS ? (loopEl && !loopEl.paused ? "silent loop" : "none") : "n/a", state: SFX.ctx ? SFX.ctx.state : "none", time: SFX.ctx ? +SFX.ctx.currentTime.toFixed(2) : null, effects: o.effectsOn(), music: o.musicOn(), musicPlaying: hasMusic ? MUSIC.playing : false });
   window.CM_AUDIO = { status, heal: () => heal("manual", true), rebuild: () => { lastBuild = 0; rebuild("manual"); },
     simulateStuck: () => { const c = SFX.ctx; if (!c) return false; Object.defineProperty(c, "state", { get: () => "interrupted", configurable: true }); c.resume = () => Promise.reject(new Error("stuck (simulated)")); return true; },
     simulateFrozen: () => { const c = SFX.ctx; if (!c) return false; const t = c.currentTime; Object.defineProperty(c, "currentTime", { get: () => t, configurable: true }); Object.defineProperty(c, "state", { get: () => "running", configurable: true }); return true; } };
-  return { heal, status };
+  return { heal, status, session };
 } };
 
 </script>

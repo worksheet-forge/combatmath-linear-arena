@@ -162,6 +162,27 @@
    "name": "Desolator",
    "tier": "desktop"
   },
+  "data/units/P_Defender.desktop.js": {
+   "bytes": 475817,
+   "md5": "1540637880bf8d3765ca05a22939d692",
+   "kind": "h3d",
+   "name": "P_Defender",
+   "tier": "desktop"
+  },
+  "data/units/P_Dreadnought.desktop.js": {
+   "bytes": 536353,
+   "md5": "9c7fd913af9d766dd6f0034621841a93",
+   "kind": "h3d",
+   "name": "P_Dreadnought",
+   "tier": "desktop"
+  },
+  "data/units/P_Desolator.desktop.js": {
+   "bytes": 570450,
+   "md5": "c4fda3d60e49524f87a2a7f9224c914a",
+   "kind": "h3d",
+   "name": "P_Desolator",
+   "tier": "desktop"
+  },
   "data/units/Infantry.desktop.js": {
    "bytes": 1039673,
    "md5": "409a49e5f1a4c2ccea1fbf7711a4dfdd",
@@ -170,8 +191,8 @@
    "tier": "desktop"
   },
   "data/units/_core.desktop.js": {
-   "bytes": 130418,
-   "md5": "988e5e4c21bf8ef329b877d098831c9e",
+   "bytes": 131699,
+   "md5": "6c3a667bc16fc94e00f8df75240e86b0",
    "kind": "h3d",
    "name": "_core",
    "tier": "desktop"
@@ -337,6 +358,27 @@
    "name": "Desolator",
    "tier": "mobile"
   },
+  "data/units/P_Defender.mobile.js": {
+   "bytes": 181585,
+   "md5": "ce0189175e3e32c63d2205ba40980ad1",
+   "kind": "h3d",
+   "name": "P_Defender",
+   "tier": "mobile"
+  },
+  "data/units/P_Dreadnought.mobile.js": {
+   "bytes": 193025,
+   "md5": "e146c21776d942a82041e5cbf3e4e401",
+   "kind": "h3d",
+   "name": "P_Dreadnought",
+   "tier": "mobile"
+  },
+  "data/units/P_Desolator.mobile.js": {
+   "bytes": 211886,
+   "md5": "c92cab0882baa1ba0ca9dee54393b064",
+   "kind": "h3d",
+   "name": "P_Desolator",
+   "tier": "mobile"
+  },
   "data/units/Infantry.mobile.js": {
    "bytes": 292732,
    "md5": "bb05fddf690a1685bfe5a17919d70f37",
@@ -345,8 +387,8 @@
    "tier": "mobile"
   },
   "data/units/_core.mobile.js": {
-   "bytes": 33291,
-   "md5": "15f6ccbc80be9cb3d9a3aae824aa8b68",
+   "bytes": 34572,
+   "md5": "d495923336fd41d3b5ef03fdc4e69caa",
    "kind": "h3d",
    "name": "_core",
    "tier": "mobile"

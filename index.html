@@ -634,7 +634,7 @@ body:has(#betScreen:not(.hidden)) #bgc{display:none}
         <button class="btn hidden" id="betCashOut">CASH OUT DEBTS</button>
         <div class="betCardControls"><button class="btn hidden" id="betNextNight"></button><label>Format <select class="btn" id="betFormat"><option value="1">1v1 · Singles</option><option value="2">2v2 · Doubles</option></select></label><button class="btn" id="betSeason">Start season</button><button class="btn" id="betNewCard">New card</button><label>Replay card code <input id="betCodeInput" maxlength="5" autocomplete="off"></label><button class="btn" id="betLoadCode">Load</button></div><div id="betCodeError" role="alert"></div>
         <details><summary>Casino regulars · Records</summary><div id="betStandings"></div></details>
-        <p class="betFootnote">Arena game v2.89 · render c5aa0c42 · Betting R27 · Fictional credits · Season starts at 250 cr. <span id="betTerms"></span> Loading a code starts a new card in the selected format.</p></div>
+        <p class="betFootnote">Arena game v2.91 · render 9e52001d · Betting R27 · Fictional credits · Season starts at 250 cr. <span id="betTerms"></span> Loading a code starts a new card in the selected format.</p></div>
     </section>
     <section data-sheet="bettor" class="betSheet hidden"><div class="betPanel betBettor" id="betBettor"></div><div id="betDots" class="betDots"></div></section>
     <section data-sheet="pilots" class="betSheet hidden"><div class="betTwo" id="betPilots"></div></section>
@@ -664,7 +664,7 @@ body:has(#betScreen:not(.hidden)) #bgc{display:none}
   <div id="banner" class="panel hidden"></div>
 </div>
 <!--GAME3D-->
-<script>window.CM_RENDER_VERSION = "c5aa0c42";</script>
+<script>window.CM_RENDER_VERSION = "9e52001d";</script>
 <script>
 // =================== CombatMath hex geometry (module split step 3, 2026-12-16) ===================
 // Hex grid math and the 2D view constants, shared by the board engine, the renderers (low2d, lowflat, lit2d, high3d),
@@ -10431,6 +10431,10 @@ function h3dMuzzle(id, mount, idx = 0){
   const g = (mount === "la" || mount === "ra") && U.arms && U.arms[mount] ? U.arms[mount].g : mount === "back" && U.turret ? U.turret : b;
   return g.localToWorld(new THREE.Vector3(v[0], v[1], v[2]));
 }
+function h3dTankBore(id, i){   /* East twin railguns: muzzles.back holds one point per barrel (turret frame); shots alternate */
+  const Mo = h3dModel(id), r = h3dRec(id); if (!Mo || !r || !Mo.muz) return null; const v = Mo.muz.back, U = r.obj.children[0].userData;
+  if (!Array.isArray(v) || !Array.isArray(v[0]) || !U.turret) return h3dMuzzle(id, "back"); const q = v[i % v.length]; return U.turret.localToWorld(new THREE.Vector3(q[0], q[1], q[2]));
+}
 function h3dForward(id){ const r = h3dRec(id); if (!r) return new THREE.Vector3(1, 0, 0); return new THREE.Vector3(1, 0, 0).applyQuaternion(r.obj.quaternion); }
 // a point on the target's surface: cast from `from` toward an aim point (a hit location's centre, or the torso)
 const H3D_RAY = new THREE.Raycaster();
@@ -10559,18 +10563,40 @@ function h3dEventNow(e, P){
       }
       impactAt(0.2); if (D) h3dDamageFx(D, null, 0.2); return;
     }
-    if (/Cannon|\dmm|\bGun\b/.test(e.weapon) || (h3dIsTank(U) && !/Machine|MG/.test(e.weapon))){   /* tank main gun (Dao 2026-12-18): heavy blast, fast shell tracer, HE-style hit */
-      const fwd = aim.clone().sub(a).normalize(), s = e.hit ? h3dSurface(to, a, aim) : null, b = s ? s.p : h3dMissPoint(a, aim), fl = Math.min(0.22, 0.05 + a.distanceTo(b)/600);
+    if (/Cannon|\dmm|\bGun\b/.test(e.weapon) || (h3dIsTank(U) && !/Machine|MG/.test(e.weapon))){   /* tank main gun (Dao 2026-12-18; 2026-12-20: East = railgun, West = cannon) */
       const big = /12\dmm|Desolator/.test(e.weapon + (U.name || "")) ? 1.3 : /Dreadnought/.test(U.name || "") ? 1.15 : 1;
-      h3dAdd({ kind:"muzzle", p: a.clone(), dir: fwd, col:[1, 0.78, 0.42], size: 3.4*big, dur: 0.11, light: 12 });
-      h3dSmoke(a.clone().addScaledVector(fwd, 0.4), 6, 1.2*big, 1.8, 0.02, 0.35, 2.2, 0x9a948a);
+      if (/^P_/.test(h3dMN(U) || "")){   /* East twin railguns: an instant straight bolt, a pale ionised trail that hangs, a hard kinetic hit */
+        H3D.rgI = H3D.rgI || {}; const c = H3D.rgI[from], now = h3dNow(), bi = c && now - c.t < 2.5 ? c.i + 1 : 0; H3D.rgI[from] = { i: bi, t: now };
+        const a2 = h3dTankBore(from, bi) || a, fwd = aim.clone().sub(a2).normalize(), s = e.hit ? h3dSurface(to, a2, aim) : null, b = s ? s.p : h3dMissPoint(a2, aim), CH = 0.07;
+        h3dAdd({ kind:"charge", p: a2.clone(), col:[0.45, 0.7, 1], dur: CH, size: 0.5*big });
+        h3dAdd({ kind:"rail", a: a2.clone(), b: b.clone(), w: 0.07*big, dur: 1.5, bolt: 0.13, delay: CH });
+        h3dAdd({ kind:"muzzle", p: a2.clone(), dir: fwd, col:[0.6, 0.8, 1], size: 2.2*big, dur: 0.1, light: 10, delay: CH });
+        if (H3D.q === "max"){ const L = a2.distanceTo(b), n = Math.min(8, Math.max(2, Math.round(L/5)));   /* the trail breaks up into faint smoke */
+          for (let i = 1; i <= n; i++) h3dSmoke(a2.clone().lerp(b, i/(n + 1)), 1, 0.45, 1.8, CH + 0.12, 0.12, 0.8, 0xb4c2d0); }
+        h3dSmoke(a2.clone().addScaledVector(fwd, 0.5), 2, 0.6*big, 1.2, CH, 0.18, 1.2, 0xa8b2bc);
+        setTimeout(() => h3dShake(0.04*big), CH*1000);
+        const t = CH + 0.02; impactAt(t); if (D) h3dDamageFx(D, s, t);
+        if (s){ h3dFlash(s.p, [0.7, 0.85, 1], 2.0*big, 0.12, 9, t); h3dSparks(s.p, 30, [0.8, 0.9, 1], 14, 0.45, t, s.n, 1.0); h3dSparks(s.p, 16, [1, 0.7, 0.35], 8, 0.7, t, s.n, 1.4);
+          h3dAdd({ kind:"fireball", p: s.p.clone(), size: 0.9*big, dur: 0.35, delay: t }); if (!D) h3dSpall(s.p, s.n, 10, t, 1.2);
+          h3dSmoke(s.p, 4, 1.1, 2.0, t + 0.05, 0.35, 2.2); h3dAdd({ kind:"shock", p: s.p.clone(), dur: 0.3, delay: t, size: 1.2 }); setTimeout(() => h3dShake(0.06*big), t*1000); }
+        else { h3dFlash(b.clone().setY(b.y + 0.3), [0.7, 0.85, 1], 1.6, 0.1, 6, t); h3dAdd({ kind:"dirt", p: b, dur: 1.4, delay: t, n: 22, big: 1.6 });
+          h3dDecal(b, 1.6, 0.8, 1, t); h3dSmoke(b, 4, 1.4, 2.0, t + 0.05, 0.4, 2.4, 0x4a4136); }
+        return;
+      }
+      /* West cannon: big flash, muzzle-brake side puffs, a visible shell with a short streak, HE-style hit */
+      const fwd = aim.clone().sub(a).normalize(), s = e.hit ? h3dSurface(to, a, aim) : null, b = s ? s.p : h3dMissPoint(a, aim), fl = Math.min(0.32, 0.1 + a.distanceTo(b)/300);
+      const side = new THREE.Vector3(-fwd.z, 0, fwd.x).normalize();
+      h3dAdd({ kind:"muzzle", p: a.clone(), dir: fwd, col:[1, 0.78, 0.42], size: 3.6*big, dur: 0.12, light: 14 });
+      h3dFlash(a.clone().addScaledVector(fwd, 0.4), [1, 0.9, 0.7], 1.6*big, 0.06, 0);
+      h3dSmoke(a.clone().addScaledVector(fwd, 0.6), 7, 1.3*big, 2.4, 0.02, 0.35, 1.6, 0x9a948a);
+      for (const sg of [-1, 1]) h3dSmoke(a.clone().addScaledVector(side, 0.5*sg).addScaledVector(fwd, -0.1), 3, 0.9*big, 1.8, 0.02, 0.3, 1.0, 0x9a948a);   /* muzzle brake */
       { const r = h3dRec(from); if (r){ const g0 = r.obj.position.clone(); h3dAdd({ kind:"dirt", p: g0.addScaledVector(fwd, 2.6).setY(h3dGround(g0.x, g0.z)), dur: 0.9, n: 14, big: 1.3 }); } }   /* the blast kicks up the ground in front */
-      h3dAdd({ kind:"tracer", a: a.clone(), b, dur: fl + 0.05, col:[1, 0.85, 0.55] });
-      setTimeout(() => h3dShake(0.05*big), 0);
+      h3dAdd({ kind:"shell", a: a.clone(), b, dur: fl, w: 0.05*big });
+      setTimeout(() => h3dShake(0.06*big), 0);
       impactAt(fl); if (D) h3dDamageFx(D, s, fl);
-      if (s){ h3dAdd({ kind:"fireball", p: s.p.clone(), size: 1.5*big, dur: 0.5, delay: fl }); h3dSparks(s.p, 22, [1, 0.7, 0.35], 10, 0.6, fl, s.n, 1.3);
-        if (!D) h3dSpall(s.p, s.n, 8, fl, 1.1); h3dSmoke(s.p, 4, 1.3, 2.0, fl + 0.05, 0.4, 2.4); h3dAdd({ kind:"shock", p: s.p.clone(), dur: 0.3, delay: fl }); }
-      else { h3dAdd({ kind:"fireball", p: b.clone().setY(b.y + 0.3), size: 1.5*big, dur: 0.5, delay: fl }); h3dAdd({ kind:"dirt", p: b, dur: 1.3, delay: fl, n: 18, big: 1.4 });
+      if (s){ h3dAdd({ kind:"fireball", p: s.p.clone(), size: 1.7*big, dur: 0.55, delay: fl }); h3dSparks(s.p, 22, [1, 0.7, 0.35], 10, 0.6, fl, s.n, 1.3);
+        if (!D) h3dSpall(s.p, s.n, 8, fl, 1.1); h3dSmoke(s.p, 5, 1.4, 2.4, fl + 0.05, 0.45, 2.4); h3dAdd({ kind:"shock", p: s.p.clone(), dur: 0.3, delay: fl }); }
+      else { h3dAdd({ kind:"fireball", p: b.clone().setY(b.y + 0.3), size: 1.7*big, dur: 0.55, delay: fl }); h3dAdd({ kind:"dirt", p: b, dur: 1.3, delay: fl, n: 18, big: 1.4 });
         h3dDecal(b, 1.8, 0.9, 1, fl); h3dSmoke(b, 4, 1.4, 2.0, fl + 0.05, 0.4, 2.4, 0x4a4136); }
       return;
     }
@@ -10744,6 +10770,12 @@ function h3dFxFrame(scene, t){
     if (f.kind === "scorch"){ const e = Math.pow(1 - k, 1.5); flat(f.p, f.col, 0.8*e, (f.size || 0.8)*(0.7 + 0.3*Math.min(1, age*6))); flat(f.p, [0.08, 0.07, 0.06], 0.55*Math.min(1, age*4)*(1 - k*k), (f.size || 0.8)*1.2, false); }
     if (f.kind === "muzzle"){ const e = 1 - k; glow(f.p.clone().addScaledVector(f.dir, 0.2), f.col, e, f.size); glow(f.p.clone().addScaledVector(f.dir, 0.5), f.col, 0.6*e, f.size*0.6);
       lights.push({ p: f.p, c: f.col, i: f.light*e, d: 5 }); }
+    if (f.kind === "rail"){ const bolt = age < f.bolt, e = bolt ? 1 : Math.pow(1 - (age - f.bolt)/(f.dur - f.bolt), 1.6);   /* railgun: white-blue bolt, then a fading trail that widens */
+      const g = h3dBeam(f.a, f.b, bolt ? [0.5, 0.72, 1] : [0.45, 0.62, 0.9], bolt ? f.w*(0.8 - 0.3*age/f.bolt) : f.w*(0.3 + 1.2*k), f.dur);
+      g.children.forEach(c => c.material.opacity *= bolt ? 0.75 : 0.45*e); G.add(g);
+      if (bolt){ glow(f.a, [0.5, 0.75, 1], 0.8, 0.9); glow(f.b, [0.7, 0.85, 1], 1, 1.4); lights.push({ p: f.a.clone().lerp(f.b, 0.5), c:[0.5, 0.7, 1], i: 10, d: 16 }); } }
+    if (f.kind === "shell"){ const h = Math.min(1, k), p = f.a.clone().lerp(f.b, h), L = f.a.distanceTo(f.b), q = f.a.clone().lerp(f.b, Math.max(0, h - 3.5/Math.max(L, 0.1)));   /* cannon shell: hot slug + short streak */
+      G.add(h3dBeam(q, p, [1, 0.75, 0.4], f.w, f.dur)); glow(p, [1, 0.85, 0.6], 1, 0.7); lights.push({ p, c:[1, 0.7, 0.4], i: 3, d: 5 }); }
     if (f.kind === "tracer"){ const h = Math.min(1, k*1.3), tt = Math.max(0, h - 0.3), a = f.a.clone().lerp(f.b, tt), b = f.a.clone().lerp(f.b, h); G.add(h3dBeam(a, b, f.col, 0.035, f.dur)); }
     if (f.kind === "casing"){ const p = f.p.clone().addScaledVector(f.v, age); p.y -= 0.5*H3D_G*age*age; const gy = h3dGround(p.x, p.z); if (p.y < gy) p.y = gy + 0.02;
       const m = new THREE.Mesh(R.cas, R.casMat); m.position.copy(p); m.rotation.set(age*20, age*13, 0); G.add(m); }

@@ -634,7 +634,7 @@ body:has(#betScreen:not(.hidden)) #bgc{display:none}
         <button class="btn hidden" id="betCashOut">CASH OUT DEBTS</button>
         <div class="betCardControls"><button class="btn hidden" id="betNextNight"></button><label>Format <select class="btn" id="betFormat"><option value="1">1v1 · Singles</option><option value="2">2v2 · Doubles</option></select></label><button class="btn" id="betSeason">Start season</button><button class="btn" id="betNewCard">New card</button><label>Replay card code <input id="betCodeInput" maxlength="5" autocomplete="off"></label><button class="btn" id="betLoadCode">Load</button></div><div id="betCodeError" role="alert"></div>
         <details><summary>Casino regulars · Records</summary><div id="betStandings"></div></details>
-        <p class="betFootnote">Arena game v2.99 · render 28ca2813 · Betting R27 · Fictional credits · Season starts at 250 cr. <span id="betTerms"></span> Loading a code starts a new card in the selected format.</p></div>
+        <p class="betFootnote">Arena game v3.00 · render c92b76ba · Betting R27 · Fictional credits · Season starts at 250 cr. <span id="betTerms"></span> Loading a code starts a new card in the selected format.</p></div>
     </section>
     <section data-sheet="bettor" class="betSheet hidden"><div class="betPanel betBettor" id="betBettor"></div><div id="betDots" class="betDots"></div></section>
     <section data-sheet="pilots" class="betSheet hidden"><div class="betTwo" id="betPilots"></div></section>
@@ -664,7 +664,7 @@ body:has(#betScreen:not(.hidden)) #bgc{display:none}
   <div id="banner" class="panel hidden"></div>
 </div>
 <!--GAME3D-->
-<script>window.CM_RENDER_VERSION = "28ca2813";</script>
+<script>window.CM_RENDER_VERSION = "c92b76ba";</script>
 <script>
 // =================== CombatMath hex geometry (module split step 3, 2026-12-16) ===================
 // Hex grid math and the 2D view constants, shared by the board engine, the renderers (low2d, lowflat, lit2d, high3d),
@@ -7389,7 +7389,7 @@ function h3dAimWait(e){
 }
 function h3dAimPrime(e){            /* start the swing now (all mounts carrying the weapon) and say how long the shot must wait */
   const W = h3dAimWait(e); if (!(W > 0) && !(H3D.aims && H3D.aims.has(e.from ?? e.id))) return 0;
-  const from = e.from ?? e.id, ms = e.type === "missile" ? ["back"] : e.mount ? [e.mount] : h3dMounts(from, e.to, e.weapon);   /* step 3: engines name the mount */ if (!ms.length) return 0;
+  const from = e.from ?? e.id, ms = e.mount ? [e.mount] : e.type === "missile" ? ["back"] : h3dMounts(from, e.to, e.weapon);   /* step 3: engines name the mount */ if (!ms.length) return 0;
   for (const m of ms) h3dAimStart(from, e.to, m, false);
   return W;
 }
@@ -7417,7 +7417,7 @@ function h3dAimPose(rec, A, w){
       const dx = lt.x - p.x, dz = lt.z - p.z, yaw = cl(Math.atan2(-dz, dx), C.yaw), pitch = cl(Math.atan2(lt.y - my, Math.hypot(dx, dz)), C.pitch);
       qy.setFromAxisAngle(Y, yaw*w); qz.setFromAxisAngle(Z, pitch*w); G.g.quaternion.copy(qy).multiply(qz);
       G.g.position.copy(p).sub(p.clone().applyQuaternion(G.g.quaternion));
-    } else if (m === "back" && U.turret && U.aim.turret){
+    } else if ((m === "back" || m === "bk2") && U.turret && U.aim.turret){   /* bk2 = second station of the twin back mount, same turntable */
       const t = U.aim.turret, p = new THREE.Vector3(t[0], t[1], t[2]), yaw = cl(Math.atan2(-(lt.z - p.z), lt.x - p.x), C.tyaw);
       U.turret.quaternion.setFromAxisAngle(Y, yaw*w); U.turret.position.copy(p).sub(p.clone().applyQuaternion(U.turret.quaternion));
     }
@@ -10560,9 +10560,12 @@ function h3dPickMount(id, to, weapon){
 function h3dMuzzle(id, mount, idx = 0){
   const Mo = h3dModel(id), b = h3dBody(id); if (!Mo || !b) return null;
   if (Mo.tank && !String(mount).startsWith("melee")) mount = mount === "mg" || mount === "la" ? "mg" : "gun";   /* game v2.68: la = MG, back = main gun */
-  let v = Mo.muz[mount]; if (!v) return null; if (Array.isArray(v[0])) v = v[idx % v.length];
+  let v = Mo.muz[mount];
+  if (mount === "bk2" && !v && Mo.muz.back) v = Array.isArray(Mo.muz.back[0]) ? [Mo.muz.back[Mo.muz.back.length - 1]] : Mo.muz.back;   /* twin back mount, second station (game v2.96 bk2) */
+  else if (mount === "back" && Mo.muz.bk2 && Array.isArray(v) && Array.isArray(v[0])) v = [v[0]];       /* twin mount: "back" is the left station only */
+  if (!v) return null; if (Array.isArray(v[0])) v = v[idx % v.length];
   const U = h3dRec(id).obj.children[0].userData, tk = Mo.tank && U.turret ? U.turret : null; if (tk) return tk.localToWorld(new THREE.Vector3(v[0], v[1], v[2]));
-  const g = (mount === "la" || mount === "ra") && U.arms && U.arms[mount] ? U.arms[mount].g : mount === "back" && U.turret ? U.turret : b;
+  const g = (mount === "la" || mount === "ra") && U.arms && U.arms[mount] ? U.arms[mount].g : (mount === "back" || mount === "bk2") && U.turret ? U.turret : b;
   return g.localToWorld(new THREE.Vector3(v[0], v[1], v[2]));
 }
 function h3dTankBore(id, i){   /* East twin railguns: muzzles.back holds one point per barrel (turret frame); shots alternate */
@@ -10697,6 +10700,26 @@ function h3dEventNow(e, P){
       }
       impactAt(0.2); if (D) h3dDamageFx(D, null, 0.2); return;
     }
+    if (/30mm/.test(e.weapon) && !h3dIsTank(U)){
+      /* 30mm Cannon (Dao 2026-12-20 22:36Z): between the MG and the West tank cannon. One event = one round = one damage instance
+         (engine pellets): a sharp flash with muzzle-brake puffs, a fast glowing round with a short streak, a big casing, and a small
+         HE burst where it lands. Rounds of one burst follow each other at a steady cadence. Both sides use the same look. */
+      const n = e.pellet || 0, d = 0.17*n, fwd = aim.clone().sub(a).normalize(), side = new THREE.Vector3(-fwd.z, 0, fwd.x).normalize();
+      const s = e.hit ? h3dSurface(to, a, aim.clone().add(new THREE.Vector3((Math.random() - .5)*0.5, (Math.random() - .5)*0.4, (Math.random() - .5)*0.5))) : null;
+      const b = s ? s.p : h3dMissPoint(a, aim), fl = Math.min(0.2, 0.06 + a.distanceTo(b)/400);
+      h3dAdd({ kind:"muzzle", p: a.clone(), dir: fwd, col:[1, 0.78, 0.4], size: 1.6, dur: 0.08, light: 6, delay: d });
+      for (const sg of [-1, 1]) h3dSmoke(a.clone().addScaledVector(side, 0.3*sg), 1, 0.45, 1.2, d + 0.01, 0.2, 0.8, 0x9a948a);   /* muzzle brake */
+      h3dSmoke(a.clone().addScaledVector(fwd, 0.4), 2, 0.6, 1.5, d + 0.02, 0.25, 1.0, 0x9a948a);
+      h3dAdd({ kind:"shell", a: a.clone(), b, dur: fl, w: 0.03, gs: 0.6, delay: d });
+      h3dAdd({ kind:"casing", p: a.clone().addScaledVector(fwd, -0.9), v: side.clone().multiplyScalar(-(2 + Math.random())).add(new THREE.Vector3(0, 2.5 + Math.random(), 0)), dur: 1.5, delay: d, big: 1.6 });
+      setTimeout(() => h3dShake(0.018), d*1000);
+      const t = d + fl; impactAt(t); if (D) h3dDamageFx(D, s, t);
+      if (s){ h3dAdd({ kind:"fireball", p: s.p.clone(), size: 0.55, dur: 0.25, delay: t }); h3dFlash(s.p, [1, 0.8, 0.5], 0.7, 0.07, 3, t);
+        h3dSparks(s.p, 14, [1, 0.75, 0.4], 8, 0.45, t, s.n, 1.1); h3dSmoke(s.p, 2, 0.7, 1.6, t + 0.04, 0.3, 1.6); }
+      else { h3dAdd({ kind:"fireball", p: b.clone().setY(b.y + 0.2), size: 0.5, dur: 0.25, delay: t }); h3dAdd({ kind:"dirt", p: b, dur: 0.9, delay: t, n: 10, big: 1.0 });
+        h3dDecal(b, 0.7, 0.6, 1, t); h3dSmoke(b, 2, 0.8, 1.6, t + 0.04, 0.3, 1.6, 0x4a4136); }
+      return;
+    }
     if (/Cannon|\dmm|\bGun\b/.test(e.weapon) || (h3dIsTank(U) && !/Machine|MG/.test(e.weapon))){   /* tank main gun (Dao 2026-12-18; 2026-12-20: East = railgun, West = cannon) */
       const big = /12\dmm|Desolator/.test(e.weapon + (U.name || "")) ? 1.3 : /Dreadnought/.test(U.name || "") ? 1.15 : 1;
       if (/^P_/.test(h3dMN(U) || "")){   /* East twin railguns: an instant straight bolt, a pale ionised trail that hangs, a hard kinetic hit */
@@ -10747,8 +10770,9 @@ function h3dEventNow(e, P){
   }
   if (e.type === "missile" && U && T){
     const kk = from + "|" + Math.floor(performance.now()/50); H3D.mt = H3D.mt || new Map(); const i = H3D.mt.get(kk) || 0; H3D.mt.set(kk, i + 1); if (H3D.mt.size > 50) H3D.mt.clear();
-    if (i === 0){ H3D.anims = H3D.anims || new Map(); H3D.anims.set("k:" + from, { t0: h3dNow(), mount: "back" }); h3dAimStart(from, to, "back"); }
-    const a = h3dMuzzle(from, "back", i) || h3dCentre(from, 4.5), aim = hitAim(), d = i*0.18;
+    const mm = U.inf ? "back" : e.mount || "back";   /* Missile 1/2 (game v2.96) ride the arms or either twin station: launch from the mount that fired */
+    if (i === 0){ H3D.anims = H3D.anims || new Map(); H3D.anims.set("k:" + from, { t0: h3dNow(), mount: mm }); h3dAimStart(from, to, mm); }
+    const a = h3dMuzzle(from, mm, i) || h3dMuzzle(from, "back", i) || h3dCentre(from, 4.5), aim = hitAim(), d = i*0.18;
     const s = e.hit ? h3dSurface(to, a, aim) : null, b = s ? s.p : h3dMissPoint(a, aim), fwd = h3dForward(from);
     const L = a.distanceTo(b), fl = 1.0 + L/55;
     /* Dao (2026-12-14): a "real" ground attack missile in three legs, not one arc. 1 fire out: a hard straight boost up and toward the target.
@@ -10909,10 +10933,10 @@ function h3dFxFrame(scene, t){
       g.children.forEach(c => c.material.opacity *= bolt ? 0.75 : 0.45*e); G.add(g);
       if (bolt){ glow(f.a, [0.5, 0.75, 1], 0.8, 0.9); glow(f.b, [0.7, 0.85, 1], 1, 1.4); lights.push({ p: f.a.clone().lerp(f.b, 0.5), c:[0.5, 0.7, 1], i: 10, d: 16 }); } }
     if (f.kind === "shell"){ const h = Math.min(1, k), p = f.a.clone().lerp(f.b, h), L = f.a.distanceTo(f.b), q = f.a.clone().lerp(f.b, Math.max(0, h - 3.5/Math.max(L, 0.1)));   /* cannon shell: hot slug + short streak */
-      G.add(h3dBeam(q, p, [1, 0.75, 0.4], f.w, f.dur)); glow(p, [1, 0.85, 0.6], 1, 0.7); lights.push({ p, c:[1, 0.7, 0.4], i: 3, d: 5 }); }
+      G.add(h3dBeam(q, p, [1, 0.75, 0.4], f.w, f.dur)); glow(p, [1, 0.85, 0.6], f.gs || 1, 0.7); lights.push({ p, c:[1, 0.7, 0.4], i: 3*(f.gs || 1), d: 5 }); }
     if (f.kind === "tracer"){ const h = Math.min(1, k*1.3), tt = Math.max(0, h - 0.3), a = f.a.clone().lerp(f.b, tt), b = f.a.clone().lerp(f.b, h); G.add(h3dBeam(a, b, f.col, 0.035, f.dur)); }
     if (f.kind === "casing"){ const p = f.p.clone().addScaledVector(f.v, age); p.y -= 0.5*H3D_G*age*age; const gy = h3dGround(p.x, p.z); if (p.y < gy) p.y = gy + 0.02;
-      const m = new THREE.Mesh(R.cas, R.casMat); m.position.copy(p); m.rotation.set(age*20, age*13, 0); G.add(m); }
+      const m = new THREE.Mesh(R.cas, R.casMat); m.position.copy(p); m.rotation.set(age*20, age*13, 0); if (f.big) m.scale.setScalar(f.big); G.add(m); }
     if (f.kind === "flame"){ const a = !f.lick && f.src ? (h3dMuzzle(f.src.id, f.src.mount) || f.a) : f.a, L = a.distanceTo(f.b), life = f.lick ? 0.45 : 0.34; let lit = 0;
       for (const s of f.seeds){ let pa = age - s[0]*f.burn; if (f.lick) pa = pa % (life*(0.8 + 0.4*s[3])); if (pa < 0 || pa > life || age - pa > f.burn) continue;
         const u = pa/life, tr = f.lick ? u : 1 - Math.pow(1 - u, 1.7), sp = (f.lick ? 0.5 : 0.1 + 0.075*L*tr);

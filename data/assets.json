@@ -198,127 +198,127 @@
    "tier": "desktop"
   },
   "data/units/P_Lark.desktop.js": {
-   "bytes": 834573,
-   "md5": "05379bfba42c5255c8b9a1e4a22527e0",
+   "bytes": 792165,
+   "md5": "b2e2afe62de1403acda8ac49bbbd63ff",
    "kind": "h3d",
    "name": "P_Lark",
    "tier": "desktop"
   },
   "data/units/P_Picket.desktop.js": {
-   "bytes": 690949,
-   "md5": "35766ebe17da3301086479d420ce7647",
+   "bytes": 647318,
+   "md5": "71f7dfa9d244e79908a33f7b6eb1cea4",
    "kind": "h3d",
    "name": "P_Picket",
    "tier": "desktop"
   },
   "data/units/P_Howler.desktop.js": {
-   "bytes": 691463,
-   "md5": "986a3406d00eea944d7c6dbe2c5c3367",
+   "bytes": 649727,
+   "md5": "8e915794fb545bd5ff34ce5045c7aa94",
    "kind": "h3d",
    "name": "P_Howler",
    "tier": "desktop"
   },
   "data/units/P_Bulwark.desktop.js": {
-   "bytes": 704775,
-   "md5": "bc533188be4e12494a6e1263e299b881",
+   "bytes": 660749,
+   "md5": "70c71575ee0825b47783f8b67a42e19e",
    "kind": "h3d",
    "name": "P_Bulwark",
    "tier": "desktop"
   },
   "data/units/P_Talon.desktop.js": {
-   "bytes": 717302,
-   "md5": "9bf3cca8543a14e37e4d2dd328ec26e1",
+   "bytes": 673485,
+   "md5": "d32285f8bf0c47525e730c11bdee49b1",
    "kind": "h3d",
    "name": "P_Talon",
    "tier": "desktop"
   },
   "data/units/P_Gunslinger.desktop.js": {
-   "bytes": 698496,
-   "md5": "bed68d7d73572d5d45249f3cfd1131a2",
+   "bytes": 653979,
+   "md5": "89ec74b2e8dcbb03670a671c814f4e34",
    "kind": "h3d",
    "name": "P_Gunslinger",
    "tier": "desktop"
   },
   "data/units/P_Shotty.desktop.js": {
-   "bytes": 668889,
-   "md5": "48eea5d780bff7020cf7630f2ffecd32",
+   "bytes": 625688,
+   "md5": "06e4f8bac7f09cf2965fa3dfa790a6db",
    "kind": "h3d",
    "name": "P_Shotty",
    "tier": "desktop"
   },
   "data/units/P_Kestrel.desktop.js": {
-   "bytes": 875691,
-   "md5": "41a9de8f0f807c23abc92ab62423b901",
+   "bytes": 831127,
+   "md5": "1f43918e8b45b7a7e8d375861094d040",
    "kind": "h3d",
    "name": "P_Kestrel",
    "tier": "desktop"
   },
   "data/units/P_Reaver.desktop.js": {
-   "bytes": 753891,
-   "md5": "d02f14249163ab60988ca2d4d18cdf40",
+   "bytes": 709686,
+   "md5": "ffce5ed16b40762d0f273da77681b204",
    "kind": "h3d",
    "name": "P_Reaver",
    "tier": "desktop"
   },
   "data/units/P_Lancer.desktop.js": {
-   "bytes": 700834,
-   "md5": "4ef81720923a83095b7ac44025a47e27",
+   "bytes": 656129,
+   "md5": "14162dbd23f017cb4d0a2ff01407f69f",
    "kind": "h3d",
    "name": "P_Lancer",
    "tier": "desktop"
   },
   "data/units/P_Longbow.desktop.js": {
-   "bytes": 685004,
-   "md5": "44d99b44bbf5cacb217315f9ef6de7e6",
+   "bytes": 642220,
+   "md5": "ef4c24ef7fc18f06b08ad27f6473e1d7",
    "kind": "h3d",
    "name": "P_Longbow",
    "tier": "desktop"
   },
   "data/units/P_Bastion.desktop.js": {
-   "bytes": 712216,
-   "md5": "cfc778762a67f0b011c11deafe82b197",
+   "bytes": 667938,
+   "md5": "17cae4f643ca029263109c54b2ce193d",
    "kind": "h3d",
    "name": "P_Bastion",
    "tier": "desktop"
   },
   "data/units/P_Rampart.desktop.js": {
-   "bytes": 722819,
-   "md5": "cde4534ca58bc7f3e35b4688f7874625",
+   "bytes": 678266,
+   "md5": "84754ede5070977bffb415169806c85f",
    "kind": "h3d",
    "name": "P_Rampart",
    "tier": "desktop"
   },
   "data/units/P_Harrier.desktop.js": {
-   "bytes": 876652,
-   "md5": "2124c0380cd69ea109f42ab0f64e5d30",
+   "bytes": 831840,
+   "md5": "723fe77be1fa85baabcaa309355eeb34",
    "kind": "h3d",
    "name": "P_Harrier",
    "tier": "desktop"
   },
   "data/units/P_Ravager.desktop.js": {
-   "bytes": 724001,
-   "md5": "6b92548fc2a1a7143b986080f7213b9c",
+   "bytes": 679311,
+   "md5": "be97367b5bdafe83027f3d8bcb5fb454",
    "kind": "h3d",
    "name": "P_Ravager",
    "tier": "desktop"
   },
   "data/units/P_Vanguard.desktop.js": {
-   "bytes": 700997,
-   "md5": "8c0bca313b364adc5ddd9f0f273ed377",
+   "bytes": 656324,
+   "md5": "a2bf91910f319c559ead78aa2c0d896e",
    "kind": "h3d",
    "name": "P_Vanguard",
    "tier": "desktop"
   },
   "data/units/P_Siege.desktop.js": {
-   "bytes": 685135,
-   "md5": "7885d8d80a26b40d31f09606699dde82",
+   "bytes": 642315,
+   "md5": "33192b9c2a0898f530ad5974bc35798e",
    "kind": "h3d",
    "name": "P_Siege",
    "tier": "desktop"
   },
   "data/units/P_Citadel.desktop.js": {
-   "bytes": 712369,
-   "md5": "6d7e9636c49e2bd239140275e0132e51",
+   "bytes": 668091,
+   "md5": "13511078f40e9f37483fe0efda6f0779",
    "kind": "h3d",
    "name": "P_Citadel",
    "tier": "desktop"
@@ -541,127 +541,127 @@
    "tier": "mobile"
   },
   "data/units/P_Lark.mobile.js": {
-   "bytes": 357058,
-   "md5": "6d0e4a885e86fc5376d081c90c8c760e",
+   "bytes": 320278,
+   "md5": "8bd6d43ed831b5509e9b31a3813492fd",
    "kind": "h3d",
    "name": "P_Lark",
    "tier": "mobile"
   },
   "data/units/P_Picket.mobile.js": {
-   "bytes": 354669,
-   "md5": "b3e5e3b0e69692a9d4e3d7d737236f26",
+   "bytes": 315700,
+   "md5": "3e7538336b005422ee1645e689c55cc3",
    "kind": "h3d",
    "name": "P_Picket",
    "tier": "mobile"
   },
   "data/units/P_Howler.mobile.js": {
-   "bytes": 354837,
-   "md5": "b200b2e21fe18bd94fcc2e3127eaa01c",
+   "bytes": 316058,
+   "md5": "1520b3b35698cdd6e596af3112aa3ad9",
    "kind": "h3d",
    "name": "P_Howler",
    "tier": "mobile"
   },
   "data/units/P_Bulwark.mobile.js": {
-   "bytes": 358839,
-   "md5": "c43abf3818fcfb1ca1c96d674f91aa89",
+   "bytes": 319750,
+   "md5": "65d92feba542770fcfd2513b14d5c76e",
    "kind": "h3d",
    "name": "P_Bulwark",
    "tier": "mobile"
   },
   "data/units/P_Talon.mobile.js": {
-   "bytes": 361976,
-   "md5": "25ebdb9e0d554133e3a2471d4ce4f747",
+   "bytes": 323146,
+   "md5": "433dcd2ad5accfe83ca475ea3e23ffb8",
    "kind": "h3d",
    "name": "P_Talon",
    "tier": "mobile"
   },
   "data/units/P_Gunslinger.mobile.js": {
-   "bytes": 355180,
-   "md5": "ee7698033320e2accd785af85c346e51",
+   "bytes": 316187,
+   "md5": "261f8b6ab8a808649e15dba3a950ba1c",
    "kind": "h3d",
    "name": "P_Gunslinger",
    "tier": "mobile"
   },
   "data/units/P_Shotty.mobile.js": {
-   "bytes": 345797,
-   "md5": "82397b93b6f7c00e1270b92e1d449a7e",
+   "bytes": 307725,
+   "md5": "64cb646a3cb61604d276cd10440f458e",
    "kind": "h3d",
    "name": "P_Shotty",
    "tier": "mobile"
   },
   "data/units/P_Kestrel.mobile.js": {
-   "bytes": 371552,
-   "md5": "78a40ea22543454629f9fe871416f4b1",
+   "bytes": 332461,
+   "md5": "0d11f36ea4784ae2202b9973ac483a02",
    "kind": "h3d",
    "name": "P_Kestrel",
    "tier": "mobile"
   },
   "data/units/P_Reaver.mobile.js": {
-   "bytes": 372935,
-   "md5": "aec631b0a9e6179056618f95d88a49fd",
+   "bytes": 334758,
+   "md5": "fa7b849044dc72189eb8b83a2339e37d",
    "kind": "h3d",
    "name": "P_Reaver",
    "tier": "mobile"
   },
   "data/units/P_Lancer.mobile.js": {
-   "bytes": 355728,
-   "md5": "cfcf131ae686b768a95bd6963374b477",
+   "bytes": 316727,
+   "md5": "246f99fa1c7d117fa1475c3882bdad6b",
    "kind": "h3d",
    "name": "P_Lancer",
    "tier": "mobile"
   },
   "data/units/P_Longbow.mobile.js": {
-   "bytes": 351437,
-   "md5": "d49f31ac6854d44064c535a8cfcff3c2",
+   "bytes": 312577,
+   "md5": "d3fed1f80f80d53c06cee5d1c4608c63",
    "kind": "h3d",
    "name": "P_Longbow",
    "tier": "mobile"
   },
   "data/units/P_Bastion.mobile.js": {
-   "bytes": 360017,
-   "md5": "5f243af9beb1e363a53246f6e0592baf",
+   "bytes": 320889,
+   "md5": "c632279d34f0c0f88af0aa86c1993a89",
    "kind": "h3d",
    "name": "P_Bastion",
    "tier": "mobile"
   },
   "data/units/P_Rampart.mobile.js": {
-   "bytes": 363179,
-   "md5": "f9fd92a23b3a235d2e5905c64128c05d",
+   "bytes": 324389,
+   "md5": "15409e858541f2d7de5c21cd93c86311",
    "kind": "h3d",
    "name": "P_Rampart",
    "tier": "mobile"
   },
   "data/units/P_Harrier.mobile.js": {
-   "bytes": 371966,
-   "md5": "858d8c958a7a567b30398136644fef13",
+   "bytes": 332891,
+   "md5": "a735cb4e1215dc5304cbcbed29e61eda",
    "kind": "h3d",
    "name": "P_Harrier",
    "tier": "mobile"
   },
   "data/units/P_Ravager.mobile.js": {
-   "bytes": 362431,
-   "md5": "69ac6433730fe25443a67d0c22015b4b",
+   "bytes": 323666,
+   "md5": "2cada25f39f49d52d991053aa3b3a8f9",
    "kind": "h3d",
    "name": "P_Ravager",
    "tier": "mobile"
   },
   "data/units/P_Vanguard.mobile.js": {
-   "bytes": 355887,
-   "md5": "c4ad9b235f36f30d12b57b0d314923fd",
+   "bytes": 316902,
+   "md5": "0fa16151fa1ea300a129f5e98fbb43dc",
    "kind": "h3d",
    "name": "P_Vanguard",
    "tier": "mobile"
   },
   "data/units/P_Siege.mobile.js": {
-   "bytes": 351556,
-   "md5": "7583b777562cb36c7a2f5595560bcbca",
+   "bytes": 312728,
+   "md5": "90622f0a8c97a2ad15b83e884199e56b",
    "kind": "h3d",
    "name": "P_Siege",
    "tier": "mobile"
   },
   "data/units/P_Citadel.mobile.js": {
-   "bytes": 360146,
-   "md5": "2b290b40a829cbb8eb341aabc50a8c58",
+   "bytes": 321059,
+   "md5": "8e43a67627489dfdf5d15fa17160923b",
    "kind": "h3d",
    "name": "P_Citadel",
    "tier": "mobile"

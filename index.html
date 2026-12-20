@@ -634,7 +634,7 @@ body:has(#betScreen:not(.hidden)) #bgc{display:none}
         <button class="btn hidden" id="betCashOut">CASH OUT DEBTS</button>
         <div class="betCardControls"><button class="btn hidden" id="betNextNight"></button><label>Format <select class="btn" id="betFormat"><option value="1">1v1 · Singles</option><option value="2">2v2 · Doubles</option></select></label><button class="btn" id="betSeason">Start season</button><button class="btn" id="betNewCard">New card</button><label>Replay card code <input id="betCodeInput" maxlength="5" autocomplete="off"></label><button class="btn" id="betLoadCode">Load</button></div><div id="betCodeError" role="alert"></div>
         <details><summary>Casino regulars · Records</summary><div id="betStandings"></div></details>
-        <p class="betFootnote">Arena game v2.83 · render 6ceb7238 · Betting R27 · Fictional credits · Season starts at 250 cr. <span id="betTerms"></span> Loading a code starts a new card in the selected format.</p></div>
+        <p class="betFootnote">Arena game v2.87 · render 24fa6c8e · Betting R27 · Fictional credits · Season starts at 250 cr. <span id="betTerms"></span> Loading a code starts a new card in the selected format.</p></div>
     </section>
     <section data-sheet="bettor" class="betSheet hidden"><div class="betPanel betBettor" id="betBettor"></div><div id="betDots" class="betDots"></div></section>
     <section data-sheet="pilots" class="betSheet hidden"><div class="betTwo" id="betPilots"></div></section>
@@ -664,7 +664,7 @@ body:has(#betScreen:not(.hidden)) #bgc{display:none}
   <div id="banner" class="panel hidden"></div>
 </div>
 <!--GAME3D-->
-<script>window.CM_RENDER_VERSION = "6ceb7238";</script>
+<script>window.CM_RENDER_VERSION = "24fa6c8e";</script>
 <script>
 // =================== CombatMath hex geometry (module split step 3, 2026-12-16) ===================
 // Hex grid math and the 2D view constants, shared by the board engine, the renderers (low2d, lowflat, lit2d, high3d),
@@ -1248,7 +1248,7 @@ function tjTile(t){
     if (wH <= 0.01) continue;
     const a = tc[i], b = tc[(i+1)%6], pts = [a, b, { x:b.x, y:b.y + wH }, { x:a.x, y:a.y + wH }];
     c.beginPath(); pts.forEach((p, k) => k ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y)); c.closePath();
-    const fac = t.ter === "bldg" && ARTJ.terr.city_facade, wtex = fac || side;
+    const fac = t.ter === "bldg" && !t.low && ARTJ.terr.city_facade, wtex = fac || side;
     if (wtex){ const P = c.createPattern(wtex, "repeat"), ux = (b.x - a.x)/(TJ_M*TJ_TPM), uy = (b.y - a.y)/(TJ_M*TJ_TPM);
       const u0 = fac ? (tjHash(t.q, t.r) % 4)*2.4*TJ_TPM : (tjHash(t.q*3 + i, t.r) % 300), v0 = fac ? 0 : (t.elev + 4)*2.0*TJ_TPM;
       if (fac) walls.push({ ux, uy, x: a.x - u0*ux, y: a.y - v0*vk, pts });
@@ -1273,7 +1273,7 @@ function tjTile(t){
   if (kind){ const v = 1 + tjHash(t.q, t.r) % 3, im = ARTJ.terr[`hex_${kind}_${v}`], sh = ARTJ.terr[`hexsh_${kind}_${v}`];
     if (sh){ c.save(); poly(tc, 0.7); c.clip(); c.globalAlpha = 0.6; c.drawImage(sh, cx - 28, cy - 32, 56, 56); c.restore(); }   // shadows stay on this hex
     if (im) c.drawImage(im, cx - 28, cy - 32, 56, 56); }
-  const oe = t.obj && window.CM_OBJ2D ? CM_OBJ2D.tile(t, c, cx, cy) : null;   // v2.77 objective art (Artwork)
+  const oe = (t.obj || t.tall || t.low) && window.CM_OBJ2D ? CM_OBJ2D.tile(t, c, cx, cy) : null;   // v2.77 objective art (Artwork)
   tjGrade(cv, ARTJ.night ? (e) => { tjEmit(e, t, walls, lamps, vk); if (RV.meta.city) tjNCEmit(e, t, tc); if (oe) oe(e); } : null);
   return { cv, x0, y0 };
 }
@@ -7867,6 +7867,15 @@ function h3dFoliageMax(G, props, map, noGrass = false){   // noGrass: Mobile get
         (dry > 0.55 ? clumps : dry > 0.2 ? midG : lush).push([x, h3dHf(x, z), z, (0.75 + rnd(s + 2)*0.85)*(wet ? 1.25 : 1), rnd(s + 3)*6.28]); continue; }
       (oasis ? lush : clumps).push([x, h3dHf(x, z), z, 0.6 + rnd(s + 2)*0.8, rnd(s + 3)*6.28]); } }
   const gpl = (o, v) => { o.position.set(v[0], v[1] - 0.03, v[2]); o.scale.set(v[3], v[3]*(0.8 + 0.4*rnd(v[4])), v[3]); o.rotation.set(0, v[4], 0); };
+  /* steppe tall grass (map pass 2, Dao 2026-12-19: t.tall = leg cover): dense stands of the same grass cards, 1.6-2.3 m tall (knee to thigh on a suit),
+     drawn on Desktop and Mobile (Mobile fewer), spilling a little past the hex edge so a patch reads as one stand, not hex tiles */
+  const tall = [], tallN = noGrass ? 34 : 80;
+  for (const t of map.values()){ if (!t.tall || t.ter === "water") continue; const c = h3dW(t.q, t.r, 0);
+    for (let i = 0; i < tallN; i++){ const s = t.q*613 + t.r*271 + i*5.9, a = rnd(s)*6.28, d = Math.sqrt(rnd(s + 1))*H3D_M*1.12, x = c.x + Math.cos(a)*d, z = c.z + Math.sin(a)*d;
+      const hx = h3dHex(x, z), n = rtile(hx.q, hx.r); if (!n || n.ter === "water" || n.ter === "bldg" || (n !== t && !n.tall && rnd(s + 4) < 0.6)) continue;
+      tall.push([x, h3dHf(x, z), z, 1.0 + rnd(s + 2)*0.45, rnd(s + 3)*6.28, 4.4 + rnd(s + 7)*1.9]); } }
+  H3D.tallN = tall.length;
+  if (tall.length) place(grassG, grassM, tall, false, (o, v) => { o.position.set(v[0], v[1] - 0.05, v[2]); o.scale.set(v[3]*1.6, v[5], v[3]*1.6); o.rotation.set(0.08*Math.sin(v[4]*3), v[4], 0.08*Math.cos(v[4]*5)); }, [1.85, 1.45, 0.55]);
   if (!noGrass){ place(grassG, grassM, clumps, false, gpl, des ? [1.5, 1.05, 0.4] : stp ? [1.95, 1.55, 0.62] : 0.62); place(grassG, grassM, lush, false, gpl, stp ? [0.85, 1.1, 0.45] : [0.55, 0.78, 0.4]); if (midG.length) place(grassG, grassM, midG, false, gpl, [1.35, 1.3, 0.55]); }   /* steppe: gold, olive, green */   /* desert: sparse dry tufts, green only at the oasis */
   // broadleaf: trunk + branches + ~40 leaf-cluster cards around the crown lobes, normals from the lobe centre (soft, round shading)
   const hero = h3dFeat("trees"), trunkM = hero ? h3dPropMat(0x4a3828, 0.95) : new THREE.MeshStandardMaterial({ color: 0x4a3828, roughness: 0.95 });
@@ -8801,8 +8810,72 @@ function h3dFacadeTex(){                                // 8 m x 8 m of facade: 
   for (const x of [t, te]){ x.wrapS = x.wrapT = THREE.RepeatWrapping; x.colorSpace = THREE.SRGBColorSpace; x.anisotropy = 8; }
   return (H3D_FAC = { t, te });
 }
+/* ---------- city low structures (map pass 2, Dao 2026-12-19): building hexes 1 level high (t.low) that suits can climb onto.
+   Three looks so they read as climbable, not as 2 m houses:
+     dock    (next to a full building): concrete loading dock, hazard-striped edges, rubber bumpers, a steel step, crates on top
+     barrier (a lone hex with no building beside it, e.g. an alley wall): ring of concrete T-wall panels around a packed-earth fill
+     shed    (low clusters in lots and plazas): corrugated metal shed, roll-up door, flat roof with vents
+   One merged vertex-coloured mesh; tops exactly at elev*H3D_LM so units stand on them. ---------- */
+function h3dLowBuild(map, night){
+  const lows = [...map.values()].filter(t => t.ter === "bldg" && t.low); if (!lows.length) return null;
+  const rt = window.rtile || ((q, r) => map.get(q + "," + r)), key = t => t.q + "," + t.r, R = H3D_M, P = [], C = [];
+  const corner = i => ({ x: Math.cos(Math.PI/3*i)*R, z: Math.sin(Math.PI/3*i)*R });
+  const nbOf = (t, i) => { const c = h3dW(t.q, t.r, 0), a = corner(i), b = corner((i + 1) % 6), h = h3dHex(c.x + (a.x + b.x), c.z + (a.z + b.z)); return rt(h.q, h.r); };
+  const tri = (a, b, c2, col) => { P.push(...a, ...b, ...c2); C.push(...col, ...col, ...col); };
+  const quad = (a, b, c2, d, col) => { tri(a, b, c2, col); tri(a, c2, d, col); };
+  const box = (x, y, z, sx, sy, sz, yaw, col, top) => { const cs = Math.cos(yaw), sn = Math.sin(yaw), V = (u, v, w) => [x + u*cs - w*sn, y + v, z + u*sn + w*cs], hx = sx/2, hz = sz/2;
+    const p = [V(-hx, 0, -hz), V(hx, 0, -hz), V(hx, 0, hz), V(-hx, 0, hz), V(-hx, sy, -hz), V(hx, sy, -hz), V(hx, sy, hz), V(-hx, sy, hz)], sd = col.map(v => v*0.82);
+    quad(p[4], p[7], p[6], p[5], top || col); quad(p[0], p[1], p[5], p[4], sd); quad(p[1], p[2], p[6], p[5], col); quad(p[2], p[3], p[7], p[6], sd); quad(p[3], p[0], p[4], p[7], col); };
+  const comp = new Map(), comps = [];
+  for (const t of lows){ if (comp.has(key(t))) continue; const id = comps.length, st = [t], L = []; comp.set(key(t), id);
+    while (st.length){ const a = st.pop(); L.push(a); for (const d of DIRS){ const n = rt(a.q + d[0], a.r + d[1]); if (n && n.low && n.ter === "bldg" && !comp.has(key(n))){ comp.set(key(n), id); st.push(n); } } } comps.push(L); }
+  const full = n => n && n.ter === "bldg" && !n.low, k = night ? 0.55 : 1, mul = (c, f) => c.map(v => v*f*k);
+  for (const L of comps){
+    const kind = L.some(t => DIRS.some(d => full(rt(t.q + d[0], t.r + d[1])))) ? "dock" : L.length === 1 ? "barrier" : "shed", h0 = tjHash(L[0].q*37 + 11, L[0].r*19 - 7), r = j => h3dRnd(h0*0.0013 + j*1.91);
+    const shedC = [[0.42, 0.47, 0.5], [0.52, 0.36, 0.26], [0.36, 0.42, 0.36], [0.6, 0.6, 0.57]][h0 % 4]; let door = false;
+    for (const t of L){ const c = h3dW(t.q, t.r, 0), top = Math.max(1, t.elev)*H3D_LM, H = tjHash(t.q*53 - 3, t.r*29 + 5), rr = j => h3dRnd(H*0.0017 + j*2.37);
+      const conc = mul([0.6, 0.59, 0.56], 0.92 + rr(1)*0.12), wallC = kind === "shed" ? mul(shedC, 1) : kind === "dock" ? mul([0.55, 0.54, 0.51], 1) : conc, inner = kind === "barrier" ? 0.86 : 1.0;
+      const ring = [0, 1, 2, 3, 4, 5].map(i => { const a = corner(i); return [c.x + a.x*inner, top, c.z + a.z*inner]; }), mid = [c.x, top, c.z];
+      const topC = kind === "dock" ? mul([0.5, 0.49, 0.46], 1) : kind === "barrier" ? mul([0.4, 0.35, 0.28], 1) : mul([0.3, 0.32, 0.33], 1);
+      if (kind === "shed"){                                                                                       /* Dao 23:37Z: the hex shed didn't read; now a container yard: a concrete pad + three shipping containers, one level tall */
+        const pad = mul([0.47, 0.46, 0.43], 1), ph = 0.12; for (let i = 0; i < 6; i++){ const a = corner(i), b = corner((i + 1) % 6), A = [c.x + a.x, ph, c.z + a.z], B = [c.x + b.x, ph, c.z + b.z];
+          tri([c.x, ph, c.z], B, A, pad); quad(A, B, [B[0], -0.3, B[2]], [A[0], -0.3, A[2]], mul(pad, 0.8)); }
+        const ya = (h0 % 3)*Math.PI/3, ca = Math.cos(ya), sa = Math.sin(ya), CC = [[0.55, 0.22, 0.15], [0.17, 0.3, 0.47], [0.24, 0.38, 0.27], [0.62, 0.6, 0.55], [0.66, 0.4, 0.15], [0.42, 0.18, 0.2]];
+        for (const [o, len] of [[-2.2, 3.0], [0, 6.06], [2.2, 3.0]]){ const kk = tjHash(t.q*7 + Math.round(o), t.r*13 + 3), col = mul(CC[kk % CC.length], 0.9 + 0.2*rr(31 + o)), x0 = c.x - sa*o, z0 = c.z + ca*o, hh = top - ph, w = 2.1, dk = mul(col, 0.62);
+          const P3 = (u, v, wv) => [x0 + u*ca - wv*sa, ph + v, z0 + u*sa + wv*ca], hx = len/2, hw = w/2;
+          box(x0, ph, z0, len, hh, w, ya, col, mul(col, 1.08));                                                    // body
+          for (const sdv of [-1, 1]){ const nr = Math.round(len/0.4); for (let j = 1; j < nr; j++){ const q3 = P3(-hx + len*j/nr, 0, sdv*hw); box(q3[0], ph + 0.12, q3[2], 0.13, hh - 0.24, 0.07, ya, mul(col, 0.8)); } }   // corrugation ribs
+          for (const [u, v] of [[0, hh - 0.06], [0, 0.06]]) box(P3(u, 0, 0)[0], v - 0.06, P3(u, 0, 0)[2], len + 0.04, 0.12, w + 0.04, ya, dk);   // top + bottom rails
+          for (const su of [-1, 1]) for (const sw of [-1, 1]) box(P3(su*(hx - 0.08), 0, sw*(hw - 0.08))[0], ph, P3(su*(hx - 0.08), 0, sw*(hw - 0.08))[2], 0.18, hh, 0.18, ya, dk);   // corner posts
+          const de = kk % 2 ? 1 : -1; for (const f of [-0.75, -0.3, 0.3, 0.75]){ const q3 = P3(de*(hx + 0.03), 0, f*hw); box(q3[0], ph + 0.15, q3[2], 0.05, hh - 0.3, 0.05, ya, mul([0.12, 0.12, 0.12], 1)); }   // door locking bars
+          const q4 = P3(de*(hx + 0.02), 0, 0); box(q4[0], ph + 0.1, q4[2], 0.03, hh - 0.2, 0.04, ya, mul(col, 0.5));   // door seam
+        }
+        continue; }
+      for (let i = 0; i < 6; i++) tri(mid, ring[(i + 1) % 6], ring[i], topC);                                     // top (dock deck / packed earth / roof)
+      for (let i = 0; i < 6; i++){ const n = nbOf(t, i), same = n && n.low && n.ter === "bldg" && comp.get(key(n)) === comp.get(key(t)); if (same) continue;
+        const a = ring[i], b = ring[(i + 1) % 6], ex = b[0] - a[0], ez = b[2] - a[2], el = Math.hypot(ex, ez), ux = ex/el, uz = ez/el, nx = uz, nz = -ux, yaw = Math.atan2(uz, ux);
+        const out = (n && n.ter !== "bldg") || !n, sideC = wallC.map(v => v*(0.78 + 0.16*Math.abs(nx)));
+        quad([a[0], top, a[2]], [b[0], top, b[2]], [b[0], 0, b[2]], [a[0], 0, a[2]], sideC);                      // side wall
+        if (kind === "dock" && out){
+          for (let j = 0; j < 6; j++){ const f0 = j/6, f1 = (j + 1)/6, ya = top + 0.02; quad([a[0] + ex*f0 - nx*0.25, ya, a[2] + ez*f0 - nz*0.25], [a[0] + ex*f1 - nx*0.25, ya, a[2] + ez*f1 - nz*0.25], [a[0] + ex*f1, ya, a[2] + ez*f1], [a[0] + ex*f0, ya, a[2] + ez*f0], j % 2 ? mul([0.08, 0.08, 0.08], 1) : mul([0.85, 0.66, 0.1], 1)); }   // hazard edge
+          for (const f of [0.25, 0.75]) box(a[0] + ex*f + nx*0.12, top - 0.75, a[2] + ez*f + nz*0.12, 0.35, 0.55, 0.24, yaw, mul([0.07, 0.07, 0.07], 1));   // rubber bumpers
+          if (!door && rr(3) < 0.6){ door = true; for (let st2 = 0; st2 < 3; st2++) box(a[0] + ex*0.5 + nx*(0.35 + (2 - st2)*0.32), st2*0.66, a[2] + ez*0.5 + nz*(0.35 + (2 - st2)*0.32), 1.2, 0.66, 0.32, yaw, mul([0.34, 0.36, 0.38], 1)); }   // steel step
+        }
+        if (kind === "barrier"){                                                                                   // T-wall panels: three per edge, small gaps, a footing lip
+          for (let j = 0; j < 3; j++){ const f = (j + 0.5)/3; box(a[0] + ex*f + nx*0.1, 0, a[2] + ez*f + nz*0.1, el/3 - 0.12, top + 0.25, 0.42, yaw, mul(conc, 0.94 + 0.12*rr(10 + i*3 + j)), mul(conc, 1.08));
+            box(a[0] + ex*f - nx*0.25, 0, a[2] + ez*f - nz*0.25, el/3 - 0.12, 0.35, 0.6, yaw, mul(conc, 0.85)); } }
+      }
+      if (kind === "dock" && rr(6) < 0.7) box(c.x + (rr(7) - 0.5)*2.4, top, c.z + (rr(8) - 0.5)*2.4, 1.2, 0.9 + rr(9)*0.4, 1.0, rr(11)*3, mul([0.46, 0.38, 0.24], 1));   // crate / pallet stack
+      if (kind === "dock") box(c.x + (rr(12) - 0.5)*1.2, top, c.z + (rr(13) - 0.5)*1.2, 1.8, 0.03, 1.4, rr(14)*3, mul([0.3, 0.31, 0.32], 1));   // steel dock plate
+      if (kind === "barrier" && rr(22) < 0.7) for (let j = 0; j < 3; j++) box(c.x + (rr(23 + j) - 0.5)*2.2, top, c.z + (rr(26 + j) - 0.5)*2.2, 0.8, 0.28, 0.45, rr(29 + j)*3, mul([0.42, 0.38, 0.27], 1));   // sandbags on the fill
+    } }
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(C, 3)); g.computeVertexNormals();
+  const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0.05, flatShading: true, side: THREE.DoubleSide })); m.castShadow = m.receiveShadow = true; m.name = "Low structures";   /* box() faces wind both ways; DoubleSide + flat shading lights them right */
+  H3D.lowN = lows.length; return m;
+}
+
 function h3dBuildings(map, night){
-  const bl = [...map.values()].filter(t => t.ter === "bldg"); if (!bl.length) return null;
+  const bl = [...map.values()].filter(t => t.ter === "bldg" && !t.low); if (!bl.length) return null;   /* t.low: walls / docks / sheds, h3dLowBuild */
   const G = new THREE.Group(), R = H3D_M, corner = i => ({ x: Math.cos(Math.PI/3*i)*R, z: Math.sin(Math.PI/3*i)*R });
   const W = { p:[], n:[], uv:[], c:[] }, T = { p:[], n:[], uv:[], c:[] }, gear = { box:[], tank:[], vent:[] };
   const tints = [[1, 1, 1], [0.92, 0.78, 0.68], [0.78, 0.82, 0.86], [0.95, 0.9, 0.75], [0.75, 0.62, 0.55]];
@@ -9323,11 +9396,11 @@ function h3dNCFronts(G,L,blocks,rtile,night) {
   const batch=new THREE.Mesh(geom,m);batch.name='Night City • storefronts';batch.raycast=()=>{};G.add(batch);
 }
 function h3dBuildingsMax(map, night, sky){
-  const bl = sky ? sky.tiles : [...map.values()].filter(t => t.ter === "bldg"), rtile = sky ? sky.get : window.rtile || ((q, r) => map.get(q + "," + r)); if (!bl.length) return null;
+  const bl = sky ? sky.tiles : [...map.values()].filter(t => t.ter === "bldg" && !t.low), rtile = sky ? sky.get : window.rtile || ((q, r) => map.get(q + "," + r)); if (!bl.length) return null;   /* t.low: h3dLowBuild */
   const G = new THREE.Group(), R = H3D_M, corner = i => ({ x: Math.cos(Math.PI/3*i)*R, z: Math.sin(Math.PI/3*i)*R }), key = (q, r) => q + "," + r;
   const comp = new Map(); let nc = 0;                                 /* connected blocks: one style, tint and roof tone per building */
   for (const t of bl){ if (comp.has(key(t.q, t.r))) continue; const id = nc++, st = [t]; comp.set(key(t.q, t.r), id);
-    while (st.length){ const a = st.pop(); for (const d of DIRS){ const n = rtile(a.q + d[0], a.r + d[1]); if (n && n.ter === "bldg" && !comp.has(key(n.q, n.r))){ comp.set(key(n.q, n.r), id); st.push(n); } } } }
+    while (st.length){ const a = st.pop(); for (const d of DIRS){ const n = rtile(a.q + d[0], a.r + d[1]); if (n && n.ter === "bldg" && !n.low && !comp.has(key(n.q, n.r))){ comp.set(key(n.q, n.r), id); st.push(n); } } } }
   const cinfo = []; for (const t of bl){ const id = comp.get(key(t.q, t.r)); if (!cinfo[id]) cinfo[id] = { h: tjHash(t.q*11 + 2, t.r*7 - 9), top: 0, n: 0 }; cinfo[id].top = Math.max(cinfo[id].top, t.elev*H3D_LM); cinfo[id].n++; }
   /* style by building height (2026-12-15 quality pass, Dao: more realism and variety): sheds and shops low down, mixed mid-rise, offices / apartments / stone up high */
   const SLOW = [0, 1, 2, 3, 7, 0, 1, 7], SMID = [0, 3, 5, 6, 7, 6, 5, 7], STALL = [4, 5, 6, 4, 5, 6, 3, 4], PH = [0.55, 0.4, 0.3, 0.55, 0.35, 0.6, 0.9, 0.7];
@@ -9352,7 +9425,7 @@ function h3dBuildingsMax(map, night, sky){
      through the MIDPOINTS of its boundary hex edges: a zigzag row of edges becomes one straight wall, hex corners become chamfers. One bay per segment. */
   const reg = new Map(), regs = [];
   for (const t of bl){ if (reg.has(key(t.q, t.r))) continue; const id = regs.length, R0 = { tiles: [], top: t.elev*H3D_LM, ci: cinfo[comp.get(key(t.q, t.r))] }, st = [t]; regs.push(R0); reg.set(key(t.q, t.r), id);
-    while (st.length){ const a = st.pop(); R0.tiles.push(a); for (const d of DIRS){ const n = rtile(a.q + d[0], a.r + d[1]); if (n && n.ter === "bldg" && n.elev === t.elev && !reg.has(key(n.q, n.r))){ reg.set(key(n.q, n.r), id); st.push(n); } } } }
+    while (st.length){ const a = st.pop(); R0.tiles.push(a); for (const d of DIRS){ const n = rtile(a.q + d[0], a.r + d[1]); if (n && n.ter === "bldg" && !n.low && n.elev === t.elev && !reg.has(key(n.q, n.r))){ reg.set(key(n.q, n.r), id); st.push(n); } } } }
   const vk = (x, z) => Math.round(x*20) + "|" + Math.round(z*20);
   regs.forEach((R0, rid) => {
     const top = R0.top, ci = R0.ci, style = ci.style, tint = tints[(ci.h >>> 3) % tints.length].map(x => x*(sky ? 0.62 : 1)), rt = 0.3 + ((ci.h >>> 6) % 5)*0.035, ph = PH[style], E = new Map();
@@ -10179,7 +10252,7 @@ function h3dTerrain(map, meta, night){
     const wm = (H3D.q === "max" || (H3D.q === "ultra" && !window.CM_NO_WATER_M)) && window.H3D_TEXU ? h3dWaterMax(night) : new THREE.MeshStandardMaterial({ color: night ? 0x18263a : 0x3b5a66, roughness: 0.06, metalness: 0.2, transparent: true, opacity: 0.78 });
     const w = new THREE.Mesh(wg, wm); w.receiveShadow = true; w.renderOrder = 1; G.add(w); G.userData.water = w; }
   // buildings (solid; v2 in h3dBuildings)
-  const bl = (H3D.q === "max" || (H3D.q === "ultra" && !!window.H3D_TEXU && !window.CM_OLD_BLDG_M)) && !window.CM_OLD_BLDG ? h3dBuildingsMax(map, night) : h3dBuildings(map, night);   /* Dao 2026-12-15: Mobile gets the new buildings too */ if (bl) G.add(bl);
+  const bl = (H3D.q === "max" || (H3D.q === "ultra" && !!window.H3D_TEXU && !window.CM_OLD_BLDG_M)) && !window.CM_OLD_BLDG ? h3dBuildingsMax(map, night) : h3dBuildings(map, night);   /* Dao 2026-12-15: Mobile gets the new buildings too */ if (bl) G.add(bl); { const lw = h3dLowBuild(map, night); if (lw) G.add(lw); }
   if(city && night && h3dFeat("vista") && !window.CM_NO_SKYLINE)ncSkyline(G,map,meta?.city?.layout);
   /* Desktop city: lamps stand on the curb line at even spacing with the arm over the road (set out in h3dStreetPaint); entry = head x, head y - 4.25 (the height the add-on assumes), head z, post x, post z, heading, road y */
   const SL = (H3D.q === "max" || H3D.q === "ultra") && H3D.street && H3D.street.lamps ? H3D.street.lamps : null;
@@ -10215,6 +10288,8 @@ function h3dTerrain(map, meta, night){
     const k = h3dGroundKind(t);
     if (k === 0 || k === 1 || k === 5){ const n = desert ? (H % 2 ? 2 : 1) : k === 0 ? 8 : 5; /* desert: a few dry tufts */ for (let i = 0; i < n; i++){ const a = rr(i + 70)*6.28, d = Math.sqrt(rr(i + 90))*R*0.98, x = c.x + Math.cos(a)*d, z = c.z + Math.sin(a)*d;
       props.tuft.push([...at(x, z), 0.6 + rr(i + 110)*0.8, rr(i + 130)*6.28]); } }
+    if (t.tall && !(H3D.q === "max" && window.H3D_TEXU) && !h3dFeat("trees")) for (let i = 0; i < 16; i++){ const a = rr(i + 170)*6.28, d = Math.sqrt(rr(i + 190))*R*1.05, x = c.x + Math.cos(a)*d, z = c.z + Math.sin(a)*d;   /* tall grass on the cheapest tier: big tufts */
+      props.tuft.push([...at(x, z), 2.6 + rr(i + 210)*0.9, rr(i + 230)*6.28]); }
   }
   // instanced props
   const inst = (geo, mat, list, f) => { if (!list.length) return; const im = new THREE.InstancedMesh(geo, mat, list.length), o = new THREE.Object3D();

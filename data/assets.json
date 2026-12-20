@@ -142,22 +142,22 @@
    "tier": "desktop"
   },
   "data/units/Defender.desktop.js": {
-   "bytes": 437630,
-   "md5": "4e26f19aa2fd99112c47940318991dda",
+   "bytes": 446968,
+   "md5": "d5d1f91acb3f360f1f312038eb0d75e3",
    "kind": "h3d",
    "name": "Defender",
    "tier": "desktop"
   },
   "data/units/Dreadnought.desktop.js": {
-   "bytes": 477487,
-   "md5": "9af656d5c4663df2d4fad3d033bc5f9a",
+   "bytes": 485194,
+   "md5": "d1d77933e8e613738054ddaf9fd936dd",
    "kind": "h3d",
    "name": "Dreadnought",
    "tier": "desktop"
   },
   "data/units/Desolator.desktop.js": {
-   "bytes": 516486,
-   "md5": "ab16285c5e7c72e3c105c6effa7ada81",
+   "bytes": 524297,
+   "md5": "8c2dd87c98e15d51b5cb75fb05c088d0",
    "kind": "h3d",
    "name": "Desolator",
    "tier": "desktop"
@@ -317,22 +317,22 @@
    "tier": "mobile"
   },
   "data/units/Defender.mobile.js": {
-   "bytes": 188032,
-   "md5": "be68ab84a863c37bda574f39c43261d4",
+   "bytes": 197295,
+   "md5": "dd27f57c8f1c3eab8db6b481d8db1ae3",
    "kind": "h3d",
    "name": "Defender",
    "tier": "mobile"
   },
   "data/units/Dreadnought.mobile.js": {
-   "bytes": 191623,
-   "md5": "dbbc9d591a9033c05ac4b4384534bf30",
+   "bytes": 203369,
+   "md5": "d6cb46a315a5b852306c6efa7de23944",
    "kind": "h3d",
    "name": "Dreadnought",
    "tier": "mobile"
   },
   "data/units/Desolator.mobile.js": {
-   "bytes": 217080,
-   "md5": "d919aa461bc9f794ae67c964ecc868be",
+   "bytes": 219419,
+   "md5": "bd267010967bdd20330b9317d778de48",
    "kind": "h3d",
    "name": "Desolator",
    "tier": "mobile"

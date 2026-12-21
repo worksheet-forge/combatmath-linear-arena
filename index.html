@@ -634,7 +634,7 @@ body:has(#betScreen:not(.hidden)) #bgc{display:none}
         <button class="btn hidden" id="betCashOut">CASH OUT DEBTS</button>
         <div class="betCardControls"><button class="btn hidden" id="betNextNight"></button><label>Format <select class="btn" id="betFormat"><option value="1">1v1 · Singles</option><option value="2">2v2 · Doubles</option></select></label><button class="btn" id="betSeason">Start season</button><button class="btn" id="betNewCard">New card</button><label>Replay card code <input id="betCodeInput" maxlength="5" autocomplete="off"></label><button class="btn" id="betLoadCode">Load</button></div><div id="betCodeError" role="alert"></div>
         <details><summary>Casino regulars · Records</summary><div id="betStandings"></div></details>
-        <p class="betFootnote">Arena game v3.18 · render 545cdc67 · Betting R27 · Fictional credits · Season starts at 250 cr. <span id="betTerms"></span> Loading a code starts a new card in the selected format.</p></div>
+        <p class="betFootnote">Arena game v3.19 · render 038bae80 · Betting R27 · Fictional credits · Season starts at 250 cr. <span id="betTerms"></span> Loading a code starts a new card in the selected format.</p></div>
     </section>
     <section data-sheet="bettor" class="betSheet hidden"><div class="betPanel betBettor" id="betBettor"></div><div id="betDots" class="betDots"></div></section>
     <section data-sheet="pilots" class="betSheet hidden"><div class="betTwo" id="betPilots"></div></section>
@@ -664,7 +664,7 @@ body:has(#betScreen:not(.hidden)) #bgc{display:none}
   <div id="banner" class="panel hidden"></div>
 </div>
 <!--GAME3D-->
-<script>window.CM_RENDER_VERSION = "545cdc67";</script>
+<script>window.CM_RENDER_VERSION = "038bae80";</script>
 <script>
 // =================== CombatMath hex geometry (module split step 3, 2026-12-16) ===================
 // Hex grid math and the 2D view constants, shared by the board engine, the renderers (low2d, lowflat, lit2d, high3d),
@@ -15298,12 +15298,13 @@ function h3dxShadow(L, draw){                             // draw(): three's own
     const kx = H3DX.key(); if (H3DX.lastKey !== undefined && H3DX.lastKey !== kx){ H3D.key = ""; R.kick(); } H3DX.lastKey = kx;   // a switch changed: rebuild the world next frame
     if (L && H3DX.on("light") && !night){
       const b = R.cam.b || R.bounds(), d = L.cam.position.distanceTo(R.cam.target || L.sun.target.position);
-      const des = H3D.theme === "desert";                  // Artwork's desert: keep its yellow sun and warm bounce, only the sun direction and haze are ours
+      const des = H3D.theme === "desert", stp = H3D.theme === "steppe";                  // Artwork's desert: keep its yellow sun and warm bounce, only the sun direction and haze are ours
       L.sun.position.set(b.cx, 0, b.cz).addScaledVector(H3DX.sunDay, 120);
       if (des){ L.sun.color.set(0xffd084); L.sun.intensity = 3.4; L.hemi.color.set(0xe6c88e); L.hemi.groundColor.set(0xa8642e); L.hemi.intensity = 0.45; }
+      else if (stp){ L.sun.color.set(0xfff8f0); L.sun.intensity = 3.3; L.hemi.color.set(0xa9c2e8); L.hemi.groundColor.set(0x4e5440); L.hemi.intensity = 0.5; }   /* Steppe + River Crossing (Dao 2026-12-21, take B "real to life"): high-latitude summer, near-white sun, cool clear sky */
       else { L.sun.color.set(0xffe3bf); L.sun.intensity = 3.5; L.hemi.color.set(0x9fbfff); L.hemi.groundColor.set(0x5a5038); L.hemi.intensity = 0.4; }
       if (L.sky) L.sky.material.uniforms.sunPosition.value.copy(H3DX.sunDay);
-      if (L.scene.fog && L.scene.fog.isFog){ L.scene.fog.color.set(des ? 0xd9c29c : 0xb7c4cc); L.scene.fog.near = Math.max(140, d*1.15); L.scene.fog.far = Math.max(520, d*3.6); }
+      if (L.scene.fog && L.scene.fog.isFog){ L.scene.fog.color.set(des ? 0xd9c29c : stp ? 0xbcc6d0 : 0xb7c4cc); L.scene.fog.near = Math.max(140, d*1.15); L.scene.fog.far = Math.max(520, d*3.6); }
       if (L.sunX !== 1){ L.sunX = 1; L.shadowSig = ""; } }
     else if (L && L.sunX === 1){ L.sunX = 0; L.shadowSig = ""; }
     if (L && L.comp && L.comp.x && !!L.comp.x.half !== H3DX.on("aohalf")){ L.comp.w = -1; R.kick(); }   // switch changed: rebuild the post stack next frame

@@ -21655,6 +21655,7 @@ function drawPreview(k){
 // 3D picker models (Dao: "menu screen should use the 3D models too"): the game's own models, built by high3d's h3dBuildUnit,
 // drawn by a small second WebGL renderer into an offscreen canvas and copied into each box, turning slowly.
 const P3 = { r: null, scene: null, cam: null, objs: {}, img: {}, t0: performance.now(), last: 0 };
+const pSu = (u, name, t) => ({ id: "P" + t, name, team: t, q: 0, r: 0, f: 0, hp: u.hp, max: u.max, wreck: false, acted: false, inf: !!u.inf, mounts: u.mounts, jets: u.jets, belly: u.belly, style: u.style, head: u.headKind, pts: u.pts, stock: u.stock, armorWeight: u.armorWeight, omit: u.omit, label: "" });   // picker snapshot for high3d
 function prevImg3(t, name, aspect = 1, inspect = null){
   if (isDr(name)) return null;   // no drone model yet (placeholder vector drawing)
   if (typeof use3d === "undefined" || !use3d || !r3ok || typeof H3D === "undefined" || !H3D.ready) return null;
@@ -21665,11 +21666,15 @@ function prevImg3(t, name, aspect = 1, inspect = null){
       const key = new THREE.DirectionalLight(0xfff0dc, 3.0); key.position.set(6, 10, 8); P3.scene.add(key);
       const rim = new THREE.DirectionalLight(0xff9a40, 2.2); rim.position.set(-8, 5, -8); P3.scene.add(rim);   // orange holo rim light
       P3.cam = new THREE.PerspectiveCamera(30, 1, 0.1, 500); }
-    const k = (inspect ? "bet|" + JSON.stringify([inspect.unit.mounts, inspect.unit.stock, inspect.unit.hp]) + "|" : "") + t + "|" + name + "|" + H3D.setName + "|" + ((CLASSES[name] || {}).belly || "") + "|" + ((CLASSES[name] || {}).jets || 0) + "|" + JSON.stringify([(CLASSES[name] || {}).mounts, (CLASSES[name] || {}).pts, (CLASSES[name] || {}).head, (CLASSES[name] || {}).omit, (CLASSES[name] || {}).style]);
+    let k = (inspect ? "bet|" + JSON.stringify([inspect.unit.mounts, inspect.unit.stock, inspect.unit.hp]) + "|" : "") + t + "|" + name + "|" + H3D.setName + "|" + ((CLASSES[name] || {}).belly || "") + "|" + ((CLASSES[name] || {}).jets || 0) + "|" + JSON.stringify([(CLASSES[name] || {}).mounts, (CLASSES[name] || {}).pts, (CLASSES[name] || {}).head, (CLASSES[name] || {}).omit, (CLASSES[name] || {}).style]);
+    /* A custom or modified suit draws a kitbake fallback while the parts kits decode (East kit too). Key the cache on the
+       model name kitbake hands out, so the picker rebuilds once the real bake ("kb:...", ":E" for East) is ready. */
+    let su0 = null;
+    if ((CLASSES[name] || {}).custom || (inspect && !inspect.unit.stock)){ const u0 = inspect ? inspect.unit : fresh(name, t); su0 = pSu(u0, name, t); k += "|" + h3dModelName(su0); }
     if (!P3.objs[k] && H3D.split && typeof h3dMissing === "function"){   /* game v2.35 split data: load this suit's model file first (data/units/<name>.<tier>.js) */
-      const miss = h3dMissing([{ name, inf: !!(CLASSES[name] || {}).inf, stock: !!CLASSES[name] && !CLASSES[name].custom && !CLASSES[name].bake }]);   /* stock flag: kitbake then loads the suit's own model file (Tier 3 v2.56) instead of a reference body */
+      const miss = h3dMissing([su0 || { name, team: t, inf: !!(CLASSES[name] || {}).inf, stock: !!CLASSES[name] && !CLASSES[name].custom && !CLASSES[name].bake }]);   /* stock flag: kitbake then loads the suit's own model file (Tier 3 v2.56) instead of a reference body */
       if (miss.length){ const pk = miss.join(","); P3.need = P3.need || {}; if (!P3.need[pk]){ P3.need[pk] = 1; h3dNeed(miss).catch(() => {}).then(() => { delete P3.need[pk]; }); } return null; } }
-    if (!P3.objs[k]){ const u = inspect ? inspect.unit : fresh(name, t), su = { id: "P" + t, name, team: t, q: 0, r: 0, f: 0, hp: u.hp, max: u.max, wreck: false, acted: false, inf: !!u.inf, mounts: u.mounts, jets: u.jets, belly: u.belly, style: u.style, head: u.headKind, pts: u.pts, stock: u.stock, armorWeight: u.armorWeight, omit: u.omit, label: "" };
+    if (!P3.objs[k]){ const u = inspect ? inspect.unit : fresh(name, t), su = su0 || pSu(u, name, t);
       // Do not cache a stock fallback for a changed assembly while the kit is loading.
       if (inspect && !u.stock && !h3dModelName(su).startsWith("kb:")) return null;
       const one = h3dBuildUnit(su), N = PICKN(name); let o = one;

@@ -93,8 +93,8 @@
    "tier": "desktop"
   },
   "data/units/Rampart.desktop.js": {
-   "bytes": 1104948,
-   "md5": "de1e631f48ba0436abfadc069e5ed14a",
+   "bytes": 1105449,
+   "md5": "c436d6156e821407ede0cadcbd6d587d",
    "kind": "h3d",
    "name": "Rampart",
    "tier": "desktop"
@@ -282,8 +282,8 @@
    "tier": "desktop"
   },
   "data/units/P_Rampart.desktop.js": {
-   "bytes": 678266,
-   "md5": "84754ede5070977bffb415169806c85f",
+   "bytes": 670117,
+   "md5": "4e2b4e198f9a3604608d46b4ef5dace8",
    "kind": "h3d",
    "name": "P_Rampart",
    "tier": "desktop"
@@ -436,8 +436,8 @@
    "tier": "mobile"
   },
   "data/units/Rampart.mobile.js": {
-   "bytes": 428081,
-   "md5": "7da5bd2d1bc5364e8d1ff3a8704a731b",
+   "bytes": 430969,
+   "md5": "d29984cf5e19a9f5d4c99c1e2b588a20",
    "kind": "h3d",
    "name": "Rampart",
    "tier": "mobile"
@@ -625,8 +625,8 @@
    "tier": "mobile"
   },
   "data/units/P_Rampart.mobile.js": {
-   "bytes": 324389,
-   "md5": "15409e858541f2d7de5c21cd93c86311",
+   "bytes": 321597,
+   "md5": "031015e91972a0f2255962f27234c4e8",
    "kind": "h3d",
    "name": "P_Rampart",
    "tier": "mobile"

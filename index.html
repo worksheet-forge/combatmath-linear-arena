@@ -634,7 +634,7 @@ body:has(#betScreen:not(.hidden)) #bgc{display:none}
         <button class="btn hidden" id="betCashOut">CASH OUT DEBTS</button>
         <div class="betCardControls"><button class="btn hidden" id="betNextNight"></button><label>Format <select class="btn" id="betFormat"><option value="1">1v1 · Singles</option><option value="2">2v2 · Doubles</option></select></label><button class="btn" id="betSeason">Start season</button><button class="btn" id="betNewCard">New card</button><label>Replay card code <input id="betCodeInput" maxlength="5" autocomplete="off"></label><button class="btn" id="betLoadCode">Load</button></div><div id="betCodeError" role="alert"></div>
         <details><summary>Casino regulars · Records</summary><div id="betStandings"></div></details>
-        <p class="betFootnote">Arena game v3.09 · render c8d1a510 · Betting R27 · Fictional credits · Season starts at 250 cr. <span id="betTerms"></span> Loading a code starts a new card in the selected format.</p></div>
+        <p class="betFootnote">Arena game v3.12 · render da5c56f4 · Betting R27 · Fictional credits · Season starts at 250 cr. <span id="betTerms"></span> Loading a code starts a new card in the selected format.</p></div>
     </section>
     <section data-sheet="bettor" class="betSheet hidden"><div class="betPanel betBettor" id="betBettor"></div><div id="betDots" class="betDots"></div></section>
     <section data-sheet="pilots" class="betSheet hidden"><div class="betTwo" id="betPilots"></div></section>
@@ -664,7 +664,7 @@ body:has(#betScreen:not(.hidden)) #bgc{display:none}
   <div id="banner" class="panel hidden"></div>
 </div>
 <!--GAME3D-->
-<script>window.CM_RENDER_VERSION = "c8d1a510";</script>
+<script>window.CM_RENDER_VERSION = "da5c56f4";</script>
 <script>
 // =================== CombatMath hex geometry (module split step 3, 2026-12-16) ===================
 // Hex grid math and the 2D view constants, shared by the board engine, the renderers (low2d, lowflat, lit2d, high3d),
@@ -9702,9 +9702,11 @@ function h3dReadyMove(rec, u, S){
   if (S.active !== u.id) rec.ready = null;
   else if (!rec.ready?.done || rec.ready.round !== S.round) rec.ready = { round:S.round, done:true };
 }
-function h3dReadyVisible(){
+function h3dReadyVisible(externalFrame=false){
   const r = Renderers.high3d;
-  return !r.off && !r.paused && !globalThis.document?.hidden;
+  // Arena betting owns its own frame loop. Pausing kick() must not mute
+  // the ready pose on an explicit Arena frame. Timer wakeups still stay paused.
+  return !r.off && (externalFrame || !r.paused) && !globalThis.document?.hidden;
 }
 function h3dWakeAtCorrection(id, cue, delay){
   if (H3D.q === "max" || !H3D.gl?.c?.parentNode || H3D.readyWake?.cue === cue) return;
@@ -9730,7 +9732,7 @@ function h3dReadyFrame(rec, u, S, now, load, busy, swing){
   if (S.active !== u.id || S.winner || u.acted || u.wreck || (!U.segs && !(U.tank && u.hp?.la > 0))){
     h3dCancelReadyWake(u.id); rec.ready = null; return false;
   }
-  if (!h3dReadyVisible()){ h3dCancelReadyWake(u.id); return false; }
+  if (!h3dReadyVisible(S.arenaFrame === true)){ h3dCancelReadyWake(u.id); return false; }
   const speed = u.name === "Lark" ? 1.27 : u.name === "Bulwark" ? 1 : 1.11;
   if (!rec.ready || rec.ready.round !== S.round){
     const at = now + 3.67/speed + h3dReadyDelay(u.id, S.round);
@@ -20685,7 +20687,7 @@ const PILOTS = {
    q:"Coach says aim center mass and keep walking. Is the back gun the one that kicks?" }
 };
 
-const TICKET_RULES=28;
+const TICKET_RULES=29;
 const N_SIM=96, INITIAL=250, TIMES={bettor:3,pilots:10,exam:30,wager:20};
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)), money=n=>n+" cr";
 const prices=LineBetBook.prices;
@@ -20741,6 +20743,15 @@ function storeRun(){
   try{localStorage.setItem(SAVE,JSON.stringify({night,season,journal,speech}));}
   catch(_){$("betCodeError").textContent="Progress is available for this session only.";}
 }
+// Bind a wager to the actual generated bout, even when pools change without
+// a ticket revision. Still bump TICKET_RULES for incompatible gameplay changes.
+function boutKey(i){
+  const b=CARD[i];
+  if(!b)return null;
+  const slots=b.slots||sides;
+  return JSON.stringify([night.seed,i,b.houseSeed,b.len,slots.map(t=>b[t]),
+    b.crew.map(p=>p.id),b.mod,actualSetup(b,i),LINE_HOUSE[b.houseSeed]]);
+}
 function restoreRun(){
   try{
     const z=JSON.parse(localStorage.getItem(SAVE));
@@ -20750,10 +20761,10 @@ function restoreRun(){
     CARD=BOOK.castCard(BOOK.generate(night.seed,TICKET_RULES,night.doubles),season?.seed??night.seed,season?.day);
     // Keep settled labels intact across both the T1-only and mixed-tier releases.
     if(night.version!==TICKET_RULES){
-      if(night.version===27){
-        // Two releases used revision 27 with different pools. The save lacks a
-        // build identifier. Keep receipts and avoid guessing the settled lineup.
-        night.pre28Rows=night.index;
+      if(night.version===27||night.version===28){
+        // Both revisions were reused with different pools. Preserve the
+        // receipts, but do not label an old result with a new lineup.
+        night.unverifiedRows=night.index;
       }else if(night.version===21){
         night.v21Rows=night.index;
       }else{
@@ -20775,7 +20786,8 @@ function restoreRun(){
       for(let i=0;i<night.oldBouts;i++)CARD[i]=i<night.t1Rows?t1[i]:i<(night.earlier??night.index)?mixed[i]:BOOK.generate(night.seed,19)[i];
     }
     // Reprice open bouts and refund any earlier lock once.
-    if(night.pending&&night.pending.rules!==TICKET_RULES){
+    if(night.pending&&(night.pending.rules!==TICKET_RULES||
+        !night.pending.boutKey||night.pending.boutKey!==boutKey(night.index))){
       night.refund=costOf(lockedSlips(night.pending));
       night.balance+=night.refund;
       delete night.pending;
@@ -20871,7 +20883,8 @@ function showCard(){
     const tag=r?"div":"button";
     const summary=r?(r.winner==="tie"?"Draw":b[r.winner]+" won")+" · "+signed(r.net):live?(night.pending?"RESUME ›":"ENTER ›"):"—";
     const slips=r?.receipts?.length?r.receipts.map(slipHTML).join(""):r?.status==="PASS"?"No wager":"Pick unavailable on this older card";
-    if(r&&i<(night.pre28Rows||0)&&i>=Math.max(night.v21Rows||0,night.oldBouts||0)){
+    if(r&&i>=Math.max(night.v21Rows||0,night.oldBouts||0)&&
+       (i<(night.unverifiedRows||0)||r.boutKey!==boutKey(i))){
       const outcome=r.winner==="A"?"Blue won":r.winner==="B"?"Orange won":"Draw";
       return `<div class="betRow settled" data-bout="${i}">
         <span class="betNo">${String(i+1).padStart(2,"0")}</span><span style="grid-column:2 / 5">Earlier match</span>
@@ -21272,7 +21285,7 @@ function lock(place){
   if(place&&(!odds||!cost||cost>night.balance))return;
   night.balance-=cost;
   delete night.refund;
-  night.pending={rules:TICKET_RULES,slips,offer:bout.offer,orders:bout.orders,house:bout.house,estimate:bout.estimate,total:bout.total};
+  night.pending={rules:TICKET_RULES,boutKey:boutKey(night.index),slips,offer:bout.offer,orders:bout.orders,house:bout.house,estimate:bout.estimate,total:bout.total};
   storeRun();bell();
 }
 function bell(){
@@ -21370,6 +21383,7 @@ function finish(g){
   });
   const net=receipts.reduce((n,e)=>n+e.net,0), returned=receipts.reduce((n,e)=>n+e.returned,0);
   result={status:receipts.length>1?"COMBINED":receipts[0]?.status||"PASS",net,returned,winner:g.winner,round:g.round,receipts};
+  result.boutKey=night.pending.boutKey;
   delete night.pending;night.records.push(result);night.index++;track();storeRun();$("betLive").classList.add("hidden");
   const details=`<div id="betComparison">${analysisTable(slips)}</div>`;
   $("bSetup").disabled=false;$("betFast").classList.add("hidden");

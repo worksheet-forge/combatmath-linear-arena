@@ -634,7 +634,7 @@ body:has(#betScreen:not(.hidden)) #bgc{display:none}
         <button class="btn hidden" id="betCashOut">CASH OUT DEBTS</button>
         <div class="betCardControls"><button class="btn hidden" id="betNextNight"></button><label>Format <select class="btn" id="betFormat"><option value="1">1v1 · Singles</option><option value="2">2v2 · Doubles</option></select></label><button class="btn" id="betSeason">Start season</button><button class="btn" id="betNewCard">New card</button><label>Replay card code <input id="betCodeInput" maxlength="5" autocomplete="off"></label><button class="btn" id="betLoadCode">Load</button></div><div id="betCodeError" role="alert"></div>
         <details><summary>Casino regulars · Records</summary><div id="betStandings"></div></details>
-        <p class="betFootnote">Arena game v3.12 · render da5c56f4 · Betting R27 · Fictional credits · Season starts at 250 cr. <span id="betTerms"></span> Loading a code starts a new card in the selected format.</p></div>
+        <p class="betFootnote">Arena game v3.14 · render 813978ee · Betting R27 · Fictional credits · Season starts at 250 cr. <span id="betTerms"></span> Loading a code starts a new card in the selected format.</p></div>
     </section>
     <section data-sheet="bettor" class="betSheet hidden"><div class="betPanel betBettor" id="betBettor"></div><div id="betDots" class="betDots"></div></section>
     <section data-sheet="pilots" class="betSheet hidden"><div class="betTwo" id="betPilots"></div></section>
@@ -664,7 +664,7 @@ body:has(#betScreen:not(.hidden)) #bgc{display:none}
   <div id="banner" class="panel hidden"></div>
 </div>
 <!--GAME3D-->
-<script>window.CM_RENDER_VERSION = "da5c56f4";</script>
+<script>window.CM_RENDER_VERSION = "813978ee";</script>
 <script>
 // =================== CombatMath hex geometry (module split step 3, 2026-12-16) ===================
 // Hex grid math and the 2D view constants, shared by the board engine, the renderers (low2d, lowflat, lit2d, high3d),
@@ -7164,6 +7164,25 @@ float h3n(vec3 p){ vec3 i = floor(p), f = fract(p); f = f*f*(3.0 - 2.0*f);
 }
 /* Pacific look: blocky digital camo (pixel cells snapped in object space), same four colours as the concept art (factions.py "pacific"). */
 const H3D_PCAMO = [[126,128,98], [78,96,66], [46,62,46], [30,34,32]].map(c => c.map(v => Math.pow(v/255, 2.2)));
+/* Dao 2026-12-21 (trial B): East top-facing team band, so orange suits read from the board camera. One wide band across the
+   upper shell behind the shoulders, painted in the hull camo shader by model-space position (x fwd, y up, z side). Suit shells
+   only (P_ suits + East custom kits; not tanks, Mule, drones, infantry). No new triangles or material groups. window.CM_EBAND = 0 turns it off. */
+function h3dEastBandOn(name, model){
+  if (window.CM_EBAND === 0 || (name !== "phull" && name !== "phull2")) return 0;
+  const n = String(model || ""); if (H3D.models?.[n]?.tank || /^P_(Mule|Drone|inf)/.test(n)) return 0;
+  return /^P_/.test(n) || /:E:/.test(n) ? 1 : 0;
+}
+function h3dEastBand(m, team, dim){
+  const c = H3D_TEAM[team].rgb, col = new THREE.Color().setRGB(c[0]/255, c[1]/255, c[2]/255, THREE.SRGBColorSpace).multiplyScalar(dim);
+  const prev = m.onBeforeCompile, key = m.customProgramCacheKey ? m.customProgramCacheKey() : "";
+  m.onBeforeCompile = (sh, r) => { if (prev) prev(sh, r);
+    sh.uniforms.ebCol = { value: col };
+    if (!sh.vertexShader.includes("varying vec3 vOP;")) sh.vertexShader = "varying vec3 vOP;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nvOP = position;");
+    if (!sh.fragmentShader.includes("varying vec3 vOP;")) sh.fragmentShader = "varying vec3 vOP;\n" + sh.fragmentShader;
+    sh.fragmentShader = "uniform vec3 ebCol;\n" + sh.fragmentShader.replace("#include <roughnessmap_fragment>", `if (vOP.y > 2.47 && abs(vOP.z) < 0.97 && vOP.x > 0.18 && vOP.x < 0.66) diffuseColor.rgb = ebCol;
+#include <roughnessmap_fragment>`); };
+  m.customProgramCacheKey = () => key + "|eband";
+}
 function h3dPixCamo(m, dark){
   const C = H3D_PCAMO.map(c => new THREE.Vector3(...c.map(v => v*dark)));
   m.onBeforeCompile = (sh) => {
@@ -7255,8 +7274,9 @@ function h3dTruckPanelShader(m){
 }
 
 function h3dMat(name, team, dim, uid, model){
+  const eband = h3dEastBandOn(name, model);
   const trackCamo = (name === "hull2" || name === "phull2") && !!H3D.models?.[model]?.tank;
-  const ult = H3D.hq && uid != null && window.THREE_POST, k = `${name}|${team}|${dim}` + (ult ? `|u|${uid}|${model}` : trackCamo ? "|track" : "") + (h3dWestPanelMaterial(name,model) ? "|westPanels" : ""); if (H3D.mats.has(k)) return H3D.mats.get(k);
+  const ult = H3D.hq && uid != null && window.THREE_POST, k = `${name}|${team}|${dim}` + (ult ? `|u|${uid}|${model}` : trackCamo ? "|track" : "") + (h3dWestPanelMaterial(name,model) ? "|westPanels" : "") + (eband ? "|eband" : ""); if (H3D.mats.has(k)) return H3D.mats.get(k);
   const d = (H3D.matDefs && H3D.matDefs[name]) || { c:[0.5,0.5,0.5], r:0.6, me:0.1, e:[0,0,0], a:1 };
   const m = new THREE.MeshStandardMaterial({ roughness: d.r, metalness: Math.min(0.85, d.me) });
   m.color.setRGB(d.c[0]*dim, d.c[1]*dim, d.c[2]*dim);
@@ -7268,6 +7288,7 @@ function h3dMat(name, team, dim, uid, model){
   // Wrecks keep heat from the impact, but their optics are unpowered.
   if (dim === 0.45 && (H3D_LENS[name] || /^(g[SLM]L|lens|lamp|tail|sensor|p_lens)$/.test(name))) m.emissiveIntensity = 0;
   if (H3D_CAMO.has(name)) h3dCamo(m, team, dim); else if (name === "phull" || name === "phull2") h3dPixCamo(m, name === "phull2" ? dim*0.82 : dim);
+  if (eband) h3dEastBand(m, team, dim);
   if (ult) h3dUltraMat(m, name, team, uid, model, dim);
   else if (trackCamo){
     // The high-quality shader already projects from immutable aRest.
@@ -12795,7 +12816,7 @@ function h3dTerrain(map, meta, night){
   /* water sheets (River Crossing, Map artwork 2026-12-21): one sheet per kind over the union of the water hexes (each grown 1.18x under the banks),
      on a 0.75 m grid. Each cell belongs to its nearest water hex, so sheets never overlap (overlapping see-through water blended twice:
      pale hex cells on Mobile, 2026-12-18). Kinds: 0 normal shallow water, 1 deep river (t.deep, and under bridges), 2 ford (t.ford). */
-  { const wl = [...map.values()].filter(t => t.ter === "water" || t.bridge), y = steppe ? -1.2 : -0.75, wk = t => t.deep || t.bridge ? 1 : t.ford ? 2 : 0;
+  { const wl = [...map.values()].filter(t => t.ter === "water" || t.bridge), y = (H3D.waterY = steppe ? -1.2 : -0.75), wk = t => t.deep || t.bridge ? 1 : t.ford ? 2 : 0;
     const wt = wl.map(t => { const c = h3dW(t.q, t.r, 0); c.k = wk(t); return c; }), WP = [[], [], []];
     if (wt.length){ const S = 0.75, lim = 1.18*R*Math.cos(Math.PI/6), N = [0, 1, 2].map(i => [Math.cos(Math.PI/6 + Math.PI/3*i), Math.sin(Math.PI/6 + Math.PI/3*i)]);
       const inW = (x, z) => { let best = null, bd = 1e9; for (const c of wt){ const dx = x - c.x, dz = z - c.z; if (Math.abs(dx) > lim*1.2 || Math.abs(dz) > lim*1.2 || !N.every(n => Math.abs(dx*n[0] + dz*n[1]) <= lim)) continue; const d = dx*dx + dz*dz; if (d < bd){ bd = d; best = c; } } return best; };
@@ -12817,7 +12838,7 @@ function h3dTerrain(map, meta, night){
         wm.onBeforeCompile = sh => { ob(sh); sh.fragmentShader = sh.fragmentShader.replace(/}\s*$/, tail + "\n}"); }; wm.customProgramCacheKey = () => ck + (k === 1 ? "_deep" : "_ford"); }
       const w = new THREE.Mesh(wg, wm); w.receiveShadow = true; w.renderOrder = 1; G.add(w); G.userData.waters.push(w); if (!G.userData.water || k !== 2) G.userData.water = G.userData.water || w; }); }
   if (map.size && [...map.values()].some(t => t.bridge || t.ford)) G.add(h3dCrossBuild(map, night));
-  if (map.size && [...map.values()].some(t => t.bridge)) h3dCrossRoads(G, map, night);   /* paved roads off both bridge ends (looks only) */
+  H3D.roadH = null; if (map.size && [...map.values()].some(t => t.bridge)) h3dCrossRoads(G, map, night);   /* paved roads off both bridge ends (looks only) */
   // buildings (solid; v2 in h3dBuildings)
   const bl = (H3D.q === "max" || (H3D.q === "ultra" && !!window.H3D_TEXU && !window.CM_OLD_BLDG_M)) && !window.CM_OLD_BLDG ? h3dBuildingsMax(map, night) : h3dBuildings(map, night);   /* Dao 2026-12-15: Mobile gets the new buildings too */ if (bl) G.add(bl); { const lw = h3dLowBuild(map, night); if (lw) G.add(lw); }
   if(city && night && h3dFeat("vista") && !window.CM_NO_SKYLINE)ncSkyline(G,map,meta?.city?.layout);
@@ -13071,6 +13092,12 @@ function h3dCrossRoads(G, map, night){
       for (const j of [k, k + 1]) for (const w of [w0, w1]){ const x = S[j][0] + nrm[j][0]*w, z = S[j][1] + nrm[j][1]*w; v.push([x, Y(j, x, z, lift), z]); }
       const [p0, p1, p2, p3] = v; add(m, [...p0, ...p1, ...p2, ...p2, ...p1, ...p3]); } };
     strip(conc, -W/2 - 0.3, W/2 + 0.3, 0.07);
+    /* QC v3.08 visual review: units walk on the road, not on the smoothed ground (which dips toward the riverbed next to a
+       bridge hex). Cache the asphalt height on a 0.3 m grid; h3dGround reads it. */
+    for (let k = 0; k < S.length - 1; k++){ const L = dist[k + 1] - dist[k], n = Math.max(1, Math.ceil(L/0.25));
+      for (let i = 0; i <= n; i++){ const f = i/n, cx = S[k][0] + (S[k + 1][0] - S[k][0])*f, cz = S[k][1] + (S[k + 1][1] - S[k][1])*f,
+          nx = nrm[k][0] + (nrm[k + 1][0] - nrm[k][0])*f, nz = nrm[k][1] + (nrm[k + 1][1] - nrm[k][1])*f, y = Y(k, cx, cz, 0.1) + (Y(k + 1, cx, cz, 0.1) - Y(k, cx, cz, 0.1))*f;
+        for (let w = -W/2 - 0.3; w <= W/2 + 0.3001; w += 0.2) h3dRoadSet(cx + nx*w, cz + nz*w, y); } }
     for (const sg of [-1, 1]) for (let k = 0; k < S.length - 1; k++){ const v = [];                            /* concrete shoulder walls down into the ground */
       for (const j of [k, k + 1]){ const x = S[j][0] + nrm[j][0]*sg*(W/2 + 0.3), z = S[j][1] + nrm[j][1]*sg*(W/2 + 0.3), y = Y(j, x, z, 0.07); v.push([x, y, z], [x, Math.min(y - 0.3, h3dHf(x, z) - 0.2), z]); }
       const [p0, p1, p2, p3] = v; add(conc, [...p0, ...p1, ...p2, ...p2, ...p1, ...p3]); } strip(asph, -W/2 + 0.2, W/2 - 0.2, 0.1);
@@ -13080,7 +13107,18 @@ function h3dCrossRoads(G, map, night){
     const p = g.attributes.position, n = g.attributes.normal; for (let i = 0; i < n.count; i++) if (n.getY(i) < -0.5) n.setXYZ(i, -n.getX(i), -n.getY(i), -n.getZ(i));
     const me = new THREE.Mesh(g, m); m.side = THREE.DoubleSide; me.receiveShadow = true; G.add(me); }
 }
-function h3dGround(x, z){ const h = h3dHex(x, z), t = rtile(h.q, h.r); if (t && t.bridge) return H3D_BRIDGE_Y; return t && t.ter === "bldg" ? t.elev*H3D_LM : t && t.obj ? (t.obj === "block" ? t.elev*H3D_LM + 0.1 : h3dHf(x, z) + H3D_OBJ_PADH) : h3dHf(x, z); }   /* objective pads / bastion decks */
+const H3D_ROAD_C = 0.3;   /* QC v3.08: road surface cache (River Crossing roads), cell size in metres */
+const h3dRoadKey = (x, z) => (Math.round(x/H3D_ROAD_C) + 4096)*8192 + (Math.round(z/H3D_ROAD_C) + 4096);
+function h3dRoadSet(x, z, y){ const R = H3D.roadH || (H3D.roadH = new Map()), k = h3dRoadKey(x, z), o = R.get(k); if (o === undefined || y > o) R.set(k, y); }
+const H3D_BYBR = new WeakMap();   /* QC v3.08: tile -> the bridge tile beside this dry hex, or null (looks only) */
+function h3dByBridge(t){ let v = H3D_BYBR.get(t); if (v === undefined){ v = null; if (!t.deep && !t.ford && t.ter !== "water" && t.ter !== "bldg" && !t.obj) for (const d of [[1,0],[1,-1],[0,-1],[-1,0],[-1,1],[0,1]]){ const n = rtile(t.q + d[0], t.r + d[1]); if (n && n.bridge){ v = n; break; } } H3D_BYBR.set(t, v); } return v; }
+function h3dBridgeFloor(x, z, t, b){   /* own level at the hex centre, rising to the deck at the shared edge */
+  const S = Math.sqrt(3)*H3D_M, bx = 1.5*H3D_M*b.q, bz = S*(b.r + b.q/2), d = Math.hypot(x - bx, z - bz), lo = t.elev*H3D_LM, f = Math.min(1, Math.max(0, (S - d)/(S*0.5)));
+  return Math.max(h3dHf(x, z), lo + (Math.max(lo, H3D_BRIDGE_Y) - lo)*f*f*(3 - 2*f)); }
+function h3dGround(x, z){ const h = h3dHex(x, z), t = rtile(h.q, h.r); if (t && t.bridge) return H3D_BRIDGE_Y;
+  if (H3D.roadH){ const y = H3D.roadH.get(h3dRoadKey(x, z)); if (y !== undefined) return y; }
+  { const b = t && h3dByBridge(t); if (b) return h3dBridgeFloor(x, z, t, b); }   /* QC v3.08: dry hex next to a bridge: the smoothing pulls in the riverbed under the deck (h3dElevOf -1.9), so feet would dip on the approach */
+  return t && t.ter === "bldg" ? t.elev*H3D_LM : t && t.obj ? (t.obj === "block" ? t.elev*H3D_LM + 0.1 : h3dHf(x, z) + H3D_OBJ_PADH) : h3dHf(x, z); }   /* objective pads / bastion decks */
 // which mounts carry this weapon (the engine names the weapon, not the mount): ML/ML volleys alternate arms
 function h3dMounts(id, to, weapon){
   if (h3dIsTank(h3dUnit(id))) return [/MG|machine|\.50/i.test(String(weapon || "")) ? "mg" : "gun"];   /* tank: main gun or the cupola MG, both on the turret */
@@ -13665,7 +13703,8 @@ function h3dFxFrame(scene, t){
       G.add(new THREE.LineSegments(geo, h3dPM(THREE.LineBasicMaterial, { color: new THREE.Color(...f.col), transparent: true, opacity: 1 - k, blending: THREE.AdditiveBlending, toneMapped: false }))); }
     if (f.kind === "spall"){ for (const q of f.fr){
         const tt = Math.min(age, 2.2), p = f.p.clone().addScaledVector(q.v, tt); p.y -= 0.5*H3D_G*tt*tt; const gy = h3dGround(p.x, p.z) + q.s*0.18;
-        let rest = false; if (p.y < gy){ p.y = gy; rest = true; }
+        /* QC v3.08 visual review: a plate stops where it first touches the ground (it used to keep its horizontal speed and slide ~3.6 m) */
+        let rest = !!q.rest; if (rest) p.set(q.rest[0], q.rest[1], q.rest[2]); else if (p.y < gy){ p.y = gy; rest = true; q.rest = [p.x, p.y, p.z]; }
         const m = new THREE.Mesh(R.box, h3dFragMat(q.c, q.hot && age < 1.2)); m.position.copy(p); m.scale.setScalar(q.s);
         if (!rest) m.rotation.set(q.w.x*age, q.w.y*age, q.w.z*age); else m.rotation.set(0, q.w.y, 0);
         if (k > 0.8){ m.material = m.material.clone(); m.material.transparent = true; m.material.opacity = (1 - k)/0.2; }
@@ -15233,8 +15272,9 @@ function h3dxFxBatch(scene, L){
   X.warm = (X.warm || 0) + 1; X.grp.visible = true; }
 // ---------- water: depth colour, shoreline, foam, ripples, cloud reflections ----------
 function h3dxDepthTex(){                                   // water depth over the board: R = metres of water / 1.6 (from the same height function the ground uses)
+  /* QC v3.08 visual review: depth is measured from the water sheet's own level (H3D.waterY: -1.2 on Steppe / River Crossing, -0.75 elsewhere) */
   const D = H3D.decal; if (!D) return null; const ST = 0.5, nx = Math.ceil(D.w/ST), nz = Math.ceil(D.h/ST), d = new Uint8Array(nx*nz);
-  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++){ const y = h3dHf(D.mnx + (i + 0.5)*ST, D.mnz + (j + 0.5)*ST); d[j*nx + i] = Math.max(0, Math.min(255, Math.round((-0.75 - y)/1.6*255))); }
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++){ const y = h3dHf(D.mnx + (i + 0.5)*ST, D.mnz + (j + 0.5)*ST); d[j*nx + i] = Math.max(0, Math.min(255, Math.round(((H3D.waterY ?? -0.75) - y)/1.6*255))); }
   const t = new THREE.DataTexture(d, nx, nz, THREE.RedFormat); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true;
   if (H3DX.depthT.value) H3DX.depthT.value.dispose(); return (H3DX.depthT.value = t);
 }
@@ -22295,8 +22335,24 @@ function camFit(now){
   const c = R3.cam, L = H3D.gl; if (!L || !c.target) return; let x0 = 1e9, x1 = -1e9, z = 0, n = 0;
   for (const u of snap){ const rec = H3D.units.get(u.id), p = rec ? rec.obj.position : h3dW(u.x, -(u.lane || 0), u.lane ? 1 : 0); x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); z += p.z; n++; }
   if (!n) return; const mid = (x0 + x1)/2, mz = z/n, span = Math.max(2.6*6.58, (x1 - x0)/0.866/2 + 1.7*6.58);
-  const want = span/(Math.tan(L.cam.fov/2*Math.PI/180)*L.cam.aspect) * (deskQ.matches && !G.doubles && L.cam.aspect < 2.4 ? 0.8 : 1),   /* desktop's taller view: frame tighter, the height gives room */ k = now ? 1 : 1 - Math.exp(-dt/260);
-  c.target.x += (mid - c.target.x)*k; c.target.z += (mz - c.target.z)*k; c.target.y = 0; c.dist += (want - c.dist)*k; c.fitDist = Math.max(c.fitDist, c.dist);
+  const want0 = span/(Math.tan(L.cam.fov/2*Math.PI/180)*L.cam.aspect) * (deskQ.matches && !G.doubles && L.cam.aspect < 2.4 ? 0.8 : 1),   /* desktop's taller view: frame tighter, the height gives room */ k = now ? 1 : 1 - Math.exp(-dt/260);
+  /* QC v3.08 visual review: fit both axes. The horizontal fit above let the rear lane's name labels leave the top of a short
+     2v2 view and pushed feet past the sides on desktop 1v1. Check feet and name anchors on a scratch camera and raise the aim
+     or pull back until they fit (names 18 px from the top, 40 px from the sides, feet 10 px above the bottom). */
+  const fit = camFitBoth(c, L, mid, mz, want0), want = fit.d;
+  c.target.x += (mid - c.target.x)*k; c.target.z += (mz - c.target.z)*k; c.target.y += (fit.y - c.target.y)*k; c.dist += (want - c.dist)*k; c.fitDist = Math.max(c.fitDist, c.dist);
+}
+const camS = { cam: null, v: null };
+function camFitBoth(c, L, mx, mz, d0){
+  if (!camS.cam){ camS.cam = new THREE.PerspectiveCamera(); camS.v = new THREE.Vector3(); }
+  const C = camS.cam, v = camS.v, el = L.r.domElement, W = el.clientWidth || 800, H = el.clientHeight || 400;
+  C.copy(L.cam); const s = Math.sin(c.yaw), co = Math.cos(c.yaw), ce = Math.cos(c.elev), se = Math.sin(c.elev);
+  const mxT = 1 - 2*18/H, mnB = -1 + 2*10/H, sx = 1 - 2*40/W, fx = 1 - 2*6/W;
+  const pts = []; for (const u of snap){ const rec = H3D.units.get(u.id), p = rec ? rec.obj.position : h3dW(u.x, -(u.lane || 0), u.lane ? 1 : 0); pts.push([p.x, p.y, p.z, u.inf ? 3.4 : 5.6]); }
+  const ok = (d, ty) => { C.position.set(mx + s*ce*d, ty + se*d, mz + co*ce*d); C.up.set(0, 1, 0); C.lookAt(mx, ty, mz); C.updateMatrixWorld(); C.updateProjectionMatrix();
+    for (const [x, y, z, h] of pts){ v.set(x, y, z).project(C); if (v.y < mnB || Math.abs(v.x) > fx) return false; v.set(x, y + h, z).project(C); if (v.y > mxT || Math.abs(v.x) > sx) return false; } return true; };
+  for (let m = 1; m <= 1.6001; m += 0.05) for (const ty of [0, 0.8, 1.6]) if (ok(d0*m, ty)) return { d: d0*m, y: ty };
+  return { d: d0*1.6, y: 1.6 };
 }
 // move animation in the renderer's own path format; timings from its CM_MOVE_MS
 function moveAnim3(e){

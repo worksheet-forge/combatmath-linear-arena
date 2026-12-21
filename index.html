@@ -155,10 +155,10 @@ select:focus,input:focus{border-color:var(--o2);box-shadow:0 0 8px rgba(255,138,
 .stats{font:600 11px 'Barlow Condensed';letter-spacing:.08em;color:var(--dim2);margin-top:4px}
 #banner{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:5;padding:22px 34px;text-align:center;min-width:300px}
 .mus{padding:4px 8px;font-size:11px;letter-spacing:.1em} .homeMus{position:fixed;right:10px;top:10px;z-index:40;display:flex;gap:6px} body:has(#battle:not(.hidden)) .homeMus{display:none}
-.trialBack{position:fixed;left:50%;bottom:calc(12px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:60;display:flex;align-items:center;gap:10px;padding:10px 18px;
-  font:800 16px 'Barlow Condensed';letter-spacing:.22em;color:#ffe46b;border:1.5px solid rgba(255,214,58,.85);background:rgba(28,22,4,.88);
-  box-shadow:0 0 18px rgba(255,210,50,.45),inset 0 0 12px rgba(255,210,50,.2);text-shadow:0 0 8px rgba(255,214,58,.8);white-space:nowrap}
-.trialBack svg{animation:rwP 1.6s ease-in-out infinite} @keyframes rwP{50%{opacity:.7;transform:translateX(-2px)}}
+.trialBack{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;color:#ffe46b;border-color:rgba(255,214,58,.85);background:rgba(28,22,4,.88);
+  box-shadow:0 0 12px rgba(255,210,50,.4),inset 0 0 8px rgba(255,210,50,.18);text-shadow:0 0 6px rgba(255,214,58,.8);font-weight:800}
+.trialBack.hidden{display:none} .trialBack svg{width:22px;height:12px;flex:none;animation:rwP 1.6s ease-in-out infinite} @keyframes rwP{50%{opacity:.7;transform:translateX(-2px)}}
+.trialBack .tbS{display:none} @media (max-width:999px),(orientation:portrait){ .trialBack .tbL{display:none} .trialBack .tbS{display:inline} }
 #banner .endb{display:flex;flex-direction:column;gap:8px;width:min(280px,100%);margin:0 auto} #banner .endb .btn{display:flex;flex-direction:column;align-items:center;gap:2px;padding:9px 12px;font-size:17px;letter-spacing:.18em} #banner .endb small{font-size:11px;letter-spacing:.2em;color:var(--dim);font-weight:600}
 #banner .w{font:800 46px 'Barlow Condensed';letter-spacing:.2em} #banner .s{color:var(--dim);margin:6px 0 14px} #banner table{margin:0 auto 14px;border-collapse:collapse} #banner td,#banner th{padding:2px 8px;font:600 13px 'Barlow Condensed';letter-spacing:.06em}
 
@@ -634,7 +634,7 @@ body:has(#betScreen:not(.hidden)) #bgc{display:none}
         <button class="btn hidden" id="betCashOut">CASH OUT DEBTS</button>
         <div class="betCardControls"><button class="btn hidden" id="betNextNight"></button><label>Format <select class="btn" id="betFormat"><option value="1">1v1 · Singles</option><option value="2">2v2 · Doubles</option></select></label><button class="btn" id="betSeason">Start season</button><button class="btn" id="betNewCard">New card</button><label>Replay card code <input id="betCodeInput" maxlength="5" autocomplete="off"></label><button class="btn" id="betLoadCode">Load</button></div><div id="betCodeError" role="alert"></div>
         <details><summary>Casino regulars · Records</summary><div id="betStandings"></div></details>
-        <p class="betFootnote">Arena game v3.14 · render 813978ee · Betting R27 · Fictional credits · Season starts at 250 cr. <span id="betTerms"></span> Loading a code starts a new card in the selected format.</p></div>
+        <p class="betFootnote">Arena game v3.15 · render 813978ee · Betting R27 · Fictional credits · Season starts at 250 cr. <span id="betTerms"></span> Loading a code starts a new card in the selected format.</p></div>
     </section>
     <section data-sheet="bettor" class="betSheet hidden"><div class="betPanel betBettor" id="betBettor"></div><div id="betDots" class="betDots"></div></section>
     <section data-sheet="pilots" class="betSheet hidden"><div class="betTwo" id="betPilots"></div></section>
@@ -22629,15 +22629,19 @@ if (window.parent !== window){
     if (arenaBanned(name, C)) return;
     CLASSES[name] = C; if (!PICKS.includes(name)) PICKS.unshift(name);
     lineup.A[0] = name; $("battle").classList.add("hidden"); $("banner").classList.add("hidden"); $("home").classList.remove("hidden"); buildSlots();
-    $("trialBack").classList.remove("hidden"); });
+    document.body.classList.add("inTrial"); document.querySelectorAll(".trialBack").forEach(b => b.classList.remove("hidden")); });
   // Dao: bottom centre (it may cover part of the log), a custom rewind icon of yellow holographic triangles
   const REW = `<svg viewBox="0 0 44 24" width="40" height="22" aria-hidden="true" style="overflow:visible"><defs><linearGradient id="rwG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff6b0"/><stop offset=".5" stop-color="#ffd23a" stop-opacity=".75"/><stop offset="1" stop-color="#ffb400" stop-opacity=".35"/></linearGradient>
     <filter id="rwF" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="1.6" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
     <g filter="url(#rwF)" fill="url(#rwG)" stroke="#ffe46b" stroke-width="1.3" stroke-linejoin="round"><path d="M21 2 L3 12 L21 22 Z"/><path d="M41 2 L23 12 L41 22 Z"/></g>
     <g stroke="#fff8c8" stroke-opacity=".55" stroke-width=".6"><line x1="6" y1="10" x2="20" y2="10"/><line x1="8" y1="14" x2="20" y2="14"/><line x1="26" y1="10" x2="40" y2="10"/><line x1="28" y1="14" x2="40" y2="14"/></g></svg>`;
-  const tb = document.createElement("button"); tb.id = "trialBack"; tb.className = "btn trialBack hidden"; tb.innerHTML = REW + "<span>BACK TO CREATOR</span>";
-  tb.onclick = () => parent.postMessage({ type: "cm-trial-close" }, "*");
-  document.body.appendChild(tb);
+  // Dao 2026-12-21: no longer floating over the UI. It has reserved slots next to Sound/Music: the home screen's top-right
+  // group and the battle bar's first row (desktop + phone). #trialBack (home) keeps its id for the Creator's old hide style.
+  const mkTB = (id, host, before) => { if (!host) return; const tb = document.createElement("button"); tb.id = id; tb.type = "button";
+    tb.className = "btn mus trialBack hidden"; tb.title = "Back to the Unit Creator"; tb.innerHTML = REW + '<span class="tbL">BACK TO CREATOR</span><span class="tbS">CREATOR</span>';
+    tb.onclick = () => parent.postMessage({ type: "cm-trial-close" }, "*"); host.insertBefore(tb, before || host.firstChild); };
+  mkTB("trialBack", document.querySelector(".homeMus"));
+  { const t = document.querySelector("#battle .topbar .sfxBtn"); mkTB("trialBack2", t && t.parentNode, t); }
   parent.postMessage({ type: "cm-trial-ready" }, "*");
 }
 window.CM_LINE_DBG = () => ({ cur, land3:{}, pending:!!R3?.playback.pending(), speed });   /* test hook (playback timing checks) */

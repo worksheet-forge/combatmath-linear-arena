@@ -569,6 +569,27 @@ body:has(#betScreen:not(.hidden)) #bgc{display:none}
 #betScreen.pairs .betFull h2 small,#betScreen.pairs .betFull .betManifest{font-size:clamp(12px,.91vw,17px)}
 #betScreen.pairs .betFull .betDollLabel{display:none}
 @media(max-width:800px){#betScreen.pairs .betFullArt .dimg{width:min(90%,calc(12vh * var(--ar)))}}
+/* Dao 2026-12-21 (QC betting UI pass): the casino header stays on one row between the phone layout and the wide desktop
+   (761-960 px wrapped the card code / credits / Arena / menu under the wordmark). */
+@media(min-width:761px) and (max-width:960px){
+ #betScreen .betHeader{flex-wrap:nowrap}
+ #betScreen .betHeader>div:first-child{min-width:0}
+ #betScreen .betHeader h1{font-size:clamp(24px,3.3vw,31px);gap:9px}
+ #betScreen .betHeader h1 small{font-size:.5em}
+ #betScreen .lasPortrait{width:2.1em;height:2.1em}
+ #betScreen .betHeaderRight{flex-wrap:nowrap;flex:none;gap:8px}
+}
+/* Dao 2026-12-21: betting fights and their result card wear the Las V colours (team blue / orange tints unchanged). */
+body:has(#battle.casinoFight:not(.hidden)){background:radial-gradient(ellipse at 50% 72%,#80254d 0%,#381456 40%,#0e0820 74%,#060514) fixed}
+body:has(#battle.casinoFight:not(.hidden)) #bgc{display:none}
+#battle.casinoFight{--o:#fc6bce;--o2:#fff1fa;--oD:rgba(213,130,255,.45);--oF:rgba(213,130,255,.12);--text:#fff6ff;--dim:#c9a8e0;--dim2:#8a6aa4;color:var(--text)}
+#battle.casinoFight .panel{background:linear-gradient(180deg,rgba(40,12,58,.62),rgba(14,4,24,.7));box-shadow:0 0 0 1px rgba(213,130,255,.1) inset,0 0 22px rgba(194,74,250,.2),0 0 2px rgba(255,140,220,.55) inset}
+#battle.casinoFight .holo{color:#ff9be0;text-shadow:0 0 6px rgba(255,90,200,.9),0 0 18px rgba(194,74,250,.5)}
+#battle.casinoFight .btn{color:#ffd8f4;background:rgba(213,130,255,.08);border-color:#d582ff;text-shadow:0 0 6px rgba(213,130,255,.7);box-shadow:0 0 10px rgba(194,74,250,.25),0 0 1px #d582ff inset}
+#battle.casinoFight .btn:hover{background:rgba(213,130,255,.2);box-shadow:0 0 16px rgba(194,74,250,.5)}
+#battle.casinoFight .btn.on{background:rgba(124,255,226,.18);border-color:#88ffe7;color:#fff}
+#battle.casinoFight #banner{background:#170f29f7;border-color:#d582ff}
+#battle.casinoFight #banner .w{color:#fff8ff;text-shadow:0 2px #ff82d1,0 0 22px #ff50bd}
 </style></head>
 <body>
 <div id="pickOv" class="pickOv hidden"><div class="phead"><h2 id="pickTitle">SELECT UNIT</h2><button class="btn" id="pickClose">✕ Close</button></div><div id="pickGrid"></div></div>
@@ -634,7 +655,7 @@ body:has(#betScreen:not(.hidden)) #bgc{display:none}
         <button class="btn hidden" id="betCashOut">CASH OUT DEBTS</button>
         <div class="betCardControls"><button class="btn hidden" id="betNextNight"></button><label>Format <select class="btn" id="betFormat"><option value="1">1v1 · Singles</option><option value="2">2v2 · Doubles</option></select></label><button class="btn" id="betSeason">Start season</button><button class="btn" id="betNewCard">New card</button><label>Replay card code <input id="betCodeInput" maxlength="5" autocomplete="off"></label><button class="btn" id="betLoadCode">Load</button></div><div id="betCodeError" role="alert"></div>
         <details><summary>Casino regulars · Records</summary><div id="betStandings"></div></details>
-        <p class="betFootnote">Arena game v3.19 · render 038bae80 · Betting R27 · Fictional credits · Season starts at 250 cr. <span id="betTerms"></span> Loading a code starts a new card in the selected format.</p></div>
+        <p class="betFootnote">Arena game v3.20 · render 038bae80 · Betting R27 · Fictional credits · Season starts at 250 cr. <span id="betTerms"></span> Loading a code starts a new card in the selected format.</p></div>
     </section>
     <section data-sheet="bettor" class="betSheet hidden"><div class="betPanel betBettor" id="betBettor"></div><div id="betDots" class="betDots"></div></section>
     <section data-sheet="pilots" class="betSheet hidden"><div class="betTwo" id="betPilots"></div></section>

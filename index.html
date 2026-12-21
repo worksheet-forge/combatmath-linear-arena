@@ -655,7 +655,7 @@ body:has(#battle.casinoFight:not(.hidden)) #bgc{display:none}
         <button class="btn hidden" id="betCashOut">CASH OUT DEBTS</button>
         <div class="betCardControls"><button class="btn hidden" id="betNextNight"></button><label>Format <select class="btn" id="betFormat"><option value="1">1v1 · Singles</option><option value="2">2v2 · Doubles</option></select></label><button class="btn" id="betSeason">Start season</button><button class="btn" id="betNewCard">New card</button><label>Replay card code <input id="betCodeInput" maxlength="5" autocomplete="off"></label><button class="btn" id="betLoadCode">Load</button></div><div id="betCodeError" role="alert"></div>
         <details><summary>Casino regulars · Records</summary><div id="betStandings"></div></details>
-        <p class="betFootnote">Arena game v3.20 · render 038bae80 · Betting R27 · Fictional credits · Season starts at 250 cr. <span id="betTerms"></span> Loading a code starts a new card in the selected format.</p></div>
+        <p class="betFootnote">Arena game v3.21 · render 904d66d5 · Betting R27 · Fictional credits · Season starts at 250 cr. <span id="betTerms"></span> Loading a code starts a new card in the selected format.</p></div>
     </section>
     <section data-sheet="bettor" class="betSheet hidden"><div class="betPanel betBettor" id="betBettor"></div><div id="betDots" class="betDots"></div></section>
     <section data-sheet="pilots" class="betSheet hidden"><div class="betTwo" id="betPilots"></div></section>
@@ -685,7 +685,7 @@ body:has(#battle.casinoFight:not(.hidden)) #bgc{display:none}
   <div id="banner" class="panel hidden"></div>
 </div>
 <!--GAME3D-->
-<script>window.CM_RENDER_VERSION = "038bae80";</script>
+<script>window.CM_RENDER_VERSION = "904d66d5";</script>
 <script>
 // =================== CombatMath hex geometry (module split step 3, 2026-12-16) ===================
 // Hex grid math and the 2D view constants, shared by the board engine, the renderers (low2d, lowflat, lit2d, high3d),
@@ -12437,7 +12437,7 @@ const NCWeather=window.NCWeather={
     try{n=localStorage.getItem('cm.nc.rain');}catch(_){}
     if(n!==null && ['0','1','2'].includes(n))return +n;
     if(window.matchMedia?.('(prefers-reduced-motion:reduce)')?.matches)return 0;
-    return window.matchMedia?.('(pointer:coarse)')?.matches ? 1 : 2;
+    return 1;   /* Dao 2026-12-21: Night City weather None / Light / Heavy, default Light (a setup pick or the in-game button changes it) */
   })()},
   set:ncSetAtmosphere, active:false, timer:0, meter:false
 };
@@ -12445,8 +12445,8 @@ function ncStorm(G){
   // A separate seed keeps the city layout and combat dice untouched. Include a
   // 16 m perimeter around the board. Maintain density up to a per-tier cap.
   const board=H3D.boardU.value, span=2*(board.z+16), R=ncArtRng(9873);
-  const mobile=H3D.q!=='max', density=(mobile?1250:2620)/(158*158);
-  const N=Math.min(mobile?1800:3800,Math.round(span*span*density));
+  const mobile=H3D.q!=='max', density=(mobile?5200:14000)/(158*158);   /* heavy rain prototype: about 4-5x the drops */
+  const N=Math.min(mobile?7200:19000,Math.round(span*span*density));
   const positions=[],uv=[],params=[],indices=[];
   for(let i=0;i<N;i++){
     const x=board.x+(R()-.5)*span,z=board.y+(R()-.5)*span;
@@ -12467,19 +12467,19 @@ function ncStorm(G){
   for(const [k,data,n] of [['position',positions,3],['uv',uv,2],['flow',params,4]])geo.setAttribute(k,new THREE.Float32BufferAttribute(data,n));
   geo.setIndex(indices);
   const mat=new THREE.ShaderMaterial({
-    uniforms:{clock:H3D.windU,moving:H3D.moveU},depthWrite:false,depthTest:true,
+    uniforms:{clock:H3D.windU,moving:H3D.moveU,uLampT:H3D.lampU.t,uLampB:H3D.lampU.b},depthWrite:false,depthTest:true,
     transparent:true,side:THREE.DoubleSide,forceSinglePass:true,blending:THREE.AdditiveBlending,toneMapped:false,
-    vertexShader:`attribute vec4 flow;uniform float clock,moving;varying vec4 wet;varying float alpha;
+    vertexShader:`attribute vec4 flow;uniform float clock,moving;uniform sampler2D uLampT;uniform vec4 uLampB;varying vec4 wet;varying float alpha;varying vec3 tint;
       void main(){
         float f=fract(flow.x+clock*flow.y);
         vec3 p=position;
         vec2 local=2.*uv-1.;
         vec3 right=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]);
         float d=length(cameraPosition-position);
-        float size=clamp(d*.00051,.02,.13);
-        float power=(.45+.55*flow.z)*(1.-.48*moving);
+        float size=clamp(d*.00068,.028,.17);
+        float power=(.62+.70*flow.z)*(1.-.48*moving);
         if(flow.w<.5){
-          float y=(1.-f)*24.+uv.y*(.58+flow.z*1.26);
+          float y=(1.-f)*24.+uv.y*(.95+flow.z*1.9);
           p+=vec3(-.162*y,y,.055*y)+right*local.x*size;
           alpha=power*(1.-smoothstep(.87,1.,1.-f))*smoothstep(0.,.045,1.-f);
           alpha*=smoothstep(3.5,14.,length(cameraPosition-p));
@@ -12490,19 +12490,23 @@ function ncStorm(G){
           alpha=power*max(0.,1.-life);
         }
         wet=vec4(local,f,flow.w);
+        tint=vec3(.50,.76,.91);                                     /* neon-tinted rain (v3.14 visual review 11): the lowest 4 m pick up the street lamp and sign light baked for the ground */
+        if(uLampB.z>0.){ vec4 nl=texture2D(uLampT,(p.xz-uLampB.xy)/uLampB.zw); vec3 lc=nl.r*vec3(1.,.62,.30)+nl.b*vec3(1.,.16,.12)+nl.a*vec3(.10,.95,.68);
+          float lw=clamp(nl.r*1.1+nl.b+nl.a,0.,1.)*(1.-smoothstep(3.,4.5,p.y-position.y));
+          tint=mix(tint,lc/max(max(lc.r,max(lc.g,lc.b)),.001),min(1.,lw*1.6)); alpha*=1.+2.2*lw; }
         gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
       }`,
-    fragmentShader:`varying vec4 wet;varying float alpha;
+    fragmentShader:`varying vec4 wet;varying float alpha;varying vec3 tint;
       void main(){
         float a;
         if(wet.w<.5){
-          a=(1.-abs(wet.x))*(1.-smoothstep(-.9,1.,wet.y))*.23;
+          a=(1.-abs(wet.x))*(1.-smoothstep(-.9,1.,wet.y))*.30;
           a*=smoothstep(-1.,-.67,wet.y);
         }else{
           float r=length(wet.xy);
           a=.30*(1.-smoothstep(.04,.26,abs(r-.65)));
         }
-        gl_FragColor=vec4(vec3(.50,.76,.91),alpha*a);
+        gl_FragColor=vec4(tint,alpha*a);
         #include <colorspace_fragment>
       }`
   });
@@ -12596,8 +12600,8 @@ function ncLabelWeather(){
   for(const b of W.buttons){
     const cycle=b.hasAttribute('data-nc-cycle');
     if(cycle){
-      b.textContent='Rain · '+['Off','Light','Full'][W.state.value];
-      b.title='Cycle rain (N) · '+['No rain or reflections','Drizzle and reflections','Rain, splashes and reflections'][W.state.value];
+      b.textContent='Rain · '+['Off','Light','Heavy'][W.state.value];
+      b.title='Cycle rain (N) · '+['No rain or reflections','Drizzle and reflections','Heavy rain, splashes and reflections'][W.state.value];
       b.setAttribute('aria-keyshortcuts','N');
     }else{
       b.textContent=W.meter?'Hide FPS':'Show FPS';

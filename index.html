@@ -634,7 +634,7 @@ body:has(#betScreen:not(.hidden)) #bgc{display:none}
         <button class="btn hidden" id="betCashOut">CASH OUT DEBTS</button>
         <div class="betCardControls"><button class="btn hidden" id="betNextNight"></button><label>Format <select class="btn" id="betFormat"><option value="1">1v1 · Singles</option><option value="2">2v2 · Doubles</option></select></label><button class="btn" id="betSeason">Start season</button><button class="btn" id="betNewCard">New card</button><label>Replay card code <input id="betCodeInput" maxlength="5" autocomplete="off"></label><button class="btn" id="betLoadCode">Load</button></div><div id="betCodeError" role="alert"></div>
         <details><summary>Casino regulars · Records</summary><div id="betStandings"></div></details>
-        <p class="betFootnote">Arena game v3.01 · render c92b76ba · Betting R27 · Fictional credits · Season starts at 250 cr. <span id="betTerms"></span> Loading a code starts a new card in the selected format.</p></div>
+        <p class="betFootnote">Arena game v3.02 · render 3fa519ea · Betting R27 · Fictional credits · Season starts at 250 cr. <span id="betTerms"></span> Loading a code starts a new card in the selected format.</p></div>
     </section>
     <section data-sheet="bettor" class="betSheet hidden"><div class="betPanel betBettor" id="betBettor"></div><div id="betDots" class="betDots"></div></section>
     <section data-sheet="pilots" class="betSheet hidden"><div class="betTwo" id="betPilots"></div></section>
@@ -664,7 +664,7 @@ body:has(#betScreen:not(.hidden)) #bgc{display:none}
   <div id="banner" class="panel hidden"></div>
 </div>
 <!--GAME3D-->
-<script>window.CM_RENDER_VERSION = "c92b76ba";</script>
+<script>window.CM_RENDER_VERSION = "3fa519ea";</script>
 <script>
 // =================== CombatMath hex geometry (module split step 3, 2026-12-16) ===================
 // Hex grid math and the 2D view constants, shared by the board engine, the renderers (low2d, lowflat, lit2d, high3d),
@@ -6974,7 +6974,9 @@ function h3dHex(X, Z){                                  // world -> axial hex (r
 /* Two model sets: H3D_DATA (full detail, Desktop) and optional H3D_DATA_M (lighter, Mobile and below). Each is parsed on first use. */
 function h3dLoadSet(D){
   const models = {};
-  const bin = Uint8Array.from(atob(D.bin), c => c.charCodeAt(0));
+  // Copy into one typed array. Array.from on a string iterator builds a temporary element list.
+  const bytes = atob(D.bin), bin = new Uint8Array(bytes.length);
+  for (let i = 0; i < bytes.length; i++) bin[i] = bytes.charCodeAt(i);
   const inflate = async () => {
     if (typeof DecompressionStream === "undefined") throw new Error("no DecompressionStream");
     const s = new Blob([bin]).stream().pipeThrough(new DecompressionStream("deflate"));
@@ -11652,7 +11654,8 @@ Renderers.high3d = Object.assign({}, Base2D, {
       H3D.fan.m.set(k, f); return f; };
     const ov = [], addHex = (t, c, a, rim = 1) => ov.push(t, c, a*(rim ? 1 : -1));   // rim: hologram style (clear middle, bright edge); negative alpha = flat fill
     const I = sceneIndex(S), MC = h3dMoveCol(S);
-    for (const t of map.values()){
+    // With no overlays, skip the tile scan but still clear any previous highlight mesh below.
+    if (S.frontArc || S.reach || I.los || S.hover || S.infOrder) for (const t of map.values()){
       const k = key(t.q, t.r);
       if (S.frontArc && !S.frontArc(t.q, t.r)) addHex(t, [0, 0, 0], 0.22, 0);
       if (S.reach && S.reach.has(k)){ const re = S.reach.get(k); addHex(t, re.fall ? [1, 0.35, 0.16] : re.jump ? MC.jump : re.warn ? MC.run : MC.walk, (re.fall ? 0.26 : re.warn ? 0.22 : 0.16)*MC.a); if (re.warn && !re.jump) addHex(t, MC.run, MC.fill, 0); }   // Dao: quieter move shading; 2026-12-17: run hexes get a dark wash (Dao: orange vanished on desert sand), zone borders drawn by h3dReachEdges

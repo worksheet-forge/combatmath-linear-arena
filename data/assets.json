@@ -2,134 +2,134 @@
  "version": 1,
  "files": {
   "data/units/Lark.desktop.js": {
-   "bytes": 1708093,
-   "md5": "0da9a974df3a0e06f35ae1d9548ff42e",
+   "bytes": 1214428,
+   "md5": "bf501e5074b58e536df1b114cd5db3a2",
    "kind": "h3d",
    "name": "Lark",
    "tier": "desktop"
   },
   "data/units/Picket.desktop.js": {
-   "bytes": 1802721,
-   "md5": "c7467e00fcb652cc3882745474ee69a0",
+   "bytes": 1139368,
+   "md5": "167f08caf21bf84d3dae45d73d040073",
    "kind": "h3d",
    "name": "Picket",
    "tier": "desktop"
   },
   "data/units/Howler.desktop.js": {
-   "bytes": 1706363,
-   "md5": "c2fd1cf10e18f7da263cc00295f53f09",
+   "bytes": 1156559,
+   "md5": "446bd868f00a610c1ff3a6cf5e20230f",
    "kind": "h3d",
    "name": "Howler",
    "tier": "desktop"
   },
   "data/units/Bulwark.desktop.js": {
-   "bytes": 1745410,
-   "md5": "d6fbb3315e426fa7df41670cb1e820f3",
+   "bytes": 1158429,
+   "md5": "d6dcc6b4c3fcb8a26809023ded60690b",
    "kind": "h3d",
    "name": "Bulwark",
    "tier": "desktop"
   },
   "data/units/Talon.desktop.js": {
-   "bytes": 1635879,
-   "md5": "c273005d6725e1ff4f1a312626c886de",
+   "bytes": 1129509,
+   "md5": "0259b5f9687a485795bb4a8a98e2a534",
    "kind": "h3d",
    "name": "Talon",
    "tier": "desktop"
   },
   "data/units/Gunslinger.desktop.js": {
-   "bytes": 1816508,
-   "md5": "6e965c411f4056bf8f224e7f95449734",
+   "bytes": 1153270,
+   "md5": "6d4d708c718cd4fd69fee81fa5d88b8f",
    "kind": "h3d",
    "name": "Gunslinger",
    "tier": "desktop"
   },
   "data/units/Shotty.desktop.js": {
-   "bytes": 1539020,
-   "md5": "73ec71bcabbc301dbab15151e1d22e78",
+   "bytes": 1090096,
+   "md5": "1a29ce8ca4af11140e04850744719dfe",
    "kind": "h3d",
    "name": "Shotty",
    "tier": "desktop"
   },
   "data/units/Mule.desktop.js": {
-   "bytes": 591347,
-   "md5": "243cac2c5f4fbab81d18aa4b09e512bb",
+   "bytes": 517485,
+   "md5": "71ad51ca3b67af1e3e2fd65a49dde1dc",
    "kind": "h3d",
    "name": "Mule",
    "tier": "desktop"
   },
   "data/units/Kestrel.desktop.js": {
-   "bytes": 1855314,
-   "md5": "c72fe5dacfc45f704b34537903722a2d",
+   "bytes": 1233080,
+   "md5": "6b4a9de432ba240bb00ba65cfa4dfc8c",
    "kind": "h3d",
    "name": "Kestrel",
    "tier": "desktop"
   },
   "data/units/Reaver.desktop.js": {
-   "bytes": 1623894,
-   "md5": "1ed8fb5eb933ee5140d5d3e6e6025cf3",
+   "bytes": 1127102,
+   "md5": "54b88a78484172f68a22a35344448bf9",
    "kind": "h3d",
    "name": "Reaver",
    "tier": "desktop"
   },
   "data/units/Lancer.desktop.js": {
-   "bytes": 1807491,
-   "md5": "6d7f910bb05be73dd29873d76d640d55",
+   "bytes": 1099000,
+   "md5": "893a46a0ed40c4fe014c825f2ff4fbb9",
    "kind": "h3d",
    "name": "Lancer",
    "tier": "desktop"
   },
   "data/units/Longbow.desktop.js": {
-   "bytes": 1757387,
-   "md5": "f668e86399bb6d07d3958d59213a504e",
+   "bytes": 1153436,
+   "md5": "fddf13ba4aca915bbe3e20d8914e6c17",
    "kind": "h3d",
    "name": "Longbow",
    "tier": "desktop"
   },
   "data/units/Bastion.desktop.js": {
-   "bytes": 1769917,
-   "md5": "005664b1f18ff898b47185ef5c09c722",
+   "bytes": 1100736,
+   "md5": "25a24523f545da86fe971958b4cac913",
    "kind": "h3d",
    "name": "Bastion",
    "tier": "desktop"
   },
   "data/units/Rampart.desktop.js": {
-   "bytes": 1666932,
-   "md5": "b2752bc208496b5f391597343d58f426",
+   "bytes": 1104948,
+   "md5": "de1e631f48ba0436abfadc069e5ed14a",
    "kind": "h3d",
    "name": "Rampart",
    "tier": "desktop"
   },
   "data/units/Harrier.desktop.js": {
-   "bytes": 1861531,
-   "md5": "bb4317e2019264fb4cf56833875585cc",
+   "bytes": 1191688,
+   "md5": "0866496623f41fb0af71ddb00fe65b1c",
    "kind": "h3d",
    "name": "Harrier",
    "tier": "desktop"
   },
   "data/units/Ravager.desktop.js": {
-   "bytes": 1682193,
-   "md5": "4145532e583277e6e9f51a5d6fa9e38a",
+   "bytes": 1095350,
+   "md5": "c966168e3a0bc75cc71b5353b1106cd6",
    "kind": "h3d",
    "name": "Ravager",
    "tier": "desktop"
   },
   "data/units/Vanguard.desktop.js": {
-   "bytes": 1774579,
-   "md5": "46d562604cf32436c2108f3255b8450a",
+   "bytes": 1056212,
+   "md5": "7aa746e549225702a94379c01eee8c55",
    "kind": "h3d",
    "name": "Vanguard",
    "tier": "desktop"
   },
   "data/units/Siege.desktop.js": {
-   "bytes": 1667356,
-   "md5": "db71a91be5a7616f18c5d80431db2d2b",
+   "bytes": 1041989,
+   "md5": "dbd6d9e40f5540f57b1d54ea9a2734ff",
    "kind": "h3d",
    "name": "Siege",
    "tier": "desktop"
   },
   "data/units/Citadel.desktop.js": {
-   "bytes": 1702126,
-   "md5": "3e4e4b5f38c4ae49e5f1cff587abd3a7",
+   "bytes": 1063252,
+   "md5": "888485f20f45f213c97c208a9e2908e8",
    "kind": "h3d",
    "name": "Citadel",
    "tier": "desktop"
@@ -184,8 +184,8 @@
    "tier": "desktop"
   },
   "data/units/Infantry.desktop.js": {
-   "bytes": 1039673,
-   "md5": "409a49e5f1a4c2ccea1fbf7711a4dfdd",
+   "bytes": 579648,
+   "md5": "369594e51037bb7d752afe7ffdbc8497",
    "kind": "h3d",
    "name": "Infantry",
    "tier": "desktop"
@@ -338,141 +338,141 @@
    "tier": "desktop"
   },
   "data/units/P_Infantry.desktop.js": {
-   "bytes": 599568,
-   "md5": "cdc1e3c2c5825101afc2e62fa0924b18",
+   "bytes": 572040,
+   "md5": "1f519665df0801f3a0c0158ed568d410",
    "kind": "h3d",
    "name": "P_Infantry",
    "tier": "desktop"
   },
   "data/units/Lark.mobile.js": {
-   "bytes": 717256,
-   "md5": "18e549f28b86566e53811fca3f5b1b75",
+   "bytes": 432151,
+   "md5": "4c240ee378e707e414e7c73d6a1e2a4f",
    "kind": "h3d",
    "name": "Lark",
    "tier": "mobile"
   },
   "data/units/Picket.mobile.js": {
-   "bytes": 866538,
-   "md5": "c24db1490615f5a1ec77a8e95637b869",
+   "bytes": 457123,
+   "md5": "9afde702bfc755a2b659b78d98d94452",
    "kind": "h3d",
    "name": "Picket",
    "tier": "mobile"
   },
   "data/units/Howler.mobile.js": {
-   "bytes": 707587,
-   "md5": "c6e5a8a67d765a59c4ea9d3a23ef3543",
+   "bytes": 447944,
+   "md5": "8e708d559340d8090aba622a123f809c",
    "kind": "h3d",
    "name": "Howler",
    "tier": "mobile"
   },
   "data/units/Bulwark.mobile.js": {
-   "bytes": 757357,
-   "md5": "1f9eac77a272205471399d416ecf3139",
+   "bytes": 453580,
+   "md5": "39dc439a12b5eb5430821b2d4b7fd303",
    "kind": "h3d",
    "name": "Bulwark",
    "tier": "mobile"
   },
   "data/units/Talon.mobile.js": {
-   "bytes": 678174,
-   "md5": "bed774c279b988110d27aa501edc5b8d",
+   "bytes": 430138,
+   "md5": "0e3812ed0478a7088c3b4702d9991d8e",
    "kind": "h3d",
    "name": "Talon",
    "tier": "mobile"
   },
   "data/units/Gunslinger.mobile.js": {
-   "bytes": 852003,
-   "md5": "a5c88934edfb94790f077343ea1d05dd",
+   "bytes": 460804,
+   "md5": "0a8ac8616224453debcc27a574f3c00b",
    "kind": "h3d",
    "name": "Gunslinger",
    "tier": "mobile"
   },
   "data/units/Shotty.mobile.js": {
-   "bytes": 636130,
-   "md5": "499f0e2a8ffd09fe5dcf86f70a7d4513",
+   "bytes": 413037,
+   "md5": "dc6379c79cb83c36d98fdf33835f3916",
    "kind": "h3d",
    "name": "Shotty",
    "tier": "mobile"
   },
   "data/units/Mule.mobile.js": {
-   "bytes": 157329,
-   "md5": "cf51f3196bf886a3619ebe3bd045dc3d",
+   "bytes": 147880,
+   "md5": "8019c736bc60f6b2c47f67f40de7acb6",
    "kind": "h3d",
    "name": "Mule",
    "tier": "mobile"
   },
   "data/units/Kestrel.mobile.js": {
-   "bytes": 869271,
-   "md5": "25c34f504329fcb5ded1976be6d6a2ac",
+   "bytes": 463333,
+   "md5": "bd470b22d314095161d142e56949032f",
    "kind": "h3d",
    "name": "Kestrel",
    "tier": "mobile"
   },
   "data/units/Reaver.mobile.js": {
-   "bytes": 654543,
-   "md5": "b70116249ba32d90bdefff7cbc3439f4",
+   "bytes": 437149,
+   "md5": "56d0e5e5591a866ae83cfc200a9dab6a",
    "kind": "h3d",
    "name": "Reaver",
    "tier": "mobile"
   },
   "data/units/Lancer.mobile.js": {
-   "bytes": 829537,
-   "md5": "5e3dde2e4a03c33c194972dad8c92674",
+   "bytes": 426808,
+   "md5": "4ae28af62909a649491f65b551e9cd7d",
    "kind": "h3d",
    "name": "Lancer",
    "tier": "mobile"
   },
   "data/units/Longbow.mobile.js": {
-   "bytes": 769118,
-   "md5": "ba4f359469b3419422a2b718d1864bf1",
+   "bytes": 450441,
+   "md5": "8ea72940fa149cf2c0d7cbcf2cf2c39d",
    "kind": "h3d",
    "name": "Longbow",
    "tier": "mobile"
   },
   "data/units/Bastion.mobile.js": {
-   "bytes": 767091,
-   "md5": "0381c2d035361862cb031f32ca2daaca",
+   "bytes": 425817,
+   "md5": "9d969206b939ed6fa44e0b4868ce4af7",
    "kind": "h3d",
    "name": "Bastion",
    "tier": "mobile"
   },
   "data/units/Rampart.mobile.js": {
-   "bytes": 685517,
-   "md5": "8e8b47e9aaee1fad0dfa18a4e6aa6f56",
+   "bytes": 428081,
+   "md5": "7da5bd2d1bc5364e8d1ff3a8704a731b",
    "kind": "h3d",
    "name": "Rampart",
    "tier": "mobile"
   },
   "data/units/Harrier.mobile.js": {
-   "bytes": 857996,
-   "md5": "8c19b96f804ac5ed25c86628f5a2ab7a",
+   "bytes": 445895,
+   "md5": "3c1a95c03cc9c34bb63f17d4358b94aa",
    "kind": "h3d",
    "name": "Harrier",
    "tier": "mobile"
   },
   "data/units/Ravager.mobile.js": {
-   "bytes": 701064,
-   "md5": "5c82866cd410085a37b0ecc95a71a0aa",
+   "bytes": 443875,
+   "md5": "81835b1305ae4ec34454751c15723459",
    "kind": "h3d",
    "name": "Ravager",
    "tier": "mobile"
   },
   "data/units/Vanguard.mobile.js": {
-   "bytes": 850992,
-   "md5": "d2f170f51c0601171517aad009df23fe",
+   "bytes": 436817,
+   "md5": "18b20c55f32a6e268e8636cf68baa8f1",
    "kind": "h3d",
    "name": "Vanguard",
    "tier": "mobile"
   },
   "data/units/Siege.mobile.js": {
-   "bytes": 765186,
-   "md5": "dc9314af2d0db21040bc32a24f5a1401",
+   "bytes": 417511,
+   "md5": "ea3970cc0ef0f7b53962f1cbea25bd0f",
    "kind": "h3d",
    "name": "Siege",
    "tier": "mobile"
   },
   "data/units/Citadel.mobile.js": {
-   "bytes": 767716,
-   "md5": "1c54dbe9aecae678b37dd3245fd11be4",
+   "bytes": 430046,
+   "md5": "c88ec33ad4305509ae7762aab8228dca",
    "kind": "h3d",
    "name": "Citadel",
    "tier": "mobile"
@@ -527,8 +527,8 @@
    "tier": "mobile"
   },
   "data/units/Infantry.mobile.js": {
-   "bytes": 292732,
-   "md5": "bb05fddf690a1685bfe5a17919d70f37",
+   "bytes": 153992,
+   "md5": "e8b0b090680be54d96559fd47d1ef122",
    "kind": "h3d",
    "name": "Infantry",
    "tier": "mobile"
@@ -681,8 +681,8 @@
    "tier": "mobile"
   },
   "data/units/P_Infantry.mobile.js": {
-   "bytes": 86717,
-   "md5": "0b36c045917ba806a72fa312aaa18f2f",
+   "bytes": 141860,
+   "md5": "68a93b3d3f8de8bf90dc7aea402516c9",
    "kind": "h3d",
    "name": "P_Infantry",
    "tier": "mobile"

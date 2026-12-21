@@ -251,7 +251,7 @@ body:has(#betScreen:not(.hidden)) .homeMus{display:none}
 #betMatchLabel{font:700 15px 'Barlow Condensed',system-ui;color:#ffc28d;margin-top:4px;letter-spacing:.1em;text-transform:uppercase}
 .betHeaderRight{display:flex;gap:12px;align-items:center;flex-wrap:wrap;font:700 15px 'Barlow Condensed',system-ui;letter-spacing:.11em;color:#ffc28d}
 #betBalance{color:#9dffc1;font-size:24px}
-.betTimer{display:grid;grid-template-columns:auto minmax(70px,1fr) 3ch;gap:12px;align-items:center;color:#ffc28d;font:800 18px 'Barlow Condensed',system-ui;letter-spacing:.08em;text-transform:uppercase}
+.betTimer{display:grid;grid-template-columns:auto minmax(70px,1fr) minmax(3ch,max-content);gap:12px;align-items:center;color:#ffc28d;font:800 18px 'Barlow Condensed',system-ui;letter-spacing:.08em;text-transform:uppercase}
 .betTimer strong{font-size:26px;color:white;text-align:right}
 .betBarTrack{height:8px;border:1px solid #ff8a2a80;overflow:hidden;border-radius:4px;background:#ff8a2a12}
 .betBarTrack i{transform-origin:left;display:block;height:100%;background:linear-gradient(90deg,#ff5420,#ffb347);box-shadow:0 0 10px #ff9a40}
@@ -655,7 +655,7 @@ body:has(#battle.casinoFight:not(.hidden)) #bgc{display:none}
         <button class="btn hidden" id="betCashOut">CASH OUT DEBTS</button>
         <div class="betCardControls"><button class="btn hidden" id="betNextNight"></button><label>Format <select class="btn" id="betFormat"><option value="1">1v1 · Singles</option><option value="2">2v2 · Doubles</option></select></label><button class="btn" id="betSeason">Start season</button><button class="btn" id="betNewCard">New card</button><label>Replay card code <input id="betCodeInput" maxlength="5" autocomplete="off"></label><button class="btn" id="betLoadCode">Load</button></div><div id="betCodeError" role="alert"></div>
         <details><summary>Casino regulars · Records</summary><div id="betStandings"></div></details>
-        <p class="betFootnote">Arena game v3.23 · render 566149b3 · Betting R27 · Fictional credits · Season starts at 250 cr. <span id="betTerms"></span> Loading a code starts a new card in the selected format.</p></div>
+        <p class="betFootnote">Arena game v3.26 · render 511df8bc · Betting R27 · Fictional credits · Season starts at 250 cr. <span id="betTerms"></span> Loading a code starts a new card in the selected format.</p></div>
     </section>
     <section data-sheet="bettor" class="betSheet hidden"><div class="betPanel betBettor" id="betBettor"></div><div id="betDots" class="betDots"></div></section>
     <section data-sheet="pilots" class="betSheet hidden"><div class="betTwo" id="betPilots"></div></section>
@@ -685,7 +685,7 @@ body:has(#battle.casinoFight:not(.hidden)) #bgc{display:none}
   <div id="banner" class="panel hidden"></div>
 </div>
 <!--GAME3D-->
-<script>window.CM_RENDER_VERSION = "566149b3";</script>
+<script>window.CM_RENDER_VERSION = "511df8bc";</script>
 <script>
 // =================== CombatMath hex geometry (module split step 3, 2026-12-16) ===================
 // Hex grid math and the 2D view constants, shared by the board engine, the renderers (low2d, lowflat, lit2d, high3d),
@@ -7181,7 +7181,7 @@ float h3n(vec3 p){ vec3 i = floor(p), f = fract(p); f = f*f*(3.0 - 2.0*f);
     vec3 col = cB; if (a > 0.9) col = cA; if (b > 1.0) col = cC; if (c > 0.72) col = cD;
     diffuseColor.rgb = col*(0.75 + 0.5*diffuseColor.r/max(0.2, diffuseColor.r)); }`);
   };
-  m.customProgramCacheKey = () => "camo" + team + dark;
+  m.customProgramCacheKey = () => "camo";   /* team colours and the acted / wreck shade are uniforms: one program for all (each shade used to compile its own in the middle of a match) */
 }
 /* Pacific look: blocky digital camo (pixel cells snapped in object space), same four colours as the concept art (factions.py "pacific"). */
 const H3D_PCAMO = [[126,128,98], [78,96,66], [46,62,46], [30,34,32]].map(c => c.map(v => Math.pow(v/255, 2.2)));
@@ -7216,7 +7216,7 @@ float p3h(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7)))*43758.5453
     vec3 col = pA; if (a > 0.45) col = pB; if (b > 0.62) col = pC; if (c > 0.86) col = pD;
     diffuseColor.rgb = col*(0.75 + 0.5*diffuseColor.r/max(0.2, diffuseColor.r)); }`);
   };
-  m.customProgramCacheKey = () => "pcamo" + dark;
+  m.customProgramCacheKey = () => "pcamo";   /* the shade is in the uniforms */
 }
 // One 64 KiB linear mask (+ mip chain), baked once. Forty texels per authored
 // metre. The top and both flanks share X. Keep the origin white for non-panels.
@@ -10010,10 +10010,14 @@ vec4 hexAx(vec2 p){ const float M = ${H3D_M.toFixed(3)};                        
   float w0 = vS1.x, w1 = vS1.y*(0.6 + 0.9*n2), w2 = vS1.z, w3 = vS1.w, w4 = vS2.x*(0.7 + 0.6*n1), w5 = vS2.y*(0.6 + 0.9*n1);
   w0 = pow(w0, 1.6); w1 = pow(w1, 1.6); w2 = pow(w2, 4.0); w3 = pow(w3, 4.0); w4 = pow(w4, 1.6); w5 = pow(w5, 1.6);
   float ws = max(1e-4, w0 + w1 + w2 + w3 + w4 + w5);
-  vec3 col = (texture2D(tG, uv).rgb*w0 + texture2D(tR, uv).rgb*w1 + texture2D(tA, uv).rgb*w2 + texture2D(tC, uv).rgb*w3
-            + texture2D(tM, uv).rgb*w4 + texture2D(tF, uv).rgb*w5)/ws;
+  float inSt = 0.0;                                                                 // 1 where the city street block below replaces the whole colour: the blended layers would be thrown away
+  if (uStreetB.z > 0.0){ vec2 s0 = (vW.xz - uStreetB.xy)/uStreetB.zw; inSt = step(0.998, clamp((vS1.z + vS1.w)*1.6 - 0.3, 0.0, 1.0)*step(0.0, s0.x)*step(s0.x, 1.0)*step(0.0, s0.y)*step(s0.y, 1.0)); }
+  vec3 col = vec3(0.0);
+  if (inSt < 0.5){ float wm = 0.004*ws;                                             // read only the ground types that show here
+    if (w0 > wm) col += texture2D(tG, uv).rgb*w0; if (w1 > wm) col += texture2D(tR, uv).rgb*w1; if (w2 > wm) col += texture2D(tA, uv).rgb*w2;
+    if (w3 > wm) col += texture2D(tC, uv).rgb*w3; if (w4 > wm) col += texture2D(tM, uv).rgb*w4; if (w5 > wm) col += texture2D(tF, uv).rgb*w5; col /= ws; }
   col *= 0.86 + 0.28*texture2D(tG, uvL).g;                                          // large-scale tone variation
-  float rk = uRock*(1.0 - uStp)*smoothstep(0.22, 0.4, 1.0 - vNw.y); col = mix(col, texture2D(tK, uv*0.8).rgb, rk);
+  float rk = uRock*(1.0 - uStp)*smoothstep(0.22, 0.4, 1.0 - vNw.y); vec2 uvK = uv*0.8; if (rk > 0.002) col = mix(col, texture2D(tK, uvK).rgb, rk);
   if (uDes > 0.5){                                     /* Mobile desert (Dao 2026-12-15): the same picture as Desktop from the textures already bound: sand low, orange mesa high and on slopes */
     float klum = dot(texture2D(tK, uv*0.8).rgb, vec3(0.33)), rlum = texture2D(tR, uv*1.7).g;
     float hm = smoothstep(1.1, 3.0, vW.y + (n1 - 0.5)*1.8), hard = clamp(max(max(hm, rk), w1/ws*0.9), 0.0, 1.0);
@@ -10037,7 +10041,7 @@ vec4 hexAx(vec2 p){ const float M = ${H3D_M.toFixed(3)};                        
   if (uStreetB.z > 0.0){                               /* Mobile city streets: the Desktop road shapes, curbs, paving joints and lane paint, from the same street canvases */
     vec2 su = (vW.xz - uStreetB.xy)/uStreetB.zw; float cw = clamp((vS1.z + vS1.w)*1.6 - 0.3, 0.0, 1.0)*step(0.0, su.x)*step(su.x, 1.0)*step(0.0, su.y)*step(su.y, 1.0);
     if (cw > 0.004){ vec3 sm = texture2D(uStreet, su).rgb; vec3 ncStreet = texture2D(uStreetS, su).rgb; float shd = ncStreet.r, road = smoothstep(0.42, 0.58, sm.r), gn = texture2D(tR, vW.xz/2.3).r, gn2 = n1;
-      vec3 asp = texture2D(tA, uv).rgb, con = texture2D(tC, uv*1.3).rgb;
+      vec2 uvC = uv*1.3; vec3 asp = vec3(0.3), con = vec3(0.3); if (road > 0.002) asp = texture2D(tA, uv).rgb; if (road < 0.998) con = texture2D(tC, uvC).rgb;
       vec2 jq = vW.xz/1.6, jg = abs(fract(jq) - 0.5); float jd = (0.5 - max(jg.x, jg.y))*1.6, jf = max(fwidth(jd), 0.004), jl = 1.0 - smoothstep(0.012, 0.02 + jf, jd);
       float sh1 = fract(sin(dot(floor(jq), vec2(12.9898, 78.233)))*43758.5453); con *= (0.9 + 0.18*sh1)*(1.0 - 0.42*jl*(1.0 - smoothstep(30.0, 90.0, length(vW - cameraPosition))));
       asp = mix(asp*1.35, vec3(0.34, 0.34, 0.35), 0.4)*(0.82 + 0.36*gn)*(0.9 + 0.2*gn2);
@@ -10944,7 +10948,7 @@ function h3dVista(G, cx, cz, r0, baseY, night, city){
   for (let j = 0; j < NR - 1; j++) for (let i = 0; i < NA; i++){ const a = j*(NA + 1) + i, b = a + 1, c = a + NA + 1, d = c + 1; idx.push(a, b, c, b, d, c); }
   const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("s1", new THREE.Float32BufferAttribute(S1, 4)); g.setAttribute("s2", new THREE.Float32BufferAttribute(S2, 4));
   g.setIndex(idx); g.computeVertexNormals();
-  const m = new THREE.Mesh(g, h3dGroundMatMax(night, !!city)); m.receiveShadow = true; m.userData.vista = true; G.add(m);
+  const m = new THREE.Mesh(g, h3dGroundMatMax(night, !!city)); m.receiveShadow = true; m.userData.vista = true; m.renderOrder = 0.5; G.add(m);
   // distant tree lines on the backdrop: cheap broadleaf cards, no shadows
   return m;
 }
@@ -12824,7 +12828,7 @@ function h3dTerrain(map, meta, night){
   gg.setIndex(new THREE.BufferAttribute(idx, 1)); gg.computeVertexNormals();
   if (H3D.q === "max" || (H3D.q === "ultra" && !window.CM_NO_DECAL_M)) h3dDecalInit(mnx, mnz, mxx - mnx, mxz - mnz); else H3D.decal = null;   /* scorch + craters on Mobile too (Dao 2026-12-15) */
   h3dPaintOff();
-  const ground = new THREE.Mesh(gg, H3D.q === "max" && window.H3D_TEXU ? h3dGroundMatMax(night, city) : h3dGroundMat(night, city)); ground.receiveShadow = true; ground.castShadow = true; ground.userData.ground = true; G.add(ground);
+  const ground = new THREE.Mesh(gg, H3D.q === "max" && window.H3D_TEXU ? h3dGroundMatMax(night, city) : h3dGroundMat(night, city)); ground.receiveShadow = true; ground.castShadow = true; ground.userData.ground = true; ground.renderOrder = 0.5; /* drawn after buildings and trees (before the unit ghost, 1), so ground hidden behind them is never shaded */ G.add(ground);
   if (H3D.street && H3D.street.loops && !window.CM_NO_CURB){                                    /* raised sidewalk edge: a vertical curb face on the curb line and a flat paved strip behind it that covers the ground mesh's ramp */
     const cp = [], cn = [], c1 = [], c2 = [], ci = [], WD = 1.3, v = (x, y, z, nx, ny, nz) => { cp.push(x, y, z); cn.push(nx, ny, nz); c1.push(0, 0, 0, 1); c2.push(0, 0, 1, 0); return cp.length/3 - 1; };
     for (const L of H3D.street.loops){ const P = L.P, n = P.length, m = L.closed ? n : n - 1, T = [], O = [], F = [], B = [];
@@ -12832,7 +12836,7 @@ function h3dTerrain(map, meta, night){
       for (let i = 0; i < m; i++){ const j = (i + 1) % n, a = P[i], b = P[j], up = (b.z - a.z)*a.nx - (b.x - a.x)*a.nz > 0;     /* wind each quad so the top faces up and the face looks at the road */
         if (up){ ci.push(T[i], T[j], O[j], T[i], O[j], O[i], F[i], B[i], B[j], F[i], B[j], F[j]); } else { ci.push(T[i], O[j], T[j], T[i], O[i], O[j], F[i], B[j], B[i], F[i], F[j], B[j]); } } }
     if (ci.length){ const cg = new THREE.BufferGeometry(); cg.setAttribute("position", new THREE.Float32BufferAttribute(cp, 3)); cg.setAttribute("normal", new THREE.Float32BufferAttribute(cn, 3)); cg.setAttribute("s1", new THREE.Float32BufferAttribute(c1, 4)); cg.setAttribute("s2", new THREE.Float32BufferAttribute(c2, 4)); cg.setIndex(ci);
-      const cm2 = new THREE.Mesh(cg, ground.material); cm2.receiveShadow = true; cm2.userData.ground = true; cm2.userData.curb = true; G.add(cm2); } }
+      const cm2 = new THREE.Mesh(cg, ground.material); cm2.receiveShadow = true; cm2.userData.ground = true; cm2.userData.curb = true; cm2.renderOrder = 0.5; G.add(cm2); } }
   if (!h3dFeat("vista")){ const far = new THREE.Mesh(new THREE.CircleGeometry(700, 48).rotateX(-Math.PI/2), new THREE.MeshStandardMaterial({ color: night ? 0x0d1410 : 0x2f3d22, roughness: 1 }));
     far.position.set((mnx + mxx)/2, -0.3*H3D_LM - 0.08, (mnz + mxz)/2); far.receiveShadow = true; G.add(far); }
   if (h3dFeat("vista")) h3dVista(G, (mnx + mxx)/2, (mnz + mxz)/2, Math.min(mxx - mnx, mxz - mnz)/2 - 4, H3D.oobE*H3D_LM - 0.04, night, city ? {w:()=>1} : null);
@@ -14290,6 +14294,17 @@ const H3D_GRADE = { uniforms: { tDiffuse: { value: null }, uVig: { value: 0.32 }
     c += vec3(0.012, 0.004, -0.012)*smoothstep(0.45, 1.0, l) + vec3(-0.008, 0.0, 0.014)*(1.0 - smoothstep(0.0, 0.35, l));   // warm highlights, cool shadows
     vec2 d = vUv - 0.5; c *= 1.0 - uVig*smoothstep(0.25, 0.85, dot(d, d)*2.2);
     gl_FragColor = vec4(clamp(c, 0.0, 1.0), t.a); }` };
+function h3dWorldTex(w){                                 // every texture the world's materials show
+  const S = new Set(); w.traverse(o => { for (const m of [].concat(o.material || [])) for (const k in m){ const t = m[k]; if (t && t.isTexture && !t.isRenderTargetTexture && !t.userData.keep) S.add(t); } }); return S; }
+/* Compile while loading: programs for every part of every unit, the hidden walking versions and drones included, before the first frames are shown.
+   Without it they compiled when a unit first walked or an infantry squad first moved, and the picture stopped for each batch. */
+function h3dWarm(L, S, comp){
+  let k = (L.world ? L.world.uuid : "") + "|" + H3D.q + "|" + (H3D.drK ? 1 : 0); for (const rec of H3D.units.values()) k += "|" + rec.key.split("|")[0] + rec.key.split("|")[1] + (rec.obj.userData.x ? "x" : "");
+  if (k === L.warmKey || !H3D.units.size || !L.r.compile || window.CM_NO_WARM) return; L.warmKey = k;
+  const rt = L.r.getRenderTarget();
+  try { h3dSelCutPatch(L); if (comp) L.r.setRenderTarget(comp.renderTarget1); L.r.compile(L.units, L.cam, L.scene); if (H3D.drK) L.r.compile(H3D.drK.g, L.cam, L.scene); }
+  catch (e){ console.warn("high3d: warm-up skipped", e); } finally { L.r.setRenderTarget(rt); }
+}
 function h3dComposer(L){
   const P = window.THREE_POST; if (!P) return null;
   const r = L.r, sz = r.getDrawingBufferSize(new THREE.Vector2());
@@ -14302,7 +14317,8 @@ function h3dComposer(L){
   { const base = ao.render.bind(ao);                    // AO sees only the world and the units: effects, rings, overlays and the sky would print AO boxes
     ao.render = (...args) => { const hid = []; for (const o of L.scene.children) if (o.visible && !o.isLight && o !== L.world && o !== L.units){ o.visible = false; hid.push(o); }
       for (const o of (L.world && L.world.userData.noAO) || []) if (o.visible){ o.visible = false; hid.push(o); }   // alpha cards: AO would see whole quads
-      try { base(...args); } finally { hid.forEach(o => o.visible = true); } }; }
+      const mw = L.scene.matrixWorldAutoUpdate; L.scene.matrixWorldAutoUpdate = false;   /* same frame, nothing moved since the main pass: skip a second walk over every part */
+      try { base(...args); } finally { L.scene.matrixWorldAutoUpdate = mw; hid.forEach(o => o.visible = true); } }; }
   c.addPass(new P.ShaderPass({ uniforms: { tDiffuse: { value: null } }, vertexShader: H3D_GRADE.vertexShader,
     fragmentShader: "uniform sampler2D tDiffuse; varying vec2 vUv; void main(){ vec4 t = texture2D(tDiffuse, vUv); vec3 c = t.rgb; if (any(notEqual(c, c)) || any(greaterThan(abs(c), vec3(6.0e4)))) c = vec3(0.0); gl_FragColor = vec4(min(max(c, 0.0), vec3(64.0)), t.a); }" }));   // kills NaN/Inf (iOS half floats)
   const shim = new P.ShaderPass(H3D_SHIMMER); c.addPass(shim);
@@ -14533,6 +14549,7 @@ function h3dDroneAttitude(R, want, tilt, dt){
   R.tilt += (tilt - R.tilt)*(1 - Math.exp(-7*dt));
   R.bank = (R.bank || 0)*Math.exp(-8*dt) + bank*(1 - Math.exp(-8*dt));
 }
+function h3dUp(A, n){ if (!n) return; A.clearUpdateRanges(); A.addUpdateRange(0, n*A.itemSize); A.needsUpdate = true; }   // send only the part in use to the graphics chip
 function h3dDroneFrame(Rn, S, L){
   const D = h3dDroneState(), now = h3dNow(), dt = Math.min(0.1, Math.max(0, now - (D.last || now))); D.last = now;
   let list = S.drones; const En = typeof Engine !== "undefined" ? Engine : window.Engine; if (!list && En && En.query && En.query.drones){ try { list = En.query.drones(); } catch (_){ list = null; } }
@@ -14624,10 +14641,10 @@ function h3dDroneFrame(Rn, S, L){
       K.shadow.setMatrixAt(sh++, new THREE.Matrix4().compose(new THREE.Vector3(p.x, gy + 0.06, p.z), Qt, SV)); }
     if (R.lock && !Sc){ const k = R.hex + ">" + R.lock; if (!cl.has(k)) cl.set(k, { to: R.lock, ps: [] }); cl.get(k).ps.push(p.clone()); }
   }
-  for (const tm of ["A", "B"]){ const T = K.teams[tm]; for (const m of T.parts){ m.count = Math.min(n[tm], H3D_DRONE.cap); m.instanceMatrix.needsUpdate = true; }
-    if (T.props){ T.props.count = Math.min(pn[tm], H3D_DRONE.cap*4); T.props.instanceMatrix.needsUpdate = true; T.props.visible = hi; }
-    T.discs.count = Math.min(pn[tm], H3D_DRONE.cap*4); T.discs.instanceMatrix.needsUpdate = true; }
-  K.shadow.count = sh; K.shadow.instanceMatrix.needsUpdate = true;
+  for (const tm of ["A", "B"]){ const T = K.teams[tm]; for (const m of T.parts){ m.count = Math.min(n[tm], H3D_DRONE.cap); h3dUp(m.instanceMatrix, m.count); }
+    if (T.props){ T.props.count = Math.min(pn[tm], H3D_DRONE.cap*4); h3dUp(T.props.instanceMatrix, hi ? T.props.count : 0); T.props.visible = hi; }
+    T.discs.count = Math.min(pn[tm], H3D_DRONE.cap*4); h3dUp(T.discs.instanceMatrix, T.discs.count); }
+  K.shadow.count = sh; h3dUp(K.shadow.instanceMatrix, sh);
   /* confetti */
   let ci = 0; const C = new THREE.Color();
   for (let i = D.parts.length - 1; i >= 0; i--){ const f = D.parts[i], age = now - f.t0; if (age > 6){ D.parts.splice(i, 1); continue; }
@@ -14637,7 +14654,7 @@ function h3dDroneFrame(Rn, S, L){
     const fade = f.rest ? Math.max(0, 1 - (now - f.rest)/2.2) : 1; if (fade <= 0){ D.parts.splice(i, 1); continue; }
     if (f.rest) Q.setFromEuler(E.set(-Math.PI/2, f.ang, 0)); else Q.setFromAxisAngle(f.ax, f.ang);
     V.setScalar(f.s*(0.4 + 0.6*fade)); K.conf.setMatrixAt(ci, M4.compose(f.p, Q, V)); C.setRGB(f.col[0], f.col[1], f.col[2]); if (!f.rest && Math.sin(f.ang*2) > 0.85) C.multiplyScalar(1.8); K.conf.setColorAt(ci, C); ci++; }
-  K.conf.count = ci; K.conf.instanceMatrix.needsUpdate = true; if (K.conf.instanceColor) K.conf.instanceColor.needsUpdate = true;
+  K.conf.count = ci; h3dUp(K.conf.instanceMatrix, ci); if (K.conf.instanceColor) h3dUp(K.conf.instanceColor, ci);
   /* lock-on arrows: one glowing arched ribbon per (hex, target), from the drones' centre to just short of the target */
   const pos = K.arrow.geometry.attributes.position, pos2 = K.glow.geometry.attributes.position, idx = K.arrow.geometry.index, idx2 = K.glow.geometry.index; let vi = 0, ii = 0;
   const put = (A, v, x, y, z) => A.setXYZ(v, x, y, z);
@@ -14655,7 +14672,7 @@ function h3dDroneFrame(Rn, S, L){
     const e = a.clone().addScaledVector(d, (Ld - 1.4)/Ld), mid = a.clone().lerp(e, 0.5); mid.y += Math.min(3, 0.18*Ld) + 0.6;
     const pts = []; for (let k = 0; k <= 16; k++){ const t = k/16, u = 1 - t; pts.push(new THREE.Vector3(u*u*a.x + 2*u*t*mid.x + t*t*e.x, u*u*a.y + 2*u*t*mid.y + t*t*e.y, u*u*a.z + 2*u*t*mid.z + t*t*e.z)); }
     [vi, ii] = ribbon(pts, 0.065, pos, idx, vi, ii, true); [v2, i2] = ribbon(pts, 0.22, pos2, idx2, v2, i2, true); }
-  K.arrow.geometry.setDrawRange(0, ii); K.glow.geometry.setDrawRange(0, i2); pos.needsUpdate = idx.needsUpdate = pos2.needsUpdate = idx2.needsUpdate = true;
+  K.arrow.geometry.setDrawRange(0, ii); K.glow.geometry.setDrawRange(0, i2); h3dUp(pos, vi); h3dUp(idx, ii); h3dUp(pos2, v2); h3dUp(idx2, i2);
   const pu = 0.5 + 0.5*Math.sin(now*4.5); K.arrow.material.opacity = 0.35 + 0.15*pu; K.glow.material.opacity = 0.09 + 0.1*pu;   /* Dao 04:47Z: 50% more transparent */ K.arrow.visible = K.glow.visible = ii > 0;
   D.n = D.recs.size + D.parts.length; D.idle = !busy && !D.parts.length;
 }
@@ -14686,7 +14703,7 @@ Renderers.high3d = Object.assign({}, Base2D, {
     if (!window.THREE){ this.fallback = true; return Promise.resolve(); }
     if (!H3D.gl){
       const c = document.createElement("canvas"); c.id = "cv3d"; c.style.cssText = "position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:0";
-      let r; try { r = new THREE.WebGLRenderer({ canvas: c, antialias: true, powerPreference: "high-performance" }); } catch (e){ console.warn("high3d: no WebGL", e); this.fallback = true; return Promise.resolve(); }
+      let r; try { r = new THREE.WebGLRenderer({ canvas: c, antialias: !(window.THREE_POST && /^(max|ultra)$/.test(window.CM_H3D_Q || "")) /* Mobile and Desktop draw through the post stack (SMAA there): only a full-screen quad reaches this canvas */, powerPreference: "high-performance" }); } catch (e){ console.warn("high3d: no WebGL", e); this.fallback = true; return Promise.resolve(); }
       r.shadowMap.enabled = true; r.shadowMap.autoUpdate = false; r.shadowMap.type = THREE.PCFShadowMap; r.toneMapping = THREE.AgXToneMapping; r.toneMappingExposure = 1.15;
       r.outputColorSpace = THREE.SRGBColorSpace;
       const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(30, 1, 0.5, 2000);
@@ -14843,12 +14860,14 @@ Renderers.high3d = Object.assign({}, Base2D, {
     const night = !!S.night, map = RV.map, mk = map.size + "|" + night + "|" + (H3D.q === "max") + "|" + h3dFeatKey() + "|" + [...map.values()].slice(0, 9).map(t => t.q + "," + t.r + "," + t.elev).join(";");
     if (H3D.mapRef !== map || H3D.key !== mk){                // rebuild the world on a new map
       H3D.mapRef = map; H3D.key = mk;
+      const oldTx = L.world ? h3dWorldTex(L.world) : null;
       if (L.world){ L.scene.remove(L.world); const keep = new Set(H3D.mats.values());   // free everything the old world owned (Bench rebuilds the world per item: leaks showed up on the phone)
         L.world.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose();
           for (const m of [].concat(o.material || [])) if (!keep.has(m) && !m.userData.keep){ m.dispose(); } }); }
       if (H3D.paintU && H3D.paintU.value && H3D.paintU.value !== H3D.paintBlack) H3D.paintU.value.dispose();
       if (H3D.decal && H3D.decal.t) H3D.decal.t.dispose();
-      L.world = h3dTerrain(map, RV.meta, night); L.scene.add(L.world);
+      L.world = h3dTerrain(map, RV.meta, night); L.scene.add(L.world); L.warmKey = null;
+      if (oldTx && oldTx.size){ const now2 = h3dWorldTex(L.world); for (const t of oldTx) if (!now2.has(t)) t.dispose(); }   /* graphics memory only: a texture that comes back later uploads again (Night City facades alone hold about 130 MB) */
       for (const v of H3D.units.values()) L.units.remove(v.obj); H3D.units.clear(); H3D.scars = []; H3D.dust = null; H3D.shake = null; for (const sc of H3D.scorch.values()){ sc.pts.forEach(v => v.set(0, -99, 0, 0)); sc.nrm.forEach(v => v.set(0, 0, 0, 0)); sc.n = 0; }   // in place: cached materials hold these uniforms
       L.scene.background = new THREE.Color(night ? 0x0b0e16 : 0x9cb6d0); L.scene.fog = new THREE.Fog(night ? 0x0b0e16 : 0x9cb6d0, 150, 420);
       const b = this.bounds(); this.cam.b = b;
@@ -14990,7 +15009,7 @@ Renderers.high3d = Object.assign({}, Base2D, {
       else if (moving) this.kick(); }
     h3dSelCutFrame.call(this, L, S);
     if(L.world?.userData?.ncRain || NCWeather.active)ncWeatherFrame(L);
-    const comp = H3D.hq ? h3dComposer(L) : null;
+    const comp = H3D.hq ? h3dComposer(L) : null; h3dWarm(L, S, comp);
     if (comp){ const sp = L.comp.shim, sm = H3D.q === "max" && !window.CM_NO_HEAT_DISTORTION ? H3D.shimmer || [] : []; sp.enabled = sm.length > 0; sp.uniforms.uN.value = sm.length; sm.forEach((v, i) => sp.uniforms.uP.value[i].set(...v)); sp.uniforms.uT.value = h3dNow(); sp.uniforms.uAsp.value = L.cam.aspect; const bl = L.comp.bl; bl.threshold = night ? 3.2 : 2.2; bl.strength = night ? 0.3 : 0.45; comp.render(); } else L.r.render(L.scene, L.cam);
     this.overlay(S);
     if(NCWeather.active && NCWeather.meter)ncTelemetry();
@@ -15765,10 +15784,15 @@ function h3dxTwin(root, u, compute){
   stat.visible = false; skin.visible = false; root.add(stat); const hasSkin = skin.children.length === stat.children.length; if (hasSkin) root.add(skin);
   root.userData.x = { body, stat, skin: hasSkin ? skin : null, at: performance.now() }; return true;
 }
-{ const base = h3dBuildUnit, idle = window.requestIdleCallback ? f => requestIdleCallback(f, { timeout: 1500 }) : f => setTimeout(f, 250);
+// Merged shapes stay on the graphics chip for reuse. A new map starts with no units, so a big store left by earlier matches is freed there.
+{ const base = h3dTerrain;
+  h3dTerrain = function(...a){ if (H3DX.geo.size > 250){ for (const g of H3DX.geo.values()) if (g && g.dispose) g.dispose(); H3DX.geo.clear(); } return base(...a); }; }
+{ const base = h3dBuildUnit, Q = [], next = () => { while (Q.length && !Q.shift()()); if (Q.length) later(next); else Q.on = false; },   // one merge at a time, with frames in between (a job returns false when its unit was rebuilt or removed meanwhile, and the next one runs right away): a full match (or, on iPhone, which has no idle callback, one timer per unit) used to merge everyone in one go
+    later = window.requestIdleCallback ? f => requestIdleCallback(f, { timeout: 250 }) : f => setTimeout(f, 34),
+    idle = f => { Q.push(f); if (!Q.on){ Q.on = true; later(next); } };
   h3dBuildUnit = function(u){
     const root = base(u); if (!H3DX.on("merge") || root.children[0].userData.gear) return root;
-    try { if (!h3dxTwin(root, u, false)) idle(() => { try { const rec = H3D.units.get(u.id); if (rec && rec.obj === root && !rec.infMoved && (!rec.posed || root.children[0].userData.rest)){ h3dBakeRest(rec, u); Renderers.high3d.kick(); } } catch (e){ console.warn("h3dx twin skipped", e); } }); }
+    try { if (!h3dxTwin(root, u, false)) idle(() => { try { const rec = H3D.units.get(u.id); if (rec && rec.obj === root && !rec.infMoved && (!rec.posed || root.children[0].userData.rest)){ h3dBakeRest(rec, u); Renderers.high3d.kick(); return true; } } catch (e){ console.warn("h3dx twin skipped", e); } return false; }); }
     catch (e){ console.warn("h3dx twin skipped", e); }
     return root; };
 }
@@ -16484,27 +16508,33 @@ const SFX = (() => {
   // hum: a quiet rotor drone bed while a side has drones on the map (level by count); swarm: rotors spool up when they move;
   // strike: whine as it climbs over the target, then the shaped charge fires down (sharp crack + short blast);
   // pop: a drone shot down bursts (small pop, then a light tinkle of fragments).
+  // v3.24 (Dao 2026-12-21: overwhelmed the mix; "keep it low, then switch up in pitch when they move, and return to low"): the idle hum is
+  // low in level and pitch; a move glides the same rotors up, holds, and lets them settle back.
+  const HUM_F = [96, 100, 104.5, 192], HUM_BP = 420, HUM_UP = 1.9;      // idle rotor pitches, idle filter, pitch factor on a move
   let hum = null;
   function humSet(n){
-    if (!ctx) return; const want = ok() && n > 0 && !document.hidden && !(window.CM_MENU && CM_MENU.open) ? Math.min(0.05, 0.012 + 0.0016 * n) : 0;
+    if (!ctx) return; const want = ok() && n > 0 && !document.hidden && !(window.CM_MENU && CM_MENU.open) ? Math.min(0.02, 0.006 + 0.0006 * n) : 0;
     if (!hum && want > 0){
-      const t = now(), g = gain(0, master), bp = filt("bandpass", 950, 1.4, g), am = ctx.createGain(); am.gain.value = 0.7; am.connect(bp);
-      const os = [172, 179, 186.5, 344].map((f, i) => { const o = osc(i < 3 ? "sawtooth" : "triangle", f, am, t, 1e5); return o; });
-      const nz = gain(0.35, bp), nb = filt("bandpass", 2600, 2, nz); const ns = ctx.createBufferSource(); ns.buffer = noiseBuf; ns.loop = true; ns.connect(nb); ns.start(t);
-      const lfo = osc("sine", 27, ctx.createGain(), t, 1e5); lfo.disconnect(); const lg = ctx.createGain(); lg.gain.value = 0.3; lfo.connect(lg); lg.connect(am.gain);
-      hum = { g, stop: () => { [...os, lfo].forEach(o => { try { o.stop(); } catch(_){} }); try { ns.stop(); } catch(_){} } };
+      const t = now(), g = gain(0, master), bp = filt("bandpass", HUM_BP, 1.1, g), am = ctx.createGain(); am.gain.value = 0.7; am.connect(bp);
+      const os = HUM_F.map((f, i) => osc(i < 3 ? "sawtooth" : "triangle", f, am, t, 1e5));
+      const nz = gain(0.2, bp), nb = filt("bandpass", 1500, 2, nz); const ns = ctx.createBufferSource(); ns.buffer = noiseBuf; ns.loop = true; ns.connect(nb); ns.start(t);
+      const lfo = osc("sine", 16, ctx.createGain(), t, 1e5); lfo.disconnect(); const lg = ctx.createGain(); lg.gain.value = 0.2; lfo.connect(lg); lg.connect(am.gain);
+      hum = { g, bp, os, lfo, up: 0, stop: () => { [...os, lfo].forEach(o => { try { o.stop(); } catch(_){} }); try { ns.stop(); } catch(_){} } };
     }
-    if (!hum) return; const t = now(); hum.g.gain.cancelScheduledValues(t); hum.g.gain.setTargetAtTime(want, t, 0.4);
+    if (!hum) return; const t = now(); if (n === 0 && ok() && t < hum.up) return; hum.want = want;   /* let a move finish before the hum goes */
+    if (want === 0 || t > hum.up){ hum.g.gain.cancelScheduledValues(t); hum.g.gain.setTargetAtTime(want, t, 0.4); }   /* a move in progress keeps its own level curve */
     if (want === 0){ const h = hum; hum = null; setTimeout(() => h.stop(), 2500); }
   }
   function swarm(n = 8, p = 0){
-    if (!ok()) return; const t = now(), dest = pan(p), dur = 0.9, v = Math.min(0.22, 0.06 + 0.012 * n);
-    const g = gain(0, dest); env(g, t, 0.25, v, dur); const bp = filt("bandpass", 1100, 2, g);
-    [210, 221, 233].forEach(f => osc("sawtooth", f * 0.85, bp, t, dur).frequency.exponentialRampToValueAtTime(f * 1.25, t + dur * 0.6));
+    if (!ok()) return; if (!hum) humSet(Math.max(1, n)); if (!hum) return;   /* the Arena has no idle hum and moves drones one event at a time (n = 0) */
+    const t = now(), hold = t + 1.1, k = 1 + (HUM_UP - 1) * Math.min(1, 0.5 + n / 16), h = hum;
+    const glide = (a, lo) => { a.cancelScheduledValues(t); a.setTargetAtTime(lo * k, t, 0.12); a.setTargetAtTime(lo, hold, 0.35); };
+    h.os.forEach((o, i) => glide(o.frequency, HUM_F[i])); glide(h.bp.frequency, HUM_BP); glide(h.lfo.frequency, 16);
+    const w = h.want || 0.012; h.g.gain.cancelScheduledValues(t); h.g.gain.setTargetAtTime(w * 1.8, t, 0.12); h.g.gain.setTargetAtTime(w, hold, 0.35); h.up = hold + 1.2;
   }
   function strike(p = 0, delay = 0, hitIt = true){
     if (!ok()) return; const t = now() + delay, dest = pan(p);
-    const w = gain(0, dest); env(w, t, 0.3, 0.12, 0.9); const bp = filt("bandpass", 1400, 3, w);
+    const w = gain(0, dest); env(w, t, 0.3, 0.12 / (1 + 2 * delay), 0.9); const bp = filt("bandpass", 1400, 3, w);   /* v3.24: later divers in a wave whine softer, so a wave does not pile up */
     [240, 252].forEach(f => osc("sawtooth", f, bp, t, 1.15).frequency.exponentialRampToValueAtTime(f * 1.7, t + 1.1));
     const tf = t + 1.15, c = gain(0, dest); env(c, tf, 0.001, 0.95, 0.06); noise(filt("highpass", 2400, 0.8, c), tf, 0.08);
     const j = gain(0, dest); env(j, tf, 0.002, 0.5, 0.22); noise(filt("bandpass", 3200, 1.2, j), tf, 0.25, 1.6);   /* the jet's hiss */

@@ -655,7 +655,7 @@ body:has(#battle.casinoFight:not(.hidden)) #bgc{display:none}
         <button class="btn hidden" id="betCashOut">CASH OUT DEBTS</button>
         <div class="betCardControls"><button class="btn hidden" id="betNextNight"></button><label>Format <select class="btn" id="betFormat"><option value="1">1v1 · Singles</option><option value="2">2v2 · Doubles</option></select></label><button class="btn" id="betSeason">Start season</button><button class="btn" id="betNewCard">New card</button><label>Replay card code <input id="betCodeInput" maxlength="5" autocomplete="off"></label><button class="btn" id="betLoadCode">Load</button></div><div id="betCodeError" role="alert"></div>
         <details><summary>Casino regulars · Records</summary><div id="betStandings"></div></details>
-        <p class="betFootnote">Arena game v3.22 · render 4b13c6ef · Betting R27 · Fictional credits · Season starts at 250 cr. <span id="betTerms"></span> Loading a code starts a new card in the selected format.</p></div>
+        <p class="betFootnote">Arena game v3.23 · render 566149b3 · Betting R27 · Fictional credits · Season starts at 250 cr. <span id="betTerms"></span> Loading a code starts a new card in the selected format.</p></div>
     </section>
     <section data-sheet="bettor" class="betSheet hidden"><div class="betPanel betBettor" id="betBettor"></div><div id="betDots" class="betDots"></div></section>
     <section data-sheet="pilots" class="betSheet hidden"><div class="betTwo" id="betPilots"></div></section>
@@ -685,7 +685,7 @@ body:has(#battle.casinoFight:not(.hidden)) #bgc{display:none}
   <div id="banner" class="panel hidden"></div>
 </div>
 <!--GAME3D-->
-<script>window.CM_RENDER_VERSION = "4b13c6ef";</script>
+<script>window.CM_RENDER_VERSION = "566149b3";</script>
 <script>
 // =================== CombatMath hex geometry (module split step 3, 2026-12-16) ===================
 // Hex grid math and the 2D view constants, shared by the board engine, the renderers (low2d, lowflat, lit2d, high3d),
@@ -13477,7 +13477,7 @@ function h3dSetRail(f) {
   f.armLaunch = h;
   f.a.copy(a);
   flash.p.copy(a);
-  smoke.p.copy(a).addScaledVector(bore,-0.8);
+  smoke.p.copy(a).addScaledVector(bore, 0.16);
 }
 function h3dEventNow(e, P){
   const S = Renderers.high3d.last; if (!S){ h3dPlayback.contact(e,0); return; }
@@ -13496,11 +13496,15 @@ function h3dEventNow(e, P){
     const a = h3dMuzzle(from, mount) || h3dCentre(from), aim = hitAim();
     if (sgP >= 0){
       const fwd = h3dForward(from), d = 0.025*sgP, J = k => new THREE.Vector3((Math.random() - .5)*k, (Math.random() - .5)*k, (Math.random() - .5)*k);
-      if (!sgP){ h3dKickStart(from, mount, "scatter"); h3dAdd({ kind:"muzzle", p: a.clone(), dir: aim.clone().sub(a).normalize(), col:[1, 0.8, 0.45], size: 2.0, dur: 0.09, light: 6 });   // one blast, a cone of streaks, smoke
-        for (let k = 0; k < 6; k++) h3dAdd({ kind:"tracer", a: a.clone(), b: a.clone().lerp(aim.clone().add(J(3)), 0.25 + 0.3*Math.random()), dur: 0.1, col:[1, 0.75, 0.4] });
+      if (!sgP){ h3dKickStart(from, mount, "scatter"); h3dAdd({ kind:"muzzle", spread:true, p: a.clone(), dir: aim.clone().sub(a).normalize(), col:[1, 0.8, 0.45], size: 2.0, dur: 0.09, light: 6 });   // one blast, a cone of streaks, smoke
+        for (let k = 0; k < 6; k++){   // the rest of the blast flies with the pellets and dies out just short of the target
+          const w = 0.65 + 0.3*Math.random(), fl = 0.165*w*(0.92 + 0.16*Math.random());
+          h3dAdd({ kind:"tracer", a: a.clone(), b: a.clone().lerp(aim.clone().add(J(3)), w), flight: fl, dur: fl, col:[1, 0.72, 0.3] });
+        }
         h3dSmoke(a.clone().addScaledVector(fwd, 0.6), 5, 0.9, 1.4, 0.03, 0.3, 1.2, 0x8a8580); }
       const s = e.hit ? h3dSurface(to, a, aim.clone().add(J(0.9))) : null, b = s ? s.p : h3dMissPoint(a, aim, e);
-      h3dAdd({ kind:"tracer", a: a.clone(), b, dur: 0.16, delay: d, col:[1, 0.78, 0.4] });
+      /* one blast: every pellet leaves together; each still lands on its own contact time */
+      h3dAdd({ kind:"tracer", flight: 0.15 + d, a: a.clone(), b, dur: 0.16 + d, col:[1, 0.72, 0.3] });
       if (s){ h3dSparks(s.p, 10, [1, 0.85, 0.5], 6, 0.35, d + 0.12, s.n, 0.9); h3dFlash(s.p, [1, 0.8, 0.5], 0.45, 0.07, 1.4, d + 0.12); }
       else { h3dAdd({ kind:"dirt", p: b, dur: 0.7, delay: d + 0.12, n: 6 }); h3dDecal(b, 0.5, 0.4, 0, d + 0.12); }
       impactAt(0.15 + d); if (D) h3dDamageFx(D, s, 0.15 + d); return;
@@ -13508,7 +13512,12 @@ function h3dEventNow(e, P){
     if (/Flam/.test(e.weapon)){
       h3dKickStart(from, mount, "flame");   /* Flamer (Dao 2026-12-15): a rolling stream of burning fuel, about 0.7 s, then fire and soot where it lands */
       const s0 = e.hit ? h3dSurface(to, a, aim) : null, b = s0 ? s0.p : h3dMissPoint(a, aim, e), gy = h3dGround(b.x, b.z), DUR = 0.7;
-      h3dAdd({ kind:"flame", a: a.clone(), b: b.clone(), dur: DUR + 0.35, burn: DUR, src: { id: from, mount }, seeds: Array.from({ length: H3D.q === "max" ? 44 : 20 }, () => [Math.random(), Math.random()*2 - 1, Math.random()*2 - 1, Math.random()]) });
+      // Bound terrain queries to nine per burst instead of sampling per particle per frame.
+      const floor = Array.from({length:9}, (_,j) => {
+        const p = a.clone().lerp(b, j/8);
+        return h3dGround(p.x,p.z)+0.12;
+      });
+      h3dAdd({ kind:"flame", floor, a: a.clone(), b: b.clone(), dur: DUR + 0.35, burn: DUR, src: { id: from, mount }, seeds: Array.from({ length: H3D.q === "max" ? 44 : 20 }, () => [Math.random(), Math.random()*2 - 1, Math.random()*2 - 1, Math.random()]) });
       h3dAdd({ kind:"muzzle", p: a.clone(), dir: b.clone().sub(a).normalize(), col:[1, 0.75, 0.3], size: 1.1, dur: 0.12, light: 3 });
       const g0 = new THREE.Vector3(b.x, gy + 0.1, b.z);
       h3dAdd({ kind:"flame", a: (s0 ? b : g0).clone(), b: (s0 ? b : g0).clone().setY((s0 ? b.y : gy) + 1.3), dur: 1.9, burn: 1.5, delay: 0.22, lick: 1, seeds: Array.from({ length: 14 }, () => [Math.random(), Math.random()*2 - 1, Math.random()*2 - 1, Math.random()]) });
@@ -13525,7 +13534,7 @@ function h3dEventNow(e, P){
         const s = hitR ? h3dSurface(to, a, aim.clone().add(new THREE.Vector3((Math.random() - .5)*0.9, (Math.random() - .5)*0.9, (Math.random() - .5)*0.9))) : null;
         const b = s ? s.p : h3dMissPoint(a, aim, e);
         h3dAdd({ kind:"muzzle", p: a.clone(), dir: b.clone().sub(a).normalize(), col:[1, 0.75, 0.35], size: 0.9, dur: 0.05, delay: d, light: 3 });
-        h3dAdd({ kind:"tracer", a: a.clone(), b, dur: 0.16, delay: d, col:[1, 0.72, 0.3] });
+        h3dAdd({ kind:"tracer", flight:0.15, a: a.clone(), b, dur: 0.16, delay: d, col:[1, 0.72, 0.3] });
         h3dAdd({ kind:"casing", p: a.clone().addScaledVector(fwd, -0.3), v: side.clone().multiplyScalar(2 + Math.random()).add(new THREE.Vector3(0, 2 + Math.random()*1.5, 0)), dur: 1.4, delay: d });
         if (s){ h3dSparks(s.p, 8, [1, 0.85, 0.5], 6, 0.35, d + 0.15, s.n, 0.9); h3dFlash(s.p, [1, 0.8, 0.5], 0.35, 0.06, 1.2, d + 0.15); }
         else h3dAdd({ kind:"dirt", p: b, dur: 0.7, delay: d + 0.15, n: 6 });
@@ -13540,10 +13549,10 @@ function h3dEventNow(e, P){
       const s = e.hit ? h3dSurface(to, a, aim.clone().add(new THREE.Vector3((Math.random() - .5)*0.5, (Math.random() - .5)*0.4, (Math.random() - .5)*0.5))) : null;
       const b = s ? s.p : h3dMissPoint(a, aim, e), fl = Math.min(0.2, 0.06 + a.distanceTo(b)/400);
       h3dKickStart(from, mount, "autocannon", d);
-      h3dAdd({ kind:"muzzle", p: a.clone(), dir: fwd, col:[1, 0.78, 0.4], size: 1.6, dur: 0.08, light: 6, delay: d });
+      h3dAdd({ kind:"muzzle", brake:0.78, p: a.clone(), dir: fwd, col:[1, 0.78, 0.4], size: 1.6, dur: 0.08, light: 6, delay: d });
       for (const sg of [-1, 1]) h3dSmoke(a.clone().addScaledVector(side, 0.3*sg), 1, 0.45, 1.2, d + 0.01, 0.2, 0.8, 0x9a948a);   /* muzzle brake */
       h3dSmoke(a.clone().addScaledVector(fwd, 0.4), 2, 0.6, 1.5, d + 0.02, 0.25, 1.0, 0x9a948a);
-      h3dAdd({ kind:"shell", a: a.clone(), b, dur: fl, w: 0.03, gs: 0.6, delay: d });
+      h3dAdd({ kind:"shell", auto:true, a: a.clone(), b, dur: fl, w: 0.03, gs: 0.6, delay: d });
       h3dAdd({ kind:"casing", p: a.clone().addScaledVector(fwd, -0.9), v: side.clone().multiplyScalar(-(2 + Math.random())).add(new THREE.Vector3(0, 2.5 + Math.random(), 0)), dur: 1.5, delay: d, big: 1.6 });
       h3dPlayback.after(d, () => h3dShake(0.018));
       const t = d + fl; impactAt(t); if (D) h3dDamageFx(D, s, t);
@@ -13559,16 +13568,16 @@ function h3dEventNow(e, P){
         H3D.rgI = H3D.rgI || {}; const c = H3D.rgI[from], now = h3dNow(), bi = e.cmIndex ?? (c && now - c.t < 2.5 ? c.i + 1 : 0); H3D.rgI[from] = { i: bi, t: now };
         const a2 = h3dTankBore(from, bi) || a, fwd = aim.clone().sub(a2).normalize(), s = e.hit ? h3dSurface(to, a2, aim) : null, b = s ? s.p : h3dMissPoint(a2, aim, e), CH = 0.07;
         h3dKickStart(from, mount, "rail", CH, bi);
-        h3dAdd({ kind:"charge", p: a2.clone(), col:[0.45, 0.7, 1], dur: CH, size: 0.5*big });
-        h3dAdd({ kind:"rail", a: a2.clone(), b: b.clone(), w: 0.07*big, dur: 1.5, bolt: 0.13, delay: CH });
-        h3dAdd({ kind:"muzzle", p: a2.clone(), dir: fwd, col:[0.6, 0.8, 1], size: 2.2*big, dur: 0.1, light: 10, delay: CH });
-        if (H3D.q === "max"){ const L = a2.distanceTo(b), n = Math.min(8, Math.max(2, Math.round(L/5)));   /* the trail breaks up into faint smoke */
-          for (let i = 1; i <= n; i++) h3dSmoke(a2.clone().lerp(b, i/(n + 1)), 1, 0.45, 1.8, CH + 0.12, 0.12, 0.8, 0xb4c2d0); }
+        h3dAdd({ kind:"charge", railDir:fwd, p: a2.clone(), col:[0.45, 0.7, 1], dur: CH, size: 0.5*big });
+        h3dAdd({ kind:"rail", a: a2.clone(), b: b.clone(), w: 0.07*big, dur: 0.49, flight: 0.02, delay: CH });
+        h3dAdd({ kind:"muzzle", p: a2.clone(), dir: fwd, col:[0.6, 0.8, 1], size: 1.8*big, dur: 0.085, light: 9, delay: CH });
+        // One broken condensation wake below replaces the continuous shaft and the long-lived smoke chain.
         h3dSmoke(a2.clone().addScaledVector(fwd, 0.5), 2, 0.6*big, 1.2, CH, 0.18, 1.2, 0xa8b2bc);
         h3dPlayback.after(CH, () => h3dShake(0.04*big));
         const t = CH + 0.02; impactAt(t); if (D) h3dDamageFx(D, s, t);
-        if (s){ h3dFlash(s.p, [0.7, 0.85, 1], 2.0*big, 0.12, 9, t); h3dSparks(s.p, 30, [0.8, 0.9, 1], 14, 0.45, t, s.n, 1.0); h3dSparks(s.p, 16, [1, 0.7, 0.35], 8, 0.7, t, s.n, 1.4);
-          h3dAdd({ kind:"fireball", p: s.p.clone(), size: 0.9*big, dur: 0.35, delay: t }); if (!D) h3dSpall(s.p, s.n, 10, t, 1.2);
+        if (s){ h3dFlash(s.p, [0.7, 0.85, 1], 2.0*big, 0.12, 9, t); h3dSparks(s.p, 30, [0.8, 0.9, 1], 17, 0.43, t, s.n, 0.72); h3dSparks(s.p, 16, [1, 0.7, 0.35], 8, 0.7, t, s.n, 1.4);
+          // The rail hit sheds a tight fan of metal. Preserve the damage path's own spall.
+          if (!D) h3dSpall(s.p, s.n, 10, t, 1.2);
           h3dSmoke(s.p, 4, 1.1, 2.0, t + 0.05, 0.35, 2.2); h3dAdd({ kind:"shock", p: s.p.clone(), dur: 0.3, delay: t, size: 1.2 }); h3dPlayback.after(t, () => h3dShake(0.06*big)); }
         else { h3dFlash(b.clone().setY(b.y + 0.3), [0.7, 0.85, 1], 1.6, 0.1, 6, t); h3dAdd({ kind:"dirt", p: b, dur: 1.4, delay: t, n: 22, big: 1.6 });
           h3dDecal(b, 1.6, 0.8, 1, t); h3dSmoke(b, 4, 1.4, 2.0, t + 0.05, 0.4, 2.4, 0x4a4136); }
@@ -13577,11 +13586,12 @@ function h3dEventNow(e, P){
       /* West cannon: big flash, muzzle-brake side puffs, a visible shell with a short streak, HE-style hit */
       const fwd = aim.clone().sub(a).normalize(), s = e.hit ? h3dSurface(to, a, aim) : null, b = s ? s.p : h3dMissPoint(a, aim, e), fl = Math.min(0.32, 0.1 + a.distanceTo(b)/300);
       const side = new THREE.Vector3(-fwd.z, 0, fwd.x).normalize();
-      h3dAdd({ kind:"muzzle", p: a.clone(), dir: fwd, col:[1, 0.78, 0.42], size: 3.6*big, dur: 0.12, light: 14 });
+      h3dAdd({ kind:"muzzle", brake:1.6*big, p: a.clone(), dir: fwd, col:[1, 0.78, 0.42], size: 3.6*big, dur: 0.12, light: 14 });
       h3dFlash(a.clone().addScaledVector(fwd, 0.4), [1, 0.9, 0.7], 1.6*big, 0.06, 0);
       h3dSmoke(a.clone().addScaledVector(fwd, 0.6), 7, 1.3*big, 2.4, 0.02, 0.35, 1.6, 0x9a948a);
       for (const sg of [-1, 1]) h3dSmoke(a.clone().addScaledVector(side, 0.5*sg).addScaledVector(fwd, -0.1), 3, 0.9*big, 1.8, 0.02, 0.3, 1.0, 0x9a948a);   /* muzzle brake */
-      { const r = h3dRec(from); if (r){ const g0 = r.obj.position.clone(); h3dAdd({ kind:"dirt", p: g0.addScaledVector(fwd, 2.6).setY(h3dGround(g0.x, g0.z)), dur: 0.9, n: 14, big: 1.3 }); } }   /* the blast kicks up the ground in front */
+      const dust = a.clone().setY(h3dGround(a.x, a.z) + 0.04);
+      h3dAdd({ kind:"brakeDust", p:dust, size:big, dir:fwd, dur:0.68 });
       h3dAdd({ kind:"shell", a: a.clone(), b, dur: fl, w: 0.05*big });
       h3dPlayback.after(0, () => h3dShake(0.06*big));
       h3dKickStart(from, mount, "cannon");
@@ -13597,11 +13607,13 @@ function h3dEventNow(e, P){
     h3dKickStart(from, mount, k, charge);
     h3dAdd({ kind:"charge", p: a.clone(), col, dur: charge, size: { SL:0.35, ML:0.45, LL:0.6 }[k] });
     if (H3D.q === "max") h3dSmoke(a, 2, 0.35, 1.3, charge + dur, 0.15, 1.1, 0x9a948c);
-    h3dAdd({ kind:"beam", a: a.clone(), b, col, w: { SL:0.05, ML:0.075, LL:0.11 }[k], dur, delay: charge, src: { id: from, mount } });
+    h3dAdd({ kind:"beam", lens:k, a: a.clone(), b, col, w: { SL:0.05, ML:0.075, LL:0.11 }[k], dur, delay: charge, src: { id: from, mount } });
     impactAt(charge + 0.08);
     if (D) h3dDamageFx(D, s, charge + 0.08);
-    if (s){ h3dAdd({ kind:"burn", p: s.p.clone(), n: s.n.clone(), col, dur: dur - 0.06, delay: charge + 0.06 });
-      h3dSparks(s.p, 12, [1, 0.7, 0.3], 5, 0.5, charge + 0.06, s.n, 1.0); h3dSmoke(s.p, 3, 0.7, 1.4, charge + dur, 0.25, 1.8); }
+    if (s){ h3dAdd({ kind:"burn", lens:k, p: s.p.clone(), n: s.n.clone(), col, dur: dur - 0.06, delay: charge + 0.06 });
+      h3dSparks(s.p, k === "SL" ? 4 : 12, [1, 0.7, 0.3], k === "SL" ? 2.4 : 5, k === "SL" ? 0.18 : 0.5, charge + 0.06, s.n, 1.0);
+      if (k === "ML" && s.obj) h3dSparks(s.p, 5, [1, 0.57, 0.17], 2.4, 0.48, charge + 0.19, new THREE.Vector3(0,-1,0), 0.64);
+      if (k !== "SL") h3dSmoke(s.p, 3, 0.7, 1.4, charge + dur, 0.25, 1.8); }
     else { h3dDecal(b, 0.9, 0.7, 0, charge + 0.1); h3dAdd({ kind:"scorch", p: b, col, dur: 2.2, delay: charge + 0.06 }); h3dAdd({ kind:"dirt", p: b, dur: 0.9, delay: charge + 0.06, n: 10 }); }
   }
   if (e.type === "missile" && U && T){
@@ -13620,6 +13632,16 @@ function h3dEventNow(e, P){
     const p1 = a.clone().addScaledVector(hz, Lb*0.64).add(new THREE.Vector3(jx*0.3, Lb*0.77, jz*0.3));
     const p2 = b.clone().addScaledVector(hz, -Hd*0.05).add(new THREE.Vector3(jx*0.25, Hd, jz*0.25)); if (s && s.n) p2.addScaledVector(new THREE.Vector3(s.n.x, 0, s.n.z), 0.6);
     const cg = p1.clone().lerp(p2, 0.55).add(new THREE.Vector3(jx, 0, jz)); cg.y = Math.max(p1.y, p2.y) + 1.5 + Math.max(0, p2.y - p1.y)*0.3;
+    // Fan back salvos before the existing roof ray. The hit event and its damage target are unchanged.
+    const rack = !U.inf && !["la", "ra"].includes(mm) && /^Missile [23]$/.test(e.weapon);
+    if (rack){
+      const lane = (e.weapon === "Missile 3" ? 1 : 0.5) - i;
+      const side = new THREE.Vector3(-hz.z, 0, hz.x);
+      const offset = Math.max(-1, Math.min(1, lane))*Math.min(1, Dh/16);
+      p1.addScaledVector(side, offset*0.34);
+      cg.addScaledVector(side, offset*1.16).addScaledVector(hz, offset*0.63);
+      p2.addScaledVector(hz, offset*1.27);
+    }
     const c1 = p1, c2 = p2;
     const flash = h3dFlash(a, [1, 0.75, 0.4], 1.8, 0.1, 5, d);
     const smoke = h3dSmoke(a.clone().addScaledVector(fwd, -0.8), 3, 0.9, 0.9, d, 0.4, 0.8);
@@ -13627,10 +13649,13 @@ function h3dEventNow(e, P){
     /* outside v3.14 review: the top attack comes down from p2, so the blast goes on the first armour it meets on the way down (one extra ray per hit).
        Damage location, limb loss, the part's heat mark and the contact time are unchanged; only the missile's end point and the blast move. */
     let sv = s; if (s){ const s2 = h3dSurface(to, p2, b); if (s2 && s2.obj && s2.p.distanceTo(p2) < b.distanceTo(p2) - 0.05) sv = s2; }
-    h3dAdd({ kind:"missile", rail, a: a.clone(), p1, cg, p2, c: c1, c2, b: sv ? sv.p.clone() : b, dur: fl, delay: d, last: null, puff: 0 });
+    if (rail){ flash.size = 0.86; flash.light = 2.4; smoke.size = 0.62; }
+    h3dAdd({ kind:"missile", rail, a: a.clone(), p1, cg, p2, c:c1, c2, b:sv ? sv.p.clone() : b, dur:fl, delay:d });
     const t = d + fl; impactAt(t); if (D) h3dDamageFx(D, s, t);
-    if (sv){ h3dAdd({ kind:"fireball", p: sv.p.clone(), size: 2.2, dur: 0.7, delay: t }); h3dSparks(sv.p, 24, [1, 0.6, 0.25], 9, 0.8, t, sv.n, 1.3);
-      if (!D) h3dSpall(sv.p, sv.n, 8, t, 1.2); h3dSmoke(sv.p, 5, 1.7, 2.2, t + 0.1, 0.5, 3.0); }
+    if (sv){ h3dAdd({ kind:"fireball", p:sv.p.clone(), size:1.85, dur:0.43, delay:t });
+      h3dFlash(sv.p, [1,0.83,0.42], 1.6, 0.085, 4, t);
+      h3dSparks(sv.p, 24, [1,0.6,0.25], 10, 0.62, t, sv.n, 1.25);
+      if (!D) h3dSpall(sv.p, sv.n, 8, t, 1.2); h3dSmoke(sv.p, 5, 1.32, 1.78, t + 0.1, 0.5, 3.0); }
     else { h3dAdd({ kind:"fireball", p: b.clone().setY(b.y + 0.4), size: 2.4, dur: 0.7, delay: t }); h3dAdd({ kind:"dirt", p: b, dur: 1.4, delay: t, n: 22, big: 1.6 });
       h3dAdd({ kind:"scorch", p: b, col: [1, 0.45, 0.15], dur: 2.5, delay: t, size: 2.2 }); h3dDecal(b, 2.6, 1, 1, t); h3dSmoke(b, 5, 1.8, 2.4, t + 0.1, 0.5, 2.8, 0x4a4136); }
     h3dAdd({ kind:"shock", p: (sv ? sv.p : b).clone(), dur: 0.35, delay: t }); h3dPlayback.after(t, () => h3dShake(0.08));
@@ -13701,7 +13726,11 @@ function h3dFxRes(){
   const mb = THREE.mergeGeometries([new THREE.CylinderGeometry(0.07, 0.07, 0.75, 8).toNonIndexed(), new THREE.ConeGeometry(0.07, 0.22, 8).translate(0, 0.485, 0).toNonIndexed(),
     new THREE.BoxGeometry(0.3, 0.16, 0.012).translate(0, -0.3, 0).toNonIndexed(), new THREE.BoxGeometry(0.012, 0.16, 0.3).translate(0, -0.3, 0).toNonIndexed()]);
   H3D_FXR.missile = keep(mb.rotateZ(-Math.PI/2));            // nose along +x
-  H3D_FXR.mMat = keep(new THREE.MeshStandardMaterial({ color: 0x8a8d86, roughness: 0.5, metalness: 0.4 }));
+  H3D_FXR.mMat = keep(new THREE.MeshStandardMaterial({ color:0xd2cec0, roughness:0.52, metalness:0.35 }));
+  H3D_FXR.streak = keep(new THREE.ConeGeometry(1, 1, 7, 1, false));
+  H3D_FXR.hoop = keep(new THREE.RingGeometry(0.85, 1, 20));
+  H3D_FXR.rotor = keep(new THREE.RingGeometry(0.77, 1, 16, 1, 0, 5.24));
+  H3D_FXR.rotorMat = keep(new THREE.MeshBasicMaterial({ color:0x406eb3, side:THREE.DoubleSide }));
   H3D_FXR.casMat = keep(new THREE.MeshStandardMaterial({ color: 0xc9a043, roughness: 0.35, metalness: 0.9 }));
   H3D_FXR.frag = {}; H3D_FXR.ring = keep(new THREE.RingGeometry(0.8, 1, 40).rotateX(-Math.PI/2)); H3D_FXR.disc = keep(new THREE.CircleGeometry(1, 24).rotateX(-Math.PI/2));
   H3D_FXR.ok = true; return H3D_FXR;
@@ -13738,6 +13767,29 @@ function h3dBillboard(material){
   sprite.visible = true; // the instanced batch hides the source sprites
   return sprite;
 }
+// Build a bounded trail in launch space once, after late binding the firing arm.
+// The two sets never interpolate across the unpowered climb, even on a slow frame.
+function h3dMotorTrail(f, rich){
+  const trail = [], p = new THREE.Vector3(), d = new THREE.Vector3();
+  const start = f.armLaunch ? 0.024 : 0.008;
+  const n = rich ? 15 : 9, m = rich ? 7 : 4;
+  for (let j=0; j<=n; j++){
+    const k = start+(0.14-start)*j/n;
+    if (f.armLaunch) h3dArmSample(f.a, f.armLaunch, k/0.14, p, d);
+    else {
+      p.copy(f.a).lerp(f.p1, Math.pow(k/0.14,0.85));
+      d.subVectors(f.p1,f.a).normalize();
+    }
+    trail.push({ p:p.clone().addScaledVector(d,-0.44), birth:k*f.dur });
+  }
+  d.subVectors(f.b,f.p2).normalize();
+  for (let j=0; j<=m; j++){
+    const u = 0.5*j/m;
+    p.copy(f.p2).lerp(f.b,u*u*0.75+u*0.25).addScaledVector(d,-0.44);
+    trail.push({ p:p.clone(), birth:(0.7+u*0.3)*f.dur });
+  }
+  return trail;
+}
 function h3dFxFrame(scene, t){
   const lights = [], R = h3dFxRes();
   if (!H3D.fxGroup){ H3D.fxGroup = new THREE.Group(); scene.add(H3D.fxGroup); }
@@ -13761,6 +13813,37 @@ function h3dFxFrame(scene, t){
   const glow = (p, col, op, size) => { const s = h3dBillboard(glowMat(hg === 1 ? col : col.map(v => v*hg), op)); s.position.copy(p); s.scale.setScalar(size); G.add(s); return s; };
   const flat = (p, col, op, size, add = true) => { const m = new THREE.Mesh(R.disc, h3dPM(THREE.MeshBasicMaterial, { map: h3dGlowTex(), color: new THREE.Color(...col), transparent: true, opacity: op, depthWrite: false, blending: add ? THREE.AdditiveBlending : THREE.NormalBlending, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -6 }));
     m.position.copy(p).setY(p.y + 0.04); m.scale.setScalar(size); G.add(m); return m; };
+  // Short projectiles have a solid silhouette. Only lenses use the layered h3dBeam.
+  const rich = H3D.q === "max";
+  const up = new THREE.Vector3(0,1,0), forward = new THREE.Vector3(0,0,1);
+  const basic = (rgb, alpha) => h3dPM(THREE.MeshBasicMaterial, {
+    color:new THREE.Color(...rgb).multiplyScalar(hg), transparent:true, opacity:alpha,
+    blending:THREE.AdditiveBlending, side:THREE.DoubleSide, depthWrite:false, toneMapped:false, forceSinglePass:true
+  });
+  // The cone tapers towards b. A cylinder works for a solid dart seen in profile.
+  function streak(a, b, r, col, alpha, taper=true){
+    const d = b.clone().sub(a), len = d.length();
+    if (len < 0.001 || alpha <= 0.005) return;
+    const m = new THREE.Mesh(taper ? R.streak : h3dUnitCyl(), basic(col, alpha));
+    m.position.copy(a).lerp(b, 0.5);
+    m.scale.set(r, len, r);
+    m.quaternion.setFromUnitVectors(up, d.multiplyScalar(1/len));
+    G.add(m);
+  }
+  function hoop(p, normal, r, col, alpha){
+    if (alpha < 0.01 || normal.lengthSq() < 1e-8) return;
+    const m = new THREE.Mesh(R.hoop, basic(col, alpha));
+    m.position.copy(p);
+    m.scale.setScalar(r);
+    m.quaternion.setFromUnitVectors(forward, normal);
+    G.add(m);
+  }
+  function mist(p, color, alpha, size){
+    if (alpha <= 0.01) return;
+    const m = h3dPM(THREE.SpriteMaterial, { map:h3dGlowTex(), color, transparent:true, opacity:alpha, depthWrite:false });
+    const s = h3dBillboard(m);
+    s.position.copy(p); s.scale.setScalar(size); G.add(s);
+  }
   for (let i = H3D.fx.length - 1; i >= 0; i--){
     const f = H3D.fx[i], age = t - f.t0; if (age > f.dur){ H3D.fx.splice(i, 1); continue; } if (age < 0) continue;
     const k = age/f.dur;
@@ -13785,32 +13868,162 @@ function h3dFxFrame(scene, t){
       }
       continue;
     }
-    if (f.kind === "charge"){ glow(f.p, f.col, 0.4 + 0.6*k, f.size*(0.4 + k)); lights.push({ p: f.p, c: f.col, i: 2*k, d: 4 }); }
-    if (f.kind === "beam"){ const grow = Math.min(1, age/0.05), fade = k > 0.8 ? (1 - k)/0.2 : 1, buzz = 0.8 + 0.2*Math.sin(age*290);
-      const a = f.src ? (h3dMuzzle(f.src.id, f.src.mount) || f.a) : f.a, b = a.clone().lerp(f.b, grow), g = h3dBeam(a, b, f.col, f.w*buzz, f.dur);
+    if (f.kind === "charge"){
+      const size = f.railDir ? 1.55 - 0.95*k : 0.4 + k;
+      if (f.railDir) streak(f.p, f.p.clone().addScaledVector(f.railDir, -1.35*(1-k)), 0.065, f.col, k);
+      glow(f.p, f.col, 0.4 + 0.6*k, f.size*size);
+      lights.push({ p:f.p, c:f.col, i:2*k, d:4 });
+    }
+    if (f.kind === "beam"){
+      // End the small pulse early. Keep the original contact clock and mount tracking.
+      const small = f.lens === "SL", heavy = f.lens === "LL";
+      const life = small ? Math.min(f.dur, 0.16) : f.dur;
+      if (age >= life) continue;
+      const grow = Math.min(1, age/0.05), fade = Math.min(1, (life-age)/(small ? 0.06 : 0.1));
+      const bloom = heavy ? 1 + 0.63*Math.max(0, 1-age/0.14) : small ? 0.72 : 1;
+      const a = f.src ? (h3dMuzzle(f.src.id, f.src.mount) || f.a) : f.a;
+      const b = a.clone().lerp(f.b, grow);
+      const g = h3dBeam(a, b, f.col, f.w*bloom*(0.94+0.06*Math.sin(age*170)));
       g.children.forEach(c => c.material.opacity *= fade); G.add(g);
-      glow(a, f.col, 0.8*fade, 0.55*buzz); glow(a, [1, 1, 1], 0.7*fade, 0.25*buzz);
-      lights.push({ p: a.clone().lerp(b, 0.5), c: f.col, i: 6*fade, d: 14 }); lights.push({ p: a.clone(), c: f.col, i: 3*fade, d: 6 }); }
-    if (f.kind === "burn"){ const fade = k > 0.75 ? (1 - k)/0.25 : 1, j = 0.85 + 0.15*Math.sin(age*120);
-      glow(f.p, [1, 0.9, 0.7], fade, 0.6*j); glow(f.p, f.col, 0.8*fade, 1.4*j); lights.push({ p: f.p.clone().addScaledVector(f.n, 0.4), c:[1, 0.7, 0.4], i: 3*fade, d: 6 }); }
+      glow(a, f.col, 0.8*fade, 0.66*bloom);
+      glow(a, [1,1,1], 0.7*fade, 0.28*bloom);
+      if (heavy && age < 0.14) glow(a, [1,0.91,0.87], 1-age/0.14, 2.25);
+      lights.push({ p:a.clone().lerp(b,0.5), c:f.col, i:(small ? 2 : 6)*fade, d:14 });
+      lights.push({ p:a.clone(), c:f.col, i:3*fade, d:6 });
+    }
+    if (f.kind === "burn"){
+      const fade = Math.min(1, (1-k)*4), small = f.lens === "SL", heavy = f.lens === "LL";
+      const size = small ? 0.31 : heavy ? 1.9 : 1.05;
+      glow(f.p, [1,0.9,0.7], fade, size*0.55);
+      glow(f.p, f.col, 0.8*fade, size);
+      if (heavy){
+        // After the initial white flash, a pale plume lifts off the struck face.
+        if (age < 0.13) glow(f.p, [1,0.96,0.86], 1-age/0.13, 3.25);
+        const n = rich ? 6 : 3;
+        for (let j=0; j<n; j++){
+          const u = (age*2.9 + j/n)%1;
+          if (u > age*2.9) continue;
+          const p = f.p.clone().addScaledVector(f.n, 0.15 + u*1.18);
+          p.y += u*u*1.55;
+          p.x += Math.sin(4*j)*0.25*u;
+          mist(p, 0xe4e7e6, 0.63*fade*(1-u), 0.49 + 1.54*u);
+        }
+      }
+      lights.push({ p:f.p.clone().addScaledVector(f.n,0.4), c:[1,0.7,0.4], i:(small ? 0.9 : 3)*fade, d:6 });
+    }
     if (f.kind === "scorch"){ const e = Math.pow(1 - k, 1.5); flat(f.p, f.col, 0.8*e, (f.size || 0.8)*(0.7 + 0.3*Math.min(1, age*6))); flat(f.p, [0.08, 0.07, 0.06], 0.55*Math.min(1, age*4)*(1 - k*k), (f.size || 0.8)*1.2, false); }
-    if (f.kind === "muzzle"){ const e = 1 - k; glow(f.p.clone().addScaledVector(f.dir, 0.2), f.col, e, f.size); glow(f.p.clone().addScaledVector(f.dir, 0.5), f.col, 0.6*e, f.size*0.6);
-      lights.push({ p: f.p, c: f.col, i: f.light*e, d: 5 }); }
-    if (f.kind === "rail"){ const bolt = age < f.bolt, e = bolt ? 1 : Math.pow(1 - (age - f.bolt)/(f.dur - f.bolt), 1.6);   /* railgun: white-blue bolt, then a fading trail that widens */
-      const g = h3dBeam(f.a, f.b, bolt ? [0.5, 0.72, 1] : [0.45, 0.62, 0.9], bolt ? f.w*(0.8 - 0.3*age/f.bolt) : f.w*(0.3 + 1.2*k), f.dur);
-      g.children.forEach(c => c.material.opacity *= bolt ? 0.75 : 0.45*e); G.add(g);
-      if (bolt){ glow(f.a, [0.5, 0.75, 1], 0.8, 0.9); glow(f.b, [0.7, 0.85, 1], 1, 1.4); lights.push({ p: f.a.clone().lerp(f.b, 0.5), c:[0.5, 0.7, 1], i: 10, d: 16 }); } }
-    if (f.kind === "shell"){ const h = Math.min(1, k), p = f.a.clone().lerp(f.b, h), L = f.a.distanceTo(f.b), q = f.a.clone().lerp(f.b, Math.max(0, h - 3.5/Math.max(L, 0.1)));   /* cannon shell: hot slug + short streak */
-      G.add(h3dBeam(q, p, [1, 0.75, 0.4], f.w, f.dur)); glow(p, [1, 0.85, 0.6], f.gs || 1, 0.7); lights.push({ p, c:[1, 0.7, 0.4], i: 3*(f.gs || 1), d: 5 }); }
-    if (f.kind === "tracer"){ const h = Math.min(1, k*1.3), tt = Math.max(0, h - 0.3), a = f.a.clone().lerp(f.b, tt), b = f.a.clone().lerp(f.b, h); G.add(h3dBeam(a, b, f.col, 0.035, f.dur)); }
+    if (f.kind === "muzzle"){
+      const e = 1-k;
+      glow(f.p.clone().addScaledVector(f.dir,0.2), f.col, e, f.size);
+      if (f.brake){
+        const side = new THREE.Vector3(-f.dir.z,0,f.dir.x).normalize();
+        for (const sign of [-1,1]){
+          const tip = f.p.clone().addScaledVector(side, sign*f.brake*(0.74+k)).addScaledVector(f.dir,-0.17);
+          streak(f.p, tip, f.brake*0.14, f.col, e);
+          glow(tip, f.col, 0.72*e, f.brake*0.74);
+        }
+      } else if (f.spread){
+        const p = f.p.clone().addScaledVector(f.dir, 0.42 + k*0.5);
+        hoop(p, f.dir, 0.16+0.7*k, f.col, e*0.64);
+        mist(p, 0xccbaa1, 0.58*e, 1+1.3*k);
+      } else glow(f.p.clone().addScaledVector(f.dir,0.5), f.col, 0.6*e, f.size*0.6);
+      lights.push({ p:f.p, c:f.col, i:f.light*e, d:5 });
+    }
+    if (f.kind === "brakeDust"){
+      const side = new THREE.Vector3(-f.dir.z,0,f.dir.x).normalize(), n = rich ? 12 : 6;
+      const r = f.size*(0.47 + 3.36*(1-Math.exp(-3.7*k)));
+      for (let j=0; j<n; j++){
+        const angle = (j+0.5)*Math.PI*2/n;
+        const p = f.p.clone().addScaledVector(side, r*Math.sin(angle)).addScaledVector(f.dir, r*0.56*Math.cos(angle));
+        p.y = f.p.y + 0.25*k;
+        mist(p, 0xb29a78, 0.6*(1-k)*Math.min(1,age*19), 0.77 + 1.8*k);
+      }
+    }
+    if (f.kind === "rail"){
+      const d = f.b.clone().sub(f.a), L = d.length(), n = rich ? 7 : 4;
+      if (L < 0.001) continue;
+      d.multiplyScalar(1/L);
+      const travel = Math.min(1,age/f.flight)*L;
+      const head = f.a.clone().addScaledVector(d,travel), col = [0.68,0.85,1];
+      if (age < 0.063){
+        const flash = Math.min(1,(0.063-age)/0.04);
+        streak(head, head.clone().addScaledVector(d,-Math.min(3.05,0.32*travel)), f.w, col, flash);
+        glow(head, [1,1,1], flash, 0.85);
+        lights.push({ p:head, c:col, i:6*flash, d:6 });
+      }
+      // Disconnected condensation and pressure fronts. No emitter-to-target cylinder.
+      for (let j=0; j<n; j++){
+        const x = L*(j+0.65+0.13*Math.sin(j*4))/n;
+        if (x > travel) break;
+        const p = f.a.clone().addScaledVector(d,x);
+        p.y += age*(0.48+0.28*Math.sin(j*2));
+        mist(p, 0xc5d8e2, 0.61*(1-k)*(1-k), 0.45 + 0.74*k);
+        if (age < 0.14 && j < (rich ? 4 : 2)) hoop(p, d, 0.19 + 2.1*age, col, 0.76*(1-age/0.14));
+      }
+    }
+    if (f.kind === "shell" || f.kind === "tracer"){
+      // One round shape in three sizes: small (MG, Scattergun), medium (30 mm), large (West tank).
+      const shell = f.kind === "shell", flight = f.flight || f.dur;
+      if (age >= flight) continue;
+      const d = f.b.clone().sub(f.a), L = d.length();
+      if (L < 0.001) continue;
+      d.multiplyScalar(1/L);
+      // Zoomed out, a round grows with camera distance so it keeps its close-up size on screen.
+      const cal = !shell ? 1 : f.auto ? 2 : 3.5*f.w/0.05;
+      const size = cal*Math.max(1, Math.min(3, (Renderers.high3d.cam?.dist || 0)/30));
+      const travel = L*age/flight, head = f.a.clone().addScaledVector(d,travel);
+      const tail = head.clone().addScaledVector(d, -Math.min(travel, 0.91*size));
+      const col = f.col || [1,0.72,0.3];
+      streak(head, tail, 0.043*size, col, 1);
+      if (rich || size > 1) glow(head, col, 0.8, 0.24*size);
+      if (shell) lights.push({ p:head, c:[1,0.7,0.4], i:3*(f.gs || 1), d:5 });
+    }
+    if (f.kind === "droneJet"){
+      const head = Math.min(1,age/0.05), tail = h3dSmooth((age-0.013)/0.074);
+      const a = f.a.clone().lerp(f.b,tail), b = f.a.clone().lerp(f.b,head);
+      streak(a,b,0.22*(1-tail)+0.028,[1,0.45,0.12],1-k);
+      streak(a,b,0.083*(1-tail)+0.017,[1,0.96,0.84],1);
+      glow(b,[1,0.73,0.38],1-k,0.64);
+      if (rich) mist(a,0xb5aea2,0.48*(1-k),0.46);
+    }
+    if (f.kind === "rotorBreak"){
+      for (let j=0; j<f.count; j++){
+        const angle = j*(2*Math.PI/f.count) + 0.74, r = (0.45+age*(2.7+0.46*Math.cos(j*8)))*f.scale;
+        const m = new THREE.Mesh(R.rotor, R.rotorMat);
+        m.position.copy(f.p);
+        m.position.x += r*Math.cos(angle);
+        m.position.z += r*Math.sin(angle);
+        m.position.y += (0.66+Math.sin(3.7*j))*age-0.5*H3D_G*age*age;
+        if (m.position.y < f.ground) continue;
+        m.rotation.set(1.57+(j%2 ? 1 : -1)*age*13,angle+age*9,age*8);
+        m.scale.setScalar(f.scale*0.298*Math.min(1,5*(1-k)));
+        G.add(m);
+      }
+    }
     if (f.kind === "casing"){ const p = f.p.clone().addScaledVector(f.v, age); p.y -= 0.5*H3D_G*age*age; const gy = h3dGround(p.x, p.z); if (p.y < gy) p.y = gy + 0.02;
       const m = new THREE.Mesh(R.cas, R.casMat); m.position.copy(p); m.rotation.set(age*20, age*13, 0); if (f.big) m.scale.setScalar(f.big); G.add(m); }
     if (f.kind === "flame"){ const a = !f.lick && f.src ? (h3dMuzzle(f.src.id, f.src.mount) || f.a) : f.a, L = a.distanceTo(f.b), life = f.lick ? 0.45 : 0.34; let lit = 0;
       for (const s of f.seeds){ let pa = age - s[0]*f.burn; if (f.lick) pa = pa % (life*(0.8 + 0.4*s[3])); if (pa < 0 || pa > life || age - pa > f.burn) continue;
-        const u = pa/life, tr = f.lick ? u : 1 - Math.pow(1 - u, 1.7), sp = (f.lick ? 0.5 : 0.1 + 0.075*L*tr);
-        const p = a.clone().lerp(f.b, tr); p.x += s[1]*sp; p.z += s[2]*sp; p.y += (f.lick ? 0 : s[3]*sp*0.6 - 0.35*Math.sin(tr*3.1416)*L*0.12 + 0.9*u*u*tr);
-        const hot = 1 - u, cs = (hg === 1 ? 1 : 0.95)*(1 - 0.5*u), col = [cs, cs*(0.14 + 0.42*hot), cs*(0.01 + 0.12*hot*hot)];
-        glow(p, col, (f.lick ? 0.6 : 0.5)*Math.sin(Math.min(1, u*6)*1.57)*(1 - u*u), (f.lick ? 0.6 + 0.8*u : 0.35 + (0.95 + 0.13*L)*tr)*(0.75 + 0.5*s[3])); lit++; }
+        const u = pa/life, tr = f.lick ? u : 1-Math.pow(1-u,1.7);
+        const spread = f.lick ? u : 0.09 + Math.min(1.42,0.062*L)*tr;
+        const p = a.clone().lerp(f.b, tr);
+        const curl = Math.sin(u*6.28 + 5*s[3])*u;
+        p.x += spread*(0.74*s[1] + 0.32*curl);
+        p.z += spread*(0.74*s[2] - 0.32*curl);
+        if (!f.lick){
+          const sag = Math.min(1.14, L*0.056)*Math.sin(tr*Math.PI);
+          p.y += (0.42*s[3] + 0.28*curl)*spread - sag + 0.95*u*u*tr;
+          if (f.floor) p.y = Math.max(p.y, f.floor[Math.round(8*tr)]);
+        }
+        const cs = (hg === 1 ? 1 : 0.95)*(1-0.56*u);
+        const col = [cs, cs*(0.12+0.57*(1-u)), cs*(0.01+0.16*(1-u)*(1-u))];
+        const size = (f.lick ? 0.6+0.8*u : 0.37+(0.9+Math.min(2.1,0.12*L))*tr)*(0.75+0.5*s[3]);
+        glow(p, col, (f.lick ? 0.6 : 0.5)*Math.min(1,u*7)*(1-u*u), size);
+        if (!f.lick && rich && u > 0.54 && s[3] < 0.42){
+          const q = p.clone().addScaledVector(up,1.38*(u-0.54));
+          mist(q, 0x544b46, 0.45*Math.sin(Math.PI*(u-0.54)/0.46), size*0.91);
+        }
+        lit++; }
       if (lit){ const fl = 0.75 + 0.25*Math.sin(age*61); lights.push({ p: f.lick ? f.b : a.clone().lerp(f.b, 0.6), c: [1, 0.55, 0.18], i: (f.lick ? 2.2 : 5)*fl, d: 9 }); } }
     if (f.kind === "flash"){ const e = Math.pow(1 - k, 1.4); glow(f.p, f.col, e, f.size*(0.6 + 0.8*Math.sqrt(k))); if (f.light) lights.push({ p: f.p, c: f.col, i: f.light*e, d: 6 + f.size*4 }); }
     if (f.kind === "fireball"){ const e = 1 - k, sz = f.size*(0.5 + 1.0*Math.sqrt(k));
@@ -13839,7 +14052,7 @@ function h3dFxFrame(scene, t){
         const sp = h3dBillboard(m); sp.position.set(x, y, z); sp.scale.setScalar((0.25 + s[2]*0.4)*big); G.add(sp); }
       if (k < 0.7) { const m = h3dPM(THREE.SpriteMaterial, { map: h3dGlowTex(), color: 0x6d5e4a, transparent: true, opacity: 0.45*(1 - k/0.7), depthWrite: false }); const sp = h3dBillboard(m); sp.position.copy(f.p).setY(f.p.y + 0.4 + k); sp.scale.setScalar(big*(0.8 + k*2)); G.add(sp); } }
     if (f.kind === "missile"){
-      const KB = 0.14, KT = 0.7, DOWN = new THREE.Vector3(0, -1, 0); let p, dir, nose;
+      const KB = 0.14, KT = 0.7; let p, dir, nose;
       if (f.rail) h3dSetRail(f);
       if (k < KB && f.armLaunch){
         p = new THREE.Vector3(); dir = new THREE.Vector3();
@@ -13848,24 +14061,43 @@ function h3dFxFrame(scene, t){
       else if (k < KT){ const kk = (k - KB)/(KT - KB), w = 1 - Math.pow(1 - kk, 2.2), v = 1 - w;                                                              /* 2 glide: slows to almost nothing over the target */
         const q = (ww) => { const vv = 1 - ww; return new THREE.Vector3(vv*vv*f.p1.x + 2*vv*ww*f.cg.x + ww*ww*f.p2.x, vv*vv*f.p1.y + 2*vv*ww*f.cg.y + ww*ww*f.p2.y, vv*vv*f.p1.z + 2*vv*ww*f.cg.z + ww*ww*f.p2.z); };
         p = q(w); dir = q(Math.min(1, w + 0.01)).sub(q(Math.max(0, w - 0.01))).normalize(); void v;
-        const rt = h3dSmooth((kk - 0.35)/0.6); nose = dir.clone().lerp(DOWN, rt).normalize(); }                                                                 /* the body swings nose-down while it still drifts forward */
+        const rt = h3dSmooth((kk - 0.35)/0.6); nose = dir.clone().lerp(f.b.clone().sub(f.p2).normalize(), rt).normalize(); }   /* the body swings nose-down while it still drifts forward */
       else { const kk = (k - KT)/(1 - KT), w = kk*kk*0.75 + kk*0.25; p = f.p2.clone().lerp(f.b, w); dir = f.b.clone().sub(f.p2).normalize(); nose = dir; }     /* 3 top attack: straight down, accelerating */
       const m = new THREE.Mesh(R.missile, R.mMat); m.position.copy(p); m.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), nose); m.castShadow = true; G.add(m); dir = nose;
-      const tail = p.clone().addScaledVector(dir, -0.5), KE = KT + (1 - KT)*0.5, burn = k < KB ? 1 - 0.5*k/KB : k > KT && k < KE ? 0.75 : 0;   /* Dao: dive motor burns only the first half of the dive, then it coasts in */
-      if (burn > 0){ const fl = 0.85 + 0.3*Math.random(), big = k < KB ? 1 : 0.7;                              /* boost off the rail, then a second, shorter kick in the dive (Dao: a short trail sells the top attack) */
-        glow(tail, [1, 0.85, 0.55], 1, 2.0*fl*burn*big); glow(tail.clone().addScaledVector(dir, -0.5), [1, 0.5, 0.18], 0.8, 1.0*fl*big); lights.push({ p: tail, c:[1, 0.68, 0.32], i: 4.5*burn*big, d: 9 });
-        if (!f.trail) f.trail = []; if (f.seg !== (k < KB ? 0 : 1)){ f.seg = k < KB ? 0 : 1; f.last = null; }
-        if (!f.last){ f.trail.push([tail.clone(), age]); f.last = tail.clone(); f.lastAge = age; }
-        else { const dd = f.last.distanceTo(tail), n = Math.min(6, Math.floor(dd/0.8));          /* fill the gap evenly, whatever the frame rate; a handful of puffs in all */
-          for (let jj = 1; jj <= n; jj++){ const w = jj/n; f.trail.push([f.last.clone().lerp(tail, w), f.lastAge + (age - f.lastAge)*w]); }
-          if (n){ f.last = tail.clone(); f.lastAge = age; } } }
-      else { glow(tail, [1, 0.45, 0.2], 0.35*Math.max(0, 1 - (k - (k > KT ? KE : KB))/0.12), 0.5);                              /* burnout: the nozzle glow dies in a moment, no smoke in the coast */
-        if (k > KB + (KT - KB)*0.3 && k < KT - 0.02 && (Math.floor(age*40) % 2) === 0){ const sd = new THREE.Vector3().crossVectors(dir, new THREE.Vector3(0, 1, 0)); if (sd.lengthSq() < 1e-4) sd.set(1, 0, 0); sd.normalize();
-          const sg = (Math.floor(age*13) % 2) ? 1 : -1, nose = p.clone().addScaledVector(dir, 0.35); glow(nose.clone().addScaledVector(sd, 0.35*sg).setY(nose.y + 0.3), [0.8, 0.9, 1], 0.8, 0.7); glow(nose.clone().addScaledVector(sd, 0.7*sg).setY(nose.y + 0.6), [0.8, 0.9, 1], 0.35, 0.9); } }   /* attitude thrusters push the nose over */
-      if (k > KT) glow(p.clone().addScaledVector(dir, 0.45), [1, 0.95, 0.85], 0.6, 0.3); }                                                                      /* seeker glint in the dive */
-    if (f.kind === "missile" && f.trail) for (const [p, a0] of f.trail){ const a2 = age - a0; if (a2 > 1.1) continue;
-      const m = h3dPM(THREE.SpriteMaterial, { map: h3dGlowTex(), color: 0xe6e2da, transparent: true, opacity: 0.65*(1 - a2/1.1), depthWrite: false }); const s = h3dBillboard(m);
-      s.position.copy(p).setY(p.y + a2*0.3); s.scale.setScalar(0.6 + a2*1.6); G.add(s); }
+      const trail = f.motorTrail || (f.motorTrail = h3dMotorTrail(f, rich));
+      const tail = p.clone().addScaledVector(dir,-0.44), ignition = f.armLaunch ? 0.024 : 0.008;
+      const boost = k < KB && k >= ignition, dive = k >= KT && k < 0.85;
+      if (boost || dive){
+        const phase = boost ? (k-ignition)/(KB-ignition) : (k-KT)/0.15;
+        const burn = Math.min(1,phase*6,(1-phase)*7)*(dive ? 0.8 : 1);
+        const thrust = burn*(1.27+0.13*Math.sin(age*130));
+        streak(tail, tail.clone().addScaledVector(dir,-thrust), 0.14, [1,0.44,0.1], burn);
+        if (rich) streak(tail, tail.clone().addScaledVector(dir,-thrust*0.66), 0.068, [1,0.92,0.73], burn);
+        glow(tail, [1,0.69,0.28], burn, 1.18);
+        lights.push({ p:tail, c:[1,0.68,0.32], i:4.5*burn, d:9 });
+      } else if (k > KB && k < KT){
+        // Two brief attitude-jet taps while the nose pitches over.
+        const tap = Math.max(0,1-Math.min(Math.abs(k-0.43),Math.abs(k-0.535))/0.024);
+        if (tap > 0){
+          const axis = new THREE.Vector3().crossVectors(dir,up).cross(dir).normalize();
+          streak(tail,tail.clone().addScaledVector(axis,0.58*tap),0.067,[0.8,0.91,1],tap);
+          glow(tail,[0.78,0.9,1],tap,0.51);
+        }
+      }
+      if (k > KB) glow(p.clone().addScaledVector(dir,0.55), [1,0.95,0.85], 0.65, 0.25);
+      for (let j=0; j<trail.length; j++){
+        const sample = trail[j], dt = age-sample.birth;
+        if (dt < 0) break;
+        const u = dt/(sample.birth < KB*f.dur ? 1.1 : 0.74);
+        if (u >= 1) continue;
+        const q = sample.p.clone();
+        q.x += u*(0.36+0.24*Math.sin(2.3*j));
+        q.y += u*(0.73+0.21*Math.cos(j));
+        q.z += u*0.34*Math.cos(1.75*j);
+        const fade = (1-u)*(1-u)*Math.min(1,(1-k)*12);
+        mist(q, u < 0.09 ? 0xeee0c6 : 0xb6bfc5, (rich ? 0.68 : 0.79)*fade, (rich ? 0.74 : 1.0)+1.24*Math.sqrt(u)+0.09*Math.sin(j*4));
+      }
+    }
     if (f.kind === "slash"){ const pts = [], mid = f.a.clone().lerp(f.b, 0.6), up = new THREE.Vector3(0, 1, 0), dir = f.b.clone().sub(f.a).normalize(), side = new THREE.Vector3().crossVectors(dir, up).multiplyScalar(f.dir);
       const sweep = Math.min(1, k*1.6);
       for (let j = 0; j <= 18; j++){ const a = -1.3 + 2.6*sweep*j/18; pts.push(mid.clone().addScaledVector(side, Math.sin(a)*1.6).addScaledVector(up, Math.cos(a)*1.1 - 0.5).addScaledVector(dir, Math.cos(a)*0.6)); }
@@ -14268,12 +14500,19 @@ function h3dDroneShotFx(R, S){
   const wc = S.wc, laser = /^(SL|ML|LL)$|Laser/.test(wc);
   if (laser){ const k = /LL|Large/.test(wc) ? "LL" : /ML|Medium/.test(wc) ? "ML" : "SL", col = H3D_LCOL[k];
     if (U) h3dKickStart(S.from, S.mount, k, 0.07);
-    h3dAdd({ kind:"charge", p: a.clone(), col, dur: 0.07, size: 0.4 }); h3dAdd({ kind:"beam", a: a.clone(), b: b.clone(), col, w: { SL:0.05, ML:0.075, LL:0.11 }[k], dur: 0.3, delay: 0.07 }); return 0.12; }
+    h3dAdd({ kind:"charge", p: a.clone(), col, dur: 0.07, size: 0.4 }); h3dAdd({ kind:"beam", lens:k, a: a.clone(), b: b.clone(), col, w: { SL:0.05, ML:0.075, LL:0.11 }[k], dur: 0.3, delay: 0.07 }); return 0.12; }
   for (let i = 0; i < 4; i++){
     if (U) h3dKickStart(S.from, S.mount, "mg", i*0.06);
     h3dAdd({ kind:"muzzle", p: a.clone(), dir: b.clone().sub(a).normalize(), col:[1, 0.75, 0.35], size: 0.9, dur: 0.05, delay: i*0.06, light: 3 });
     h3dAdd({ kind:"tracer", a: a.clone(), b: b.clone().add(new THREE.Vector3((Math.random() - .5)*0.5, (Math.random() - .5)*0.5, (Math.random() - .5)*0.5)), dur: 0.14, delay: i*0.06, col:[1, 0.75, 0.35] }); }
   return 0.14;
+}
+function h3dRotorBreak(p, team){
+  // The East wedge has axial fans. Only shed annular housings for a quad.
+  const kit = H3D.drK?.teams?.[team];
+  if (!kit || kit.axis !== "y" || kit.hubs.length !== 4) return;
+  h3dAdd({ kind:"rotorBreak", p:p.clone(), ground:h3dGround(p.x,p.z), scale:kit.s,
+    count:H3D.q === "max" ? 4 : 2, dur:0.96 });
 }
 function h3dConfetti(p, team, n, spd = 1){   /* a burst of light flat fragments: they tumble, flutter and drift down, settle, then fade */
   const D = h3dDroneState(), tc = H3D_TEAM[team] ? H3D_TEAM[team].rgb.map(v => v/255) : [0.5, 0.5, 0.5];
@@ -14325,17 +14564,40 @@ function h3dDroneFrame(Rn, S, L){
       const k = Math.min(1, (now - Sc.t0)/Sc.fly), e = k*k*(3 - 2*k); p.copy(Sc.a).lerp(Sc.apex, e); p.y += Math.sin(Math.PI*k)*1.2;
       tv = Sc.apex.clone().sub(Sc.a); tilt = Math.sin(Math.PI*k)*0.35;
       const T = h3dRec(Sc.target); if (T) face = T.obj.position;
-      if (k >= 1){ p.x += Math.sin(now*23)*0.03; p.z += Math.cos(now*19)*0.03; tilt = 0; }
+      if (k >= 1){
+        p.x += Math.sin(now*23)*0.03; p.z += Math.cos(now*19)*0.03; tilt = 0;
+        const remaining = Sc.t0 + Sc.fly + Sc.hold - now;
+        if (!Sc.primed && remaining > 0 && remaining <= 0.18){
+          Sc.primed = true;
+          h3dFlash(p.clone().setY(p.y-0.26), [1,0.79,0.35], 0.64, remaining, 0.7);
+        }
+      }
       if (now >= Sc.t0 + Sc.fly + Sc.hold && !Sc.done){ Sc.done = true; h3dDroneFire(R, Sc); D.recs.delete(id); continue; }
     } else if (Sc && Sc.kind === "intercept" && now >= Sc.t0){ busy = true;
       const Tg = D.recs.get(Sc.tgt); if (!Sc.a){ Sc.a = R.p.clone(); Sc.b = Tg ? Tg.p.clone() : R.p.clone(); if (!Sc.hit) { Sc.b.x += (Math.random() - .5)*3; Sc.b.z += (Math.random() - .5)*3; Sc.b.y = h3dGround(Sc.b.x, Sc.b.z) + 0.2; } }
-      if (Tg && Sc.hit) Sc.b.copy(Tg.p);
+      if (Tg && Sc.hit){
+        Sc.b.copy(Tg.p);
+        const approach = Sc.a.clone().sub(Sc.b), length = approach.length();
+        if (length > 0.001) Sc.b.addScaledVector(approach, Math.min(0.36,1.12/length));
+      }
       const k = Math.min(1, (now - Sc.t0)/Sc.fly), e = k*k; p.copy(Sc.a).lerp(Sc.b, e); p.y += Math.sin(Math.PI*Math.min(1, k*1.6))*1.6*(1 - k);   /* a quick climb, then an accelerating dive */
       tv = Sc.b.clone().sub(Sc.a); tilt = 0.25 + 0.5*k;
       if (k >= 1 && !Sc.done){ Sc.done = true; const tm = R.team === "B" ? "B" : "A";
-        h3dFlash(p, [1, 0.75, 0.4], 1.1, 0.12, 3); h3dSparks(p, 12, [1, 0.8, 0.45], 6, 0.4); h3dSmoke(p, hi ? 3 : 2, 0.7, 1.3, 0.02, 0.25, 0.4, 0x5c5854);
-        h3dConfetti(p, tm, hi ? 30 : 16);
-        if (Sc.hit && Tg){ h3dConfetti(Tg.p, Tg.team === "B" ? "B" : "A", hi ? 30 : 16); D.recs.delete(Sc.tgt); }
+        const hit = Sc.hit && Tg, burst = hit ? p.clone().lerp(Tg.p,0.57) : p;
+        h3dFlash(burst,[1,0.82,0.54],1.68,0.105,4);
+        if (hit && tv.lengthSq() > 0.0001){
+          h3dSparks(burst,6,[1,0.8,0.45],10,0.48,0,tv,1.15);
+          h3dSparks(burst,6,[0.71,0.9,1],10,0.48,0,tv.clone().negate(),1.15);
+        } else h3dSparks(burst,12,[1,0.8,0.45],6,0.4);
+        h3dSmoke(burst, hi ? 3 : 2, 0.84, 1.3, 0.02, 0.25, 0.4, 0x5c5854);
+        h3dRotorBreak(p,tm);
+        h3dConfetti(p,tm,hi ? 30 : 16);
+        if (hit){
+          const other = Tg.team === "B" ? "B" : "A";
+          h3dRotorBreak(Tg.p,other);
+          h3dConfetti(Tg.p,other,hi ? 30 : 16);
+          D.recs.delete(Sc.tgt);
+        }
         else { if (Tg && Tg.script && Tg.script.kind === "held") Tg.script = null; h3dAdd({ kind:"dirt", p: p.clone(), dur: 0.7, n: 8 }); }
         D.recs.delete(id); continue; }
     } else if (Sc && Sc.kind === "shot" && now >= Sc.t0){ busy = true;
@@ -14406,12 +14668,14 @@ function h3dDroneFire(R, Sc){   /* top attack: the charge fires straight down fr
     s = h3dSurface(Sc.target, apex, aim); b = s ? s.p : aim; }
   else { const c = T.obj.position, a = Math.random()*6.283, r = 1.6 + Math.random()*1.6; b = new THREE.Vector3(c.x + Math.cos(a)*r, 0, c.z + Math.sin(a)*r); b.y = h3dGround(b.x, b.z); }
   h3dFlash(apex, [1, 0.85, 0.55], 1.8, 0.14, 5); h3dSparks(apex, 8, [1, 0.8, 0.4], 4, 0.35);
-  h3dAdd({ kind:"beam", a: apex.clone(), b: b.clone(), col:[1, 0.82, 0.5], w: 0.11, dur: 0.16 });
-  h3dAdd({ kind:"tracer", a: apex.clone(), b: b.clone(), dur: 0.1, col:[1, 0.95, 0.8] });
+  h3dAdd({ kind:"droneJet", a:apex.clone(), b:b.clone(), dur:0.087 });
+  h3dRotorBreak(apex,tm);
   h3dSmoke(apex, hi ? 4 : 2, 0.9, 1.6, 0.02, 0.25, 0.6, 0x625e58); h3dConfetti(apex, tm, hi ? 16 : 8, 0.6);
-  if (s){ h3dSparks(s.p, 16, [1, 0.85, 0.5], 8, 0.45, 0.04, s.n, 0.9); h3dFlash(s.p, [1, 0.75, 0.4], 1.3, 0.1, 3, 0.04); h3dSmoke(s.p, hi ? 3 : 2, 0.9, 1.8, 0.08, 0.45, 1.6);
+  if (s){ h3dSparks(s.p,16,[1,0.85,0.5],9,0.45,0.05,s.n,1.14);
+    h3dFlash(s.p,[1,0.75,0.4],1.62,0.105,3,0.05);
+    h3dSmoke(s.p,hi ? 3 : 2,0.9,1.8,0.08,0.45,1.6);
     if (Sc.P && Sc.P.dmg) h3dDamageFx(Sc.P.dmg, s, 0.05); }
-  else { h3dAdd({ kind:"dirt", p: b, dur: 0.9, delay: 0.04, n: 12, big: 1.1 }); h3dDecal(b, 0.7, 0.6, 0, 0.04); h3dSparks(b, 8, [1, 0.8, 0.45], 5, 0.4, 0.04); }
+  else { h3dAdd({ kind:"dirt", p: b, dur: 0.9, delay: 0.05, n: 12, big: 1.1 }); h3dDecal(b, 0.7, 0.6, 0, 0.05); h3dSparks(b, 8, [1, 0.8, 0.45], 5, 0.4, 0.05); }
 }
 Renderers.high3d = Object.assign({}, Base2D, {
   impactClock: true,

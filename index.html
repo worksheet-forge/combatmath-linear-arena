@@ -634,7 +634,7 @@ body:has(#betScreen:not(.hidden)) #bgc{display:none}
         <button class="btn hidden" id="betCashOut">CASH OUT DEBTS</button>
         <div class="betCardControls"><button class="btn hidden" id="betNextNight"></button><label>Format <select class="btn" id="betFormat"><option value="1">1v1 · Singles</option><option value="2">2v2 · Doubles</option></select></label><button class="btn" id="betSeason">Start season</button><button class="btn" id="betNewCard">New card</button><label>Replay card code <input id="betCodeInput" maxlength="5" autocomplete="off"></label><button class="btn" id="betLoadCode">Load</button></div><div id="betCodeError" role="alert"></div>
         <details><summary>Casino regulars · Records</summary><div id="betStandings"></div></details>
-        <p class="betFootnote">Arena game v3.00 · render c92b76ba · Betting R27 · Fictional credits · Season starts at 250 cr. <span id="betTerms"></span> Loading a code starts a new card in the selected format.</p></div>
+        <p class="betFootnote">Arena game v3.01 · render c92b76ba · Betting R27 · Fictional credits · Season starts at 250 cr. <span id="betTerms"></span> Loading a code starts a new card in the selected format.</p></div>
     </section>
     <section data-sheet="bettor" class="betSheet hidden"><div class="betPanel betBettor" id="betBettor"></div><div id="betDots" class="betDots"></div></section>
     <section data-sheet="pilots" class="betSheet hidden"><div class="betTwo" id="betPilots"></div></section>
@@ -17344,7 +17344,7 @@ const PILOTS = {
    q:"Coach says aim center mass and keep walking. Is the back gun the one that kicks?" }
 };
 
-const TICKET_RULES=27;
+const TICKET_RULES=28;
 const N_SIM=96, INITIAL=250, TIMES={bettor:3,pilots:10,exam:30,wager:20};
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)), money=n=>n+" cr";
 const prices=LineBetBook.prices;
@@ -17409,7 +17409,11 @@ function restoreRun(){
     CARD=BOOK.castCard(BOOK.generate(night.seed,TICKET_RULES,night.doubles),season?.seed??night.seed,season?.day);
     // Keep settled labels intact across both the T1-only and mixed-tier releases.
     if(night.version!==TICKET_RULES){
-      if(night.version===21){
+      if(night.version===27){
+        // Two releases used revision 27 with different pools. The save lacks a
+        // build identifier. Keep receipts and avoid guessing the settled lineup.
+        night.pre28Rows=night.index;
+      }else if(night.version===21){
         night.v21Rows=night.index;
       }else{
         night.r19Rows=night.version===19?night.index:0;
@@ -17526,6 +17530,13 @@ function showCard(){
     const tag=r?"div":"button";
     const summary=r?(r.winner==="tie"?"Draw":b[r.winner]+" won")+" · "+signed(r.net):live?(night.pending?"RESUME ›":"ENTER ›"):"—";
     const slips=r?.receipts?.length?r.receipts.map(slipHTML).join(""):r?.status==="PASS"?"No wager":"Pick unavailable on this older card";
+    if(r&&i<(night.pre28Rows||0)&&i>=Math.max(night.v21Rows||0,night.oldBouts||0)){
+      const outcome=r.winner==="A"?"Blue won":r.winner==="B"?"Orange won":"Draw";
+      return `<div class="betRow settled" data-bout="${i}">
+        <span class="betNo">${String(i+1).padStart(2,"0")}</span><span style="grid-column:2 / 5">Earlier match</span>
+        <span class="betMap"></span><span class="betStatus">${outcome} · ${signed(r.net)}</span>
+        <span class="betBreakdown">${slips}</span></div>`;
+    }
     return `<${tag} class="betRow ${live?"ready":r?"settled":""}" data-bout="${i}" ${live||r?"":"disabled"}>
       <span class="betNo">${String(i+1).padStart(2,"0")}</span><span class="betBlue">${b.A}</span><span class="betVs">vs</span><span class="betOrange">${b.B}</span>
       <span class="betMap">T${CLASSES[b.A1||b.A].tier} · ${b.len} hexes</span><span class="betStatus">${summary}</span>

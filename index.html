@@ -801,7 +801,7 @@ body:has(#battle.casinoFight:not(.hidden)) #bgc{display:none}
         <button class="btn hidden" id="betCashOut">CASH OUT DEBTS</button>
         <div class="betCardControls"><button class="btn hidden" id="betNextNight"></button><label>Format <select class="btn" id="betFormat"><option value="1">1v1 · Singles</option><option value="2">2v2 · Doubles</option></select></label><button class="btn" id="betSeason">Start season</button><button class="btn" id="betNewCard">New card</button><label>Replay card code <input id="betCodeInput" maxlength="5" autocomplete="off"></label><button class="btn" id="betLoadCode">Load</button></div><div id="betCodeError" role="alert"></div>
         <details><summary>Casino regulars · Records</summary><div id="betStandings"></div></details>
-        <p class="betFootnote">Arena game v3.46 · render 9edb6006 · Betting R27 · Fictional credits · Season starts at 250 cr. <span id="betTerms"></span> Loading a code starts a new card in the selected format.</p></div>
+        <p class="betFootnote">Arena game v3.49 · render 9ea279d0 · Betting R27 · Fictional credits · Season starts at 250 cr. <span id="betTerms"></span> Loading a code starts a new card in the selected format.</p></div>
     </section>
     <section data-sheet="bettor" class="betSheet hidden"><div class="betPanel betBettor" id="betBettor"></div><div id="betDots" class="betDots"></div></section>
     <section data-sheet="pilots" class="betSheet hidden"><div class="betTwo" id="betPilots"></div></section>
@@ -831,7 +831,7 @@ body:has(#battle.casinoFight:not(.hidden)) #bgc{display:none}
   <div id="banner" class="panel hidden"></div>
 </div>
 <!--GAME3D-->
-<script>window.CM_RENDER_VERSION = "9edb6006";</script>
+<script>window.CM_RENDER_VERSION = "9ea279d0";</script>
 <script>
 // =================== CombatMath hex geometry (module split step 3, 2026-12-16) ===================
 // Hex grid math and the 2D view constants, shared by the board engine, the renderers (low2d, lowflat, lit2d, high3d),
@@ -863,6 +863,22 @@ function cmUnitLabel(ctx, u, x, y, px){
   const rows = [[u.label, g.color, "bold"], g.rank && [g.rank, g.rankColor, "bold"], g.role && [g.role, "#fff", "600"]].filter(Boolean), lh = px*1.15;
   rows.forEach((r, i) => put(r[0], y - (rows.length - 1 - i)*lh, r[1], r[2]));
   ctx.font = `bold ${px}px CMSmall,Inter, system-ui`;
+}
+// Distance in hexes on a line of sight (Dao 2026-12-22): floats beside the middle of the part of the line that is on screen, in the
+// line's own color and transparency. a, b = screen ends of the line, n = hexes, col = line color, w x h = map size on screen,
+// busy = boxes { l, r, t, b } to keep clear of (units with their names)
+function cmLosRange(ctx, a, b, n, col, w, h, busy = []){
+  const m = 24, dx = b.x - a.x, dy = b.y - a.y; let t0 = 0, t1 = 1;
+  for (const [p, q] of [[-dx, a.x - m], [dx, w - m - a.x], [-dy, a.y - m], [dy, h - m - a.y]]){
+    if (!p){ if (q < 0) return; } else if (p < 0) t0 = Math.max(t0, q/p); else t1 = Math.min(t1, q/p); }
+  if (t0 > t1) return;
+  const l = Math.hypot(dx, dy) || 1, k = (dx < 0 ? -1 : 1)*17/l;   // 17 px off the line, on its upper side; the other side or further along when that is taken
+  const at = (f, s) => { const t = t0 + (t1 - t0)*f; return { x:a.x + dx*t + s*dy*k, y:a.y + dy*t - s*dx*k }; };
+  let p = null; for (const f of [.5, .42, .58, .34, .66, .26, .74]){ for (const s of [1, -1]){ const q = at(f, s); if (!busy.some(o => q.x + 12 > o.l && q.x - 12 < o.r && q.y + 11 > o.t && q.y - 11 < o.b)){ p = q; break; } } if (p) break; }
+  const { x, y } = p || at(.5, 1);
+  ctx.save(); ctx.setLineDash([]); ctx.globalAlpha = 1; ctx.font = "bold 22px CombatMath, CMSmall, Inter, system-ui"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.lineWidth = 3; ctx.lineJoin = "round"; ctx.strokeStyle = "rgba(0,0,0,.4)"; ctx.strokeText(n, x, y); ctx.fillStyle = col; ctx.fillText(n, x, y);
+  ctx.restore();
 }
 // All field labels of one frame: L = [{ u, x, y, px }]. Every name is placed first, then a label grows to its three lines where they
 // are clear of every other label (Dao 2026-12-22: "Shorten in a crowd"). A squad whose name has no room goes unlabelled.
@@ -954,6 +970,7 @@ function hexOverlays(t, top, tc, S, I){
   const k = key(t.q,t.r);
   if (S.reach && S.reach.has(k)){ const re = S.reach.get(k);
     poly(tc); ctx.fillStyle = re.fall ? "rgba(255,90,40,.38)" : re.jump ? "rgba(120,200,255,.28)" : re.warn ? "rgba(255,220,90,.28)" : "rgba(255,255,255,.22)"; ctx.fill();
+    if (re.rear) hazardHex(tc);
     if (!re.jump){ ctx.fillStyle="rgba(255,255,255,.9)"; ctx.font=`${Math.round(10*z)}px system-ui`; ctx.textAlign="center";
       ctx.fillText(re.cost + (re.fall ? ` ↓${re.fall}` : ""), top.x, top.y + 4*z); } }
   if (I.los){ const h = I.los.get(k);
@@ -962,13 +979,31 @@ function hexOverlays(t, top, tc, S, I){
   if (t.elev>0){ ctx.fillStyle="rgba(0,0,0,.5)"; ctx.font=`bold ${Math.round(9*z)}px system-ui`; ctx.textAlign="center";
     ctx.fillText(t.elev, (tc[0].x+tc[1].x)/2*0.6 + top.x*0.4, (tc[0].y+tc[1].y)/2*0.6 + top.y*0.4); }
 }
+// Dao 2026-12-22: hazard stripes (sprint colour + black) on move hexes where an enemy could shoot the pilot compartment
+function hazardHex(tc){
+  const xs = tc.map(p => p.x), ys = tc.map(p => p.y), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), h = y1 - y0, w = (x1 - x0)/8;
+  ctx.save(); poly(tc); ctx.clip(); ctx.lineWidth = w*0.72;
+  for (let i = 0, x = x0 - h; x < x1 + w; x += w, i++){ ctx.strokeStyle = i % 2 ? "rgba(0,0,0,.6)" : "rgba(255,220,90,.6)"; ctx.beginPath(); ctx.moveTo(x, y1); ctx.lineTo(x + h, y0); ctx.stroke(); }
+  ctx.restore();
+}
+// which way the suit will face at the end of the previewed route; at(x, y) = page point of an offset (hex radii) from the hex centre
+function routeFacing(S, at){
+  const e = S.hoverPath[S.hoverPath.length-1]; if (e.f == null) return;
+  const d = wxy(DIRS[e.f][0], DIRS[e.f][1]), l = Math.hypot(d.x, d.y), x = d.x/l, y = d.y/l, p = [[.74,0],[.42,.3],[.42,-.3]].map(([a, b]) => at(x*a - y*b, y*a + x*b));
+  ctx.beginPath(); p.forEach((c, i) => i ? ctx.lineTo(c.x, c.y) : ctx.moveTo(c.x, c.y)); ctx.closePath();
+  ctx.fillStyle = S.reach?.get(key(e.q, e.r))?.rear ? "#ff5a4a" : "#fff"; ctx.strokeStyle = "rgba(0,0,0,.75)"; ctx.lineWidth = 2; ctx.stroke(); ctx.fill();
+}
 // the move-path preview and the LOS line, on top of everything
 function sceneLines(S){
   if (S.hoverPath){ ctx.strokeStyle="rgba(255,255,255,.9)"; ctx.lineWidth=2.5; ctx.setLineDash([6,4]); ctx.beginPath();
-    S.hoverPath.forEach((s,i)=>{ const q=project(s.q,s.r,rtile(s.q,s.r).elev); i?ctx.lineTo(q.x,q.y):ctx.moveTo(q.x,q.y); }); ctx.stroke(); ctx.setLineDash([]); }
+    S.hoverPath.forEach((s,i)=>{ const q=project(s.q,s.r,rtile(s.q,s.r).elev); i?ctx.lineTo(q.x,q.y):ctx.moveTo(q.x,q.y); }); ctx.stroke(); ctx.setLineDash([]);
+    const e = S.hoverPath[S.hoverPath.length-1], el = rtile(e.q, e.r).elev, c = project(e.q, e.r, el), o = wxy(0, 0), ax = [[1,0],[0,1]].map(([q, r]) => { const p = project(e.q+q, e.r+r, el), w = wxy(q, r); return { x:p.x-c.x, y:p.y-c.y, wx:w.x-o.x, wy:w.y-o.y }; }), det = ax[0].wx*ax[1].wy - ax[1].wx*ax[0].wy;
+    routeFacing(S, (x, y) => { const a = (x*ax[1].wy - y*ax[1].wx)/det, b = (y*ax[0].wx - x*ax[0].wy)/det; return { x:c.x + a*ax[0].x + b*ax[1].x, y:c.y + a*ax[0].y + b*ax[1].y }; }); }
   if (S.los){ const fa = rtile(S.los.from.q,S.los.from.r), tb = rtile(S.los.to.q,S.los.to.r);
     const a = project(fa.q,fa.r,fa.elev+1), b = project(tb.q,tb.r,tb.elev+1);
-    ctx.strokeStyle = S.los.clear ? "#6dff8a" : "#ff4b4b"; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.stroke(); }
+    ctx.strokeStyle = S.los.clear ? "#6dff8a" : "#ff4b4b"; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.stroke();
+    const r = cv.getBoundingClientRect(); cmLosRange(ctx, a, b, hexDist(fa, tb), ctx.strokeStyle, r.width, r.height,
+      S.units.map(u => { const t = rtile(u.q, u.r), p = project(u.q, u.r, t ? t.elev : 0), z = view.zoom; return { l:p.x - 34*z, r:p.x + 34*z, t:p.y - 76*z, b:p.y + 10*z }; })); }   // shared/hexgeo.js
 }
 // The 2D piece rises just clear of its base. Turns commit once at mid-step.
 // During a jump the destination already has its shadow, ring and facing badge.
@@ -10563,18 +10598,25 @@ float vnoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0 - 2.0*f);
   return mix(mix(a, b, f.x), mix(c, d, f.x), f.y); }`)
       .replace("#include <map_fragment>", `
   vec2 uv = vW.xz/4.0, uv2 = mat2(0.788, -0.616, 0.616, 0.788)*uv*0.61 + vec2(0.37, 0.71);
-  float mn = vnoise(vW.xz*0.06) *0.65 + vnoise(vW.xz*0.21)*0.35, n1 = vnoise(vW.xz*0.045 + 7.0), n2 = vnoise(vW.xz*0.07 - 3.0);
+  /* This shader was half of the scene's cost in the night city (Dao's Mac, 2026-12-22). Work that cannot show at a pixel is skipped: the ground
+     layers under full paving, the asphalt under a sidewalk and the other way round, noise for layers that are not there. Same picture. */
+  vec4 du = vec4(dFdx(uv), dFdy(uv)), du2 = vec4(dFdx(uv2), dFdy(uv2));                  // slopes taken here: a texture read inside a branch needs them given
+  float mn = vnoise(vW.xz*0.06) *0.65 + vnoise(vW.xz*0.21)*0.35, n1 = vS2.x > 0.0 || vS2.y > 0.0 ? vnoise(vW.xz*0.045 + 7.0) : 0.0, n2 = vS1.y > 0.0 ? vnoise(vW.xz*0.07 - 3.0) : 0.0;
+  float mk = smoothstep(0.35, 0.65, mn);
   float L[7]; L[0] = pow(vS1.x, 1.6); L[1] = pow(vS1.y*(0.6 + 0.9*n2), 1.6); L[5] = pow(vS1.z, 4.0); L[6] = pow(vS1.w, 4.0); L[3] = pow(vS2.x*(0.7 + 0.6*n1), 1.6); L[2] = pow(vS2.y*(0.6 + 0.9*n1), 1.6);
   float rk = uRock*(1.0 - uStp)*smoothstep(0.22, 0.4, 1.0 - vNw.y); L[4] = 0.0;   /* steppe: gentle grassy slopes, no rock faces */
   float ls = max(1e-4, L[0] + L[1] + L[2] + L[3] + L[5] + L[6]); for (int i = 0; i < 7; i++) L[i] = L[i]/ls*(1.0 - rk); L[4] = rk;
+  vec2 su = vec2(-1.0); float cw = 0.0;                                             // cw: how much of the pixel is city paving
+  if (uStreetB.z > 0.0){ su = (vW.xz - uStreetB.xy)/uStreetB.zw; cw = clamp((L[5] + L[6])*1.6 - 0.3, 0.0, 1.0)*step(0.0, su.x)*step(su.x, 1.0)*step(0.0, su.y)*step(su.y, 1.0); }
+  bool soil = cw < 1.0;
   vec3 NT[7]; float A[7], am = -1.0;
   for (int i = 0; i < 7; i++){ NT[i] = vec3(0.5); A[i] = -9.0; if (L[i] > 0.003){ NT[i] = texture(tUN, vec3(uv, float(i))).rgb; A[i] = L[i] + NT[i].b*0.45; am = max(am, A[i]); } }
   vec3 col = vec3(0.0); vec2 nn = vec2(0.0); float ws = 0.0, wet = 0.0;
   for (int i = 0; i < 7; i++){ float w = max(A[i] - am + 0.14, 0.0); if (w <= 0.0) continue;
-    vec3 c = mix(texture(tUA, vec3(uv, float(i))).rgb, texture(tUA, vec3(uv2, float(i))).rgb, smoothstep(0.35, 0.65, mn));
-    col += c*w; nn += (NT[i].rg*2.0 - 1.0)*w; ws += w; if (i == 3) wet += w*smoothstep(0.35, 0.1, NT[i].b); }
+    if (soil){ vec3 c = vec3(0.0); if (mk < 1.0) c += (1.0 - mk)*textureGrad(tUA, vec3(uv, float(i)), du.xy, du.zw).rgb; if (mk > 0.0) c += mk*textureGrad(tUA, vec3(uv2, float(i)), du2.xy, du2.zw).rgb; col += c*w; }
+    nn += (NT[i].rg*2.0 - 1.0)*w; ws += w; if (i == 3) wet += w*smoothstep(0.35, 0.1, NT[i].b); }
   col /= ws; nn /= ws; wet /= ws;
-  col *= 0.9 + 0.2*vnoise(vW.xz*0.035 + 11.0);                                       // large-scale tone variation
+  if (soil) col *= 0.9 + 0.2*vnoise(vW.xz*0.035 + 11.0);                                       // large-scale tone variation
   if (uDes > 0.5){                                     /* desert: sand drifts low, hard orange mesa rock high and on slopes, damp green fringe at water */
     float dlum = dot(texture(tUA, vec3(uv, 4.0)).rgb, vec3(0.33)), hlum = dot(texture(tUA, vec3(uv*1.7, 1.0)).rgb, vec3(0.33));
     float hm = smoothstep(1.1, 3.0, vW.y + (vnoise(vW.xz*0.11 + 5.0) - 0.5)*1.8), hard = clamp(max(max(hm, rk), L[1]*0.9), 0.0, 1.0);
@@ -10611,12 +10653,13 @@ float vnoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0 - 2.0*f);
       float pd = smoothstep(0.42, 0.55, pt.b + (vnoise(vW.xz*1.4 + 9.0) - 0.5)*0.35)*(1.0 - uDes);
       col = mix(col, col*vec3(0.42, 0.44, 0.46), pd); nn *= 1.0 - pd; wet = max(wet, pd*0.7); } }
   if (uStreetB.z > 0.0){                                /* city streets (Dao 2026-12-14): smooth road shapes, curbs, paving joints, lane paint, patches from the street canvases */
-    vec2 su = (vW.xz - uStreetB.xy)/uStreetB.zw; float cw = clamp((L[5] + L[6])*1.6 - 0.3, 0.0, 1.0)*step(0.0, su.x)*step(su.x, 1.0)*step(0.0, su.y)*step(su.y, 1.0);
     if (cw > 0.004){ vec3 sm = texture2D(uStreet, su).rgb; vec3 ncStreet = texture2D(uStreetS, su).rgb; float shd = ncStreet.r, road = smoothstep(0.42, 0.58, sm.r);
-      vec3 asp = mix(texture(tUA, vec3(uv, 5.0)).rgb, texture(tUA, vec3(uv2, 5.0)).rgb, smoothstep(0.35, 0.65, mn)), con = texture(tUA, vec3(uv*1.3, 6.0)).rgb;
+      bool onR = road > 0.0, onC = road < 1.0; vec3 asp = vec3(0.0), con = vec3(0.0);     // road, sidewalk
+      if (onR){ if (mk < 1.0) asp += (1.0 - mk)*textureGrad(tUA, vec3(uv, 5.0), du.xy, du.zw).rgb; if (mk > 0.0) asp += mk*textureGrad(tUA, vec3(uv2, 5.0), du2.xy, du2.zw).rgb; }
+      if (onC) con = textureGrad(tUA, vec3(uv*1.3, 6.0), du.xy*1.3, du.zw*1.3).rgb;
       vec2 jq = vW.xz/1.6, jg = abs(fract(jq) - 0.5); float jd = (0.5 - max(jg.x, jg.y))*1.6, jf = max(fwidth(jd), 0.004), jl = 1.0 - smoothstep(0.012, 0.02 + jf, jd);
       float sh1 = fract(sin(dot(floor(jq), vec2(12.9898, 78.233)))*43758.5453); con *= (0.9 + 0.18*sh1)*(1.0 - 0.42*jl*(1.0 - smoothstep(30.0, 90.0, length(vW - cameraPosition))));
-      asp = mix(asp*1.35, vec3(0.34, 0.34, 0.35), 0.4)*(0.82 + 0.36*vnoise(vW.xz*46.0))*(0.9 + 0.2*vnoise(vW.xz*0.6 + 3.0)); asp += vec3(0.028)*step(0.86, vnoise(vW.xz*23.0 + 7.0));   /* Dao: read as asphalt, not black: mid grey, fine aggregate grain, pale stone flecks */
+      if (onR){ asp = mix(asp*1.35, vec3(0.34, 0.34, 0.35), 0.4)*(0.82 + 0.36*vnoise(vW.xz*46.0))*(0.9 + 0.2*vnoise(vW.xz*0.6 + 3.0)); asp += vec3(0.028)*step(0.86, vnoise(vW.xz*23.0 + 7.0)); }   /* Dao: read as asphalt, not black: mid grey, fine aggregate grain, pale stone flecks */
 
       // Quieter dry concrete, cool graphite road, broken highlights toward the lamps.
       float ncFilm = smoothstep(.54, .82, shd);
@@ -10634,7 +10677,8 @@ float vnoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0 - 2.0*f);
       st*=1.-.18*ncChannel*(1.-road);
       st+=vec3(.008,.014,.016)*ncShine;
 
-      float pwn = vnoise(vW.xz*1.7)*0.55 + vnoise(vW.xz*7.0)*0.45, pk = 0.5 + 0.48*smoothstep(0.2, 0.55, pwn);      /* worn paint, but always readable (was faint at night) */
+      float pk = 0.0; if (max(max(ncStreet.g, ncStreet.b), max(sm.g, sm.b) - 0.23) > 0.0){   /* only where there is paint */
+        float pwn = vnoise(vW.xz*1.7)*0.55 + vnoise(vW.xz*7.0)*0.45; pk = 0.5 + 0.48*smoothstep(0.2, 0.55, pwn); }      /* worn paint, but always readable (was faint at night) */
 
       float ncWeight = max(ncStreet.g,ncStreet.b);
       vec3 ncColor = mix(vec3(.78,.072,.029),vec3(.014,.56,.394),step(ncStreet.g,ncStreet.b));
@@ -10682,7 +10726,13 @@ float vnoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0 - 2.0*f);
       .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\n  roughnessFactor = gR;")
       .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\n  normal = normalize((viewMatrix*vec4(gN, 0.0)).xyz);");
   };
-  m.customProgramCacheKey = () => "h3dgroundmax";
+  /* Night city: the environment light is one fixed room at 1.2%, so on flat streets it is the same everywhere. Two constants (measured from it) stand in for
+     its reads, which cost about 2 ms of a 16 ms frame on Dao's Mac at 2540 x 1290. Change them if h3dQuality's night environment changes. */
+  if (night && city){ const f = m.onBeforeCompile; m.onBeforeCompile = (sh, r) => { f(sh, r); sh.fragmentShader = sh.fragmentShader.replace("#include <lights_fragment_maps>", `
+  #ifdef USE_ENVMAP
+    iblIrradiance += vec3(0.0614); radiance += vec3(mix(0.0088, 0.0195, smoothstep(0.28, 0.96, material.roughness)));
+  #endif`); }; }
+  m.customProgramCacheKey = () => "h3dgroundmax" + (night && city ? "|n" : "");
   return m;
 }
 // ---------- Ultra foliage (Dao, 2026-12-14): alpha-card grass and tree crowns that sway in the wind ----------
@@ -14575,7 +14625,7 @@ function h3dLos(L, S){
     for (const i of [0, 1, 2, 0, 2, 3]){ P.push(v[i].x, v[i].y, v[i].z); UV.push(...uv[i]); C.push(...col); } };
   seg(t0, Math.min(t1, tb2), S.los.clear ? green : (tb2 > t0 + 0.05 ? green : red)); if (!S.los.clear) seg(Math.max(t0, tb2), t1, red);
   const g = M.geometry; g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(UV, 2)); g.setAttribute("col", new THREE.Float32BufferAttribute(C, 3));
-  g.computeBoundingSphere(); M.visible = true; h3dLosMat().uniforms.uT.value = performance.now()/1000; return true;
+  g.computeBoundingSphere(); M.visible = true; M.userData.ends = [A, B]; h3dLosMat().uniforms.uT.value = performance.now()/1000; return true;
 }
 function h3dBeam(a, b, col, w){
   const dir = new THREE.Vector3().subVectors(b, a), L = Math.max(0.01, dir.length());
@@ -15398,13 +15448,13 @@ Renderers.high3d = Object.assign({}, Base2D, {
           if (u + v < N - 1){ const p3 = P(u + 1, v + 1); V(...p1); V(...p3); V(...p2); } } }
       f = new Float32Array(out); f.rad = new Float32Array(out.length/3); for (let j = 0; j < f.rad.length; j++) { const dx = out[j*3] - ctr2.x, dz = out[j*3 + 2] - ctr2.z; let m = 0; for (let e = 0; e < 3; e++){ const a = Math.PI/6 + Math.PI/3*e; m = Math.max(m, Math.abs(dx*Math.cos(a) + dz*Math.sin(a))); } f.rad[j] = m/(H3D_M*0.97*0.866); }   // hex distance: exactly 1 along every side (a circle left grey bands in the corners)
       H3D.fan.m.set(k, f); return f; };
-    const ov = [], addHex = (t, c, a, rim = 1) => ov.push(t, c, a*(rim ? 1 : -1));   // rim: hologram style (clear middle, bright edge); negative alpha = flat fill
+    const ov = [], addHex = (t, c, a, rim = 1) => ov.push(t, c, rim === 2 ? 10 + a : a*(rim ? 1 : -1));   // rim 2 (stored as 10 + alpha): hazard stripes, the colour + black (Dao 2026-12-22, pilot exposed there); rim: hologram style (clear middle, bright edge); negative alpha = flat fill
     const I = sceneIndex(S), MC = h3dMoveCol(S);
     // With no overlays, skip the tile scan but still clear any previous highlight mesh below.
     if (S.frontArc || S.reach || I.los || S.hover || S.infOrder) for (const t of map.values()){
       const k = key(t.q, t.r);
       if (S.frontArc && !S.frontArc(t.q, t.r)) addHex(t, [0, 0, 0], 0.22, 0);
-      if (S.reach && S.reach.has(k)){ const re = S.reach.get(k); addHex(t, re.fall ? [1, 0.35, 0.16] : re.jump ? MC.jump : re.warn ? MC.run : MC.walk, (re.fall ? 0.26 : re.warn ? 0.22 : 0.16)*MC.a); if (re.warn && !re.jump) addHex(t, MC.run, MC.fill, 0); }   // Dao: quieter move shading; 2026-12-17: run hexes get a dark wash (Dao: orange vanished on desert sand), zone borders drawn by h3dReachEdges
+      if (S.reach && S.reach.has(k)){ const re = S.reach.get(k); addHex(t, re.fall ? [1, 0.35, 0.16] : re.jump ? MC.jump : re.warn ? MC.run : MC.walk, (re.fall ? 0.26 : re.warn ? 0.22 : 0.16)*MC.a); if (re.warn && !re.jump) addHex(t, MC.run, MC.fill, 0); if (re.rear) addHex(t, MC.run, MC.a < 0.6 ? 0.42 : 0.62, 2); }   // Dao: quieter move shading; 2026-12-17: run hexes get a dark wash (Dao: orange vanished on desert sand), zone borders drawn by h3dReachEdges
       if (I.los){ const h = I.los.get(k); if (h) addHex(t, h.block === "terrain" ? [1, 0.24, 0.24] : h.block === "woods" ? [1, 0.78, 0.24] : h.block === "legs" ? [1, 0.6, 0.16] : [0.47, 1, 0.63], h.block ? 0.45 : 0.2); }
       if (S.hover && S.hover.q === t.q && S.hover.r === t.r) addHex(t, [1, 1, 1], 0.18);
       if (S.infOrder && S.infOrder.hex.q === t.q && S.infOrder.hex.r === t.r) addHex(t, S.infOrder.mode === "attack" ? [1, 0.3, 0.3] : [1, 0.82, 0.48], 0.35);
@@ -15415,16 +15465,16 @@ Renderers.high3d = Object.assign({}, Base2D, {
       while (L.hexOv.children.length){ const c = L.hexOv.children.pop(); c.geometry.dispose(); }
       if (ov.length){ let n = 0; for (let i = 0; i < ov.length; i += 3) n += fanOf(ov[i]).length;
         const pos = new Float32Array(n), col = new Float32Array(n/3*4), rad = new Float32Array(n/3); let o = 0, oc = 0, orr = 0;
-        for (let i = 0; i < ov.length; i += 3){ const f = fanOf(ov[i]), c = ov[i + 1], a = ov[i + 2]; pos.set(f, o); o += f.length;
-          for (let j = 0; j < f.length/3; j++){ col[oc++] = c[0]; col[oc++] = c[1]; col[oc++] = c[2]; col[oc++] = Math.abs(a); rad[orr++] = a < 0 ? -1 : f.rad[j]; } }
+        for (let i = 0; i < ov.length; i += 3){ const f = fanOf(ov[i]), c = ov[i + 1], a = ov[i + 2]; pos.set(f, o); if (a >= 10 && ov[i].ter === "water") for (let y = o + 1; y < o + f.length; y += 3) pos[y] = Math.max(pos[y], (H3D.waterY ?? -0.75) + 0.1); o += f.length;   // stripes lie on the water, not on the riverbed
+          for (let j = 0; j < f.length/3; j++){ col[oc++] = c[0]; col[oc++] = c[1]; col[oc++] = c[2]; col[oc++] = a >= 10 ? a - 10 : Math.abs(a); rad[orr++] = a >= 10 ? -3 : a < 0 ? -1 : f.rad[j]; } }
         const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(pos, 3)); g.setAttribute("color", new THREE.BufferAttribute(col, 4)); g.setAttribute("rad", new THREE.BufferAttribute(rad, 1));
         if (!H3D.hexMat){ const hm = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 });
           hm.onBeforeCompile = sh => {                   // Dao: move hexes should not hide the terrain: faint middle, brighter edge band
-            sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute float rad; varying float vRad;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvRad = rad;");
-            sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vRad;")
-              .replace("#include <color_fragment>", "#include <color_fragment>\n  if (vRad >= 0.0){ float rw = clamp(fwidth(vRad)*7.0, 0.025, 0.14); diffuseColor.a *= 0.2 + 1.3*pow(smoothstep(1.0 - rw, 1.0, vRad), 2.0); }   /* Dao: slight tint inside, heavier border */   // Dao: a few pixels wide at any zoom, fading inward"); };
-          hm.customProgramCacheKey = () => "hexrim"; H3D.hexMat = hm; }
-        const m = new THREE.Mesh(g, H3D.hexMat); m.renderOrder = 1; L.hexOv.add(m); }
+            sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute float rad; varying float vRad; varying vec2 vHaz;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvRad = rad; vHaz = position.xz;");
+            sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vRad; varying vec2 vHaz;")
+              .replace("#include <color_fragment>", "#include <color_fragment>\n  if (vRad < -2.0){ float hs = (vHaz.x + vHaz.y)/2.15, hw = max(fwidth(hs), 1e-4), hf = smoothstep(0.25 - hw, 0.25 + hw, abs(fract(hs) - 0.5)); diffuseColor.rgb *= hf; diffuseColor.a *= mix(1.3, 1.0, hf); }\n  if (vRad >= 0.0){ float rw = clamp(fwidth(vRad)*7.0, 0.025, 0.14); diffuseColor.a *= 0.2 + 1.3*pow(smoothstep(1.0 - rw, 1.0, vRad), 2.0); }   /* Dao: slight tint inside, heavier border */   // Dao: a few pixels wide at any zoom, fading inward"); };
+          hm.customProgramCacheKey = () => "hexrim2"; H3D.hexMat = hm; }
+        const m = new THREE.Mesh(g, H3D.hexMat); m.renderOrder = 1.5;   /* after the water sheet (1), or it paints over the stripes */ L.hexOv.add(m); }
       if (S.reach && S.reach.size) h3dReachEdges(L.hexOv, S.reach, map, key, MC); }
     // effects + lights
     this.camUpdate(true);
@@ -15487,8 +15537,11 @@ Renderers.high3d = Object.assign({}, Base2D, {
     }
     cmUnitLabels(ctx, tags, u => u.id === S.active || u.id === S.selected || u.id === S.target);   // shared/hexgeo.js
     if (S.hoverPath){ ctx.strokeStyle = "rgba(255,255,255,.9)"; ctx.lineWidth = 2.5; ctx.setLineDash([6, 4]); ctx.beginPath();
-      S.hoverPath.forEach((s, i) => { const t = rtile(s.q, s.r), p = pr(h3dW(s.q, s.r, t ? t.elev : 0, 0.1)); i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y); }); ctx.stroke(); ctx.setLineDash([]); }
-    // LOS is drawn in 3D now (h3dLos): depth-tested glowing beam, suits and terrain cover it
+      S.hoverPath.forEach((s, i) => { const t = rtile(s.q, s.r), p = pr(h3dW(s.q, s.r, t ? t.elev : 0, 0.1)); i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y); }); ctx.stroke(); ctx.setLineDash([]);
+      const e = S.hoverPath[S.hoverPath.length-1], c = h3dW(e.q, e.r, 0); routeFacing(S, (x, y) => { const X = c.x + x*H3D_M, Z = c.z + y*H3D_M; return pr(new THREE.Vector3(X, h3dGround(X, Z) + 0.1, Z)); }); }   // render/shared2d_lowflat.js
+    // LOS is drawn in 3D now (h3dLos): depth-tested glowing beam, suits and terrain cover it. Its distance in hexes floats on top.
+    if (S.los && L.losMesh && L.losMesh.visible){ const [a, b] = L.losMesh.userData.ends.map(pr); if (a.z < 1 && b.z < 1) cmLosRange(ctx, a, b, hexDist(S.los.from, S.los.to), S.los.clear ? "rgba(64,255,115,.8)" : "rgba(255,56,51,.8)", r.width, r.height,
+      tags.map(g => ({ l:g.x - 3.6*g.px, r:g.x + 3.6*g.px, t:g.y - 3.5*g.px, b:g.y + 4*g.px }))); }   // shared/hexgeo.js
   },
 });
 
@@ -15911,7 +15964,7 @@ function h3dTankRing(M,name){
 //           (merged per bone and material) shows only while it walks, jumps, strikes or recoils
 //   aohalf  (opt-in: window.CM_H3DX_AOHALF = 1) ambient occlusion computed at half resolution
 //   shadow  the map's sun shadows are drawn once and kept; while units move only units and effects are redrawn on top
-const H3DX = { feats: ["light", "clouds", "water", "ground", "night", "merge", "wreckshape", "shadow", "fold", "fxbatch", "skin", "overlay", "fog", "sharp", "wear", "tracks", "rain", "aohalf", "shafts", "scorch", "fall"], sunDay: new THREE.Vector3(-0.62, 0.70, -0.40).normalize(),
+const H3DX = { feats: ["light", "clouds", "water", "ground", "night", "merge", "wreckshape", "shadow", "fold", "fxbatch", "skin", "overlay", "fog", "sharp", "wear", "tracks", "rain", "aohalf", "aosmart", "shafts", "scorch", "fall"], sunDay: new THREE.Vector3(-0.62, 0.70, -0.40).normalize(),
   cloudT: { value: null }, cloudP: { value: new THREE.Vector4(0, 0, 0, 0) },   // cloudP: scroll x, scroll z, strength (0 = no clouds), unused
   wetU: { value: 0 }, wyU: { value: -0.75 }, depthT: { value: null }, geo: new Map() };
 H3DX.gradeD = { value: 0 };
@@ -16034,6 +16087,7 @@ function h3dxShadow(L, draw){                             // draw(): three's own
         for (const q of [gr, L.comp.x.out]) if (q && q.material.fragmentShader.includes(A)){ q.uniforms.uXD = H3DX.gradeD; q.material.fragmentShader = q.material.fragmentShader.replace("uniform float uVig", "uniform float uXD; uniform float uVig").replace(A, W + A); q.material.needsUpdate = true; } }
       else console.warn("h3dx: fold anchors missing");
     } catch (e){ console.warn("h3dx: fold", e); }
+    if (H3DX.on("aosmart") && !H3DX.on("aohalf")) h3dxAoSmart(L);
     if (H3DX.on("aohalf")){ const sz = L.r.getDrawingBufferSize(new THREE.Vector2()); L.comp.ao.setSize(Math.ceil(sz.x/2), Math.ceil(sz.y/2)); L.comp.x.half = true; }   // ambient occlusion at half resolution (its depth copy too)
     const sm = L.r.shadowMap;
     if (!sm.h3dx){ sm.h3dx = true; const sr0 = sm.render, sr = function(...a){ return h3dxWithShapes(() => sr0.apply(this, a)); };   // three calls this inside every scene render; when an update is due, do it in two layers
@@ -16046,6 +16100,26 @@ function h3dxShadow(L, draw){                             // draw(): three's own
     const bl = L.comp.bl, br = bl.render.bind(bl);
     bl.render = (...a) => { if (H3DX.nightNow && H3DX.on("night")){ bl.threshold = H3D.ncCityU.value ? 2.05 : 2.4; bl.strength = H3D.ncCityU.value ? 0.27 : 0.3; bl.radius = 0.5; } else bl.radius = 0.45; br(...a); };
     return c; };
+}
+// "aosmart" (Desktop): ambient occlusion cost a quarter of the frame on Dao's Mac at 2540 x 1290. Its depth and normals stay full size; the occlusion
+// itself, which is soft, is worked out for every second pixel each way and joined back using the full-size depth and normals, so edges stay sharp.
+const H3DX_AO_R = 3.5;                                    // smoothing radius in half-size pixels (6 at full size)
+function h3dxAoSmart(L){
+  const ao = L.comp.ao, bm = ao.blendMaterial, D = ao.pdMaterial.uniforms, base = ao.setSize.bind(ao);
+  if (!ao.gtaoRenderTarget || !ao.pdRenderTarget || !ao.normalRenderTarget || !bm || !bm.uniforms.intensity){ console.warn("h3dx: aosmart skipped, unexpected pass"); return; }
+  ao.setSize = (w, h) => { base(w, h); const a = Math.ceil(w/2), b = Math.ceil(h/2); ao.gtaoRenderTarget.setSize(a, b); ao.pdRenderTarget.setSize(a, b);
+    ao.gtaoMaterial.uniforms.resolution.value.set(a, b); D.resolution.value.set(a, b); };
+  D.radius.value = H3DX_AO_R; ao.pdRenderTarget.texture.minFilter = ao.pdRenderTarget.texture.magFilter = THREE.NearestFilter;
+  Object.assign(bm.uniforms, { tDepth: { value: ao.normalRenderTarget.depthTexture }, tNormal: { value: ao.normalRenderTarget.texture }, uNF: { value: new THREE.Vector2(L.cam.near, L.cam.far) } });
+  bm.fragmentShader = `uniform float intensity; uniform sampler2D tDiffuse; uniform highp sampler2D tDepth; uniform sampler2D tNormal; uniform vec2 uNF; varying vec2 vUv;
+    float vz(vec2 p){ float d = textureLod(tDepth, p, 0.0).r; return uNF.x*uNF.y/(uNF.y - d*(uNF.y - uNF.x)); }
+    void main(){ vec2 hs = vec2(textureSize(tDiffuse, 0)), p = vUv*hs - 0.5, f = fract(p), b = (floor(p) + 0.5)/hs, e = 1.0/hs; float z = vz(vUv); vec3 n = textureLod(tNormal, vUv, 0.0).rgb*2.0 - 1.0;
+      float s = 0.0, w = 0.0, dz = 0.6*fwidth(z) + 0.004*z;
+      for (int i = 0; i < 4; i++){ vec2 o = vec2(float(i & 1), float(i >> 1)), q = b + o*e; vec2 bw = mix(1.0 - f, f, o); float a = textureLod(tDiffuse, q, 0.0).r;
+        float k = (bw.x*bw.y + 0.02)*max(1e-4, exp(-abs(vz(q) - z)/dz))*max(1e-3, pow(max(dot(n, textureLod(tNormal, q, 0.0).rgb*2.0 - 1.0), 0.0), 6.0)); s += a*k; w += k; }
+      gl_FragColor = vec4(vec3(mix(1.0, s/w, intensity)), 1.0); }`;
+  bm.needsUpdate = true; const r0 = ao.render; ao.render = (...a) => { bm.uniforms.uNF.value.set(L.cam.near, L.cam.far); r0(...a); };
+  const sz = L.r.getDrawingBufferSize(new THREE.Vector2()); ao.setSize(sz.x, sz.y);
 }
 // ---------- per frame: lights, haze, cloud drift (runs inside draw, after the base set its lights and before it renders) ----------
 { const base = h3dFxFrame;
@@ -16173,15 +16247,15 @@ ${H3DX_CLOUD_GLSL}`)
       const xd = /uniform [^;]*\buDes\b/.test(sh.fragmentShader) ? "(1.0 - uDes)" : "1.0";   // Artwork's desert theme: no bleached grass or flowers on sand
       sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform float uXWet, uXWy;").replace(anchor, (g ? `
   { float cd = length(vW - cameraPosition), near = 1.0 - smoothstep(55.0, 110.0, cd);
-    float dry = smoothstep(0.52, 0.78, vnoise(vW.xz*0.085 + 31.0)*0.7 + vnoise(vW.xz*0.33 + 3.0)*0.3)*L[0]*smoothstep(0.6, 0.95, vS2.z)*${xd};     // sun-bleached patches in the grass
+    if (L[0] > 0.0){ float dry = smoothstep(0.52, 0.78, vnoise(vW.xz*0.085 + 31.0)*0.7 + vnoise(vW.xz*0.33 + 3.0)*0.3)*L[0]*smoothstep(0.6, 0.95, vS2.z)*${xd};     // sun-bleached patches in the grass
     col = mix(col, col*vec3(1.30, 1.17, 0.80) + vec3(0.012, 0.010, 0.0), dry*0.5);
     float fz = smoothstep(0.5, 0.72, vnoise(vW.xz*0.07 + 5.0))*L[0]*(1.0 - dry)*near*smoothstep(0.6, 0.95, vS2.z)*${xd};                             // flowers: specks inside loose drifts
     if (fz > 0.01){ vec2 fc = floor(vW.xz*4.5); float fh = fract(sin(dot(fc, vec2(41.3, 289.1)))*43758.5453); vec2 fo = fract(vW.xz*4.5) - 0.5;
       float dot1 = (1.0 - smoothstep(0.10, 0.22, length(fo)))*step(0.90, fh);
-      col = mix(col, fh > 0.965 ? vec3(0.62, 0.50, 0.72) : vec3(0.86, 0.80, 0.42), dot1*fz*0.85); }
-    float sh1 = smoothstep(uXWy + 0.53, uXWy + 0.03, vW.y + (vnoise(vW.xz*0.8) - 0.5)*0.22)*vS2.z;                              // wet mud band down to the waterline
-    col = mix(col, texture(tUA, vec3(uv*1.3, 3.0)).rgb*vec3(0.52, 0.50, 0.46), sh1*0.9); nn *= 1.0 - 0.5*sh1; wet = max(wet, sh1*0.85); }` : "") + (w ? `
-  { float pw = uXWet*(L[5] + L[6]*0.6)*(0.45 + 0.55*smoothstep(0.38, 0.62, vnoise(vW.xz*0.23 + 2.0)*0.6 + vnoise(vW.xz*0.9)*0.4));   // rain-wet streets: darker, glossy, puddled
+      col = mix(col, fh > 0.965 ? vec3(0.62, 0.50, 0.72) : vec3(0.86, 0.80, 0.42), dot1*fz*0.85); } }
+    if (vW.y < uXWy + 0.65){ float sh1 = smoothstep(uXWy + 0.53, uXWy + 0.03, vW.y + (vnoise(vW.xz*0.8) - 0.5)*0.22)*vS2.z;                              // wet mud band down to the waterline
+    col = mix(col, textureGrad(tUA, vec3(uv*1.3, 3.0), du.xy*1.3, du.zw*1.3).rgb*vec3(0.52, 0.50, 0.46), sh1*0.9); nn *= 1.0 - 0.5*sh1; wet = max(wet, sh1*0.85); } }` : "") + (w ? `
+  if (uXWet > 0.0 && L[5] + L[6] > 0.0){ float pw = uXWet*(L[5] + L[6]*0.6)*(0.45 + 0.55*smoothstep(0.38, 0.62, vnoise(vW.xz*0.23 + 2.0)*0.6 + vnoise(vW.xz*0.9)*0.4));   // rain-wet streets: darker, glossy, puddled
     col *= 1.0 - 0.12*pw; nn *= 1.0 - 0.5*pw; wet = max(wet, pw*0.4); }   // Dao 2026-12-14: streets read black, should read as asphalt: damp sheen, not mirror puddles` : "") + "\n  " + anchor); };
     const ck = m.customProgramCacheKey(); m.customProgramCacheKey = () => ck + "|x" + (g ? "g" : "") + (w ? "w" : "");
     return m; };
@@ -16230,8 +16304,15 @@ function h3dxTwin(root, u, compute){
   if (inv){ root.position.copy(inv.p); root.rotation.copy(inv.q); root.updateMatrixWorld(true); }
   if (si <= 0) return true;
   stat.visible = false; skin.visible = false; root.add(stat); const hasSkin = skin.children.length === stat.children.length; if (hasSkin) root.add(skin);
-  root.userData.x = { body, stat, skin: hasSkin ? skin : null, sk, at: performance.now() }; return true;
+  root.userData.x = { body, stat, skin: hasSkin ? skin : null, sk, at: performance.now() }; if (compute) h3dxGeoTrim(sk); return true;
 }
+// Every damage state of every unit gets its own merged shapes, and a state never comes back once the unit is hit again. They used to stay
+// for the whole match (about 2,300 shapes by round 14 of a 21-unit fight). Kept now: the shapes of the units on the board plus the last few states.
+const H3DX_GEO_SPARE = 6;
+function h3dxGeoTrim(now){                                // now: the state just built (its unit may not be on the board yet)
+  const live = new Set([now]); for (const rec of H3D.units.values()){ const x = rec.obj.userData.x; if (x && x.sk) live.add(x.sk); }
+  const by = new Map(); for (const k of H3DX.geo.keys()){ const sk = k.slice(2, k[0] === "S" ? k.lastIndexOf("|", k.lastIndexOf("|") - 1) : k.lastIndexOf("|")); if (!live.has(sk)) (by.get(sk) || by.set(sk, []).get(sk)).push(k); }   // S|state|n|parts, B|state|parts, W|state|cast
+  const old = [...by.values()]; for (const ks of old.slice(0, Math.max(0, old.length - H3DX_GEO_SPARE))) for (const k of ks){ const g = H3DX.geo.get(k); if (g && g.dispose) g.dispose(); H3DX.geo.delete(k); } }
 // ---------- wrecks: one shape for shadows and ambient occlusion (Dao, 2026-12-22: the frame rate fell as wrecks piled up) ----------
 // A resting twin is still about 20 meshes, one per material, and each is drawn for the picture, the sun shadow and the ambient occlusion.
 // The last two ignore materials, so a settled wreck (it never changes again) gets a stand-in with all its parts in one mesh, or two when

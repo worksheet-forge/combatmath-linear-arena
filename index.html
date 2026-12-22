@@ -656,7 +656,7 @@ body:has(#battle.casinoFight:not(.hidden)) #bgc{display:none}
         <button class="btn hidden" id="betCashOut">CASH OUT DEBTS</button>
         <div class="betCardControls"><button class="btn hidden" id="betNextNight"></button><label>Format <select class="btn" id="betFormat"><option value="1">1v1 · Singles</option><option value="2">2v2 · Doubles</option></select></label><button class="btn" id="betSeason">Start season</button><button class="btn" id="betNewCard">New card</button><label>Replay card code <input id="betCodeInput" maxlength="5" autocomplete="off"></label><button class="btn" id="betLoadCode">Load</button></div><div id="betCodeError" role="alert"></div>
         <details><summary>Casino regulars · Records</summary><div id="betStandings"></div></details>
-        <p class="betFootnote">Arena game v3.34 · render d5386059 · Betting R27 · Fictional credits · Season starts at 250 cr. <span id="betTerms"></span> Loading a code starts a new card in the selected format.</p></div>
+        <p class="betFootnote">Arena game v3.35 · render a70d4303 · Betting R27 · Fictional credits · Season starts at 250 cr. <span id="betTerms"></span> Loading a code starts a new card in the selected format.</p></div>
     </section>
     <section data-sheet="bettor" class="betSheet hidden"><div class="betPanel betBettor" id="betBettor"></div><div id="betDots" class="betDots"></div></section>
     <section data-sheet="pilots" class="betSheet hidden"><div class="betTwo" id="betPilots"></div></section>
@@ -686,7 +686,7 @@ body:has(#battle.casinoFight:not(.hidden)) #bgc{display:none}
   <div id="banner" class="panel hidden"></div>
 </div>
 <!--GAME3D-->
-<script>window.CM_RENDER_VERSION = "d5386059";</script>
+<script>window.CM_RENDER_VERSION = "a70d4303";</script>
 <script>
 // =================== CombatMath hex geometry (module split step 3, 2026-12-16) ===================
 // Hex grid math and the 2D view constants, shared by the board engine, the renderers (low2d, lowflat, lit2d, high3d),
@@ -13627,6 +13627,8 @@ const h3dPlayback = (() => {
       }
       return false;
     },
+    // a gun shot by the same unit, fired before this melee, that hasn't landed yet
+    gunFirst:e => { const me = shots.get(e.cmShot); return !!me && [...shots.values()].some(s => s.order < me.order && s.e.from === e.from && (s.e.type === "fire" || s.e.type === "missile")); },
     known:key => shots.has(key), pending:id => id == null ? !!shots.size : held.has(id),
     get active(){ return shots.size || jobs.length; } };
 })();
@@ -13659,7 +13661,9 @@ function h3dEvent(e){
   if (e.type === "fire" || e.type === "missile" || e.type === "melee"){
     const W = h3dAimPrime(e), P = e.hit ? { e, to:e.to, dmg:null } : null;
     if (P) H3D.pend.push(P);
-    h3dPlayback.wait(W, () => {
+    const t0 = h3dNow();
+    h3dPlayback.wait(W, function go(){
+      if (e.type === "melee" && h3dNow() - t0 < 4 && h3dPlayback.gunFirst(e)){ h3dPlayback.wait(40, go); return; }   // gun first, then the swing
       if (P){ const i = H3D.pend.indexOf(P); if (i >= 0) H3D.pend.splice(i,1); }
       try { h3dEventNow(e,P); } catch (err){ h3dPlayback.contact(e,0); console.error(err); }
     });

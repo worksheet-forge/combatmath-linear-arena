@@ -656,7 +656,7 @@ body:has(#battle.casinoFight:not(.hidden)) #bgc{display:none}
         <button class="btn hidden" id="betCashOut">CASH OUT DEBTS</button>
         <div class="betCardControls"><button class="btn hidden" id="betNextNight"></button><label>Format <select class="btn" id="betFormat"><option value="1">1v1 · Singles</option><option value="2">2v2 · Doubles</option></select></label><button class="btn" id="betSeason">Start season</button><button class="btn" id="betNewCard">New card</button><label>Replay card code <input id="betCodeInput" maxlength="5" autocomplete="off"></label><button class="btn" id="betLoadCode">Load</button></div><div id="betCodeError" role="alert"></div>
         <details><summary>Casino regulars · Records</summary><div id="betStandings"></div></details>
-        <p class="betFootnote">Arena game v3.32 · render b865c605 · Betting R27 · Fictional credits · Season starts at 250 cr. <span id="betTerms"></span> Loading a code starts a new card in the selected format.</p></div>
+        <p class="betFootnote">Arena game v3.33 · render d5386059 · Betting R27 · Fictional credits · Season starts at 250 cr. <span id="betTerms"></span> Loading a code starts a new card in the selected format.</p></div>
     </section>
     <section data-sheet="bettor" class="betSheet hidden"><div class="betPanel betBettor" id="betBettor"></div><div id="betDots" class="betDots"></div></section>
     <section data-sheet="pilots" class="betSheet hidden"><div class="betTwo" id="betPilots"></div></section>
@@ -686,7 +686,7 @@ body:has(#battle.casinoFight:not(.hidden)) #bgc{display:none}
   <div id="banner" class="panel hidden"></div>
 </div>
 <!--GAME3D-->
-<script>window.CM_RENDER_VERSION = "b865c605";</script>
+<script>window.CM_RENDER_VERSION = "d5386059";</script>
 <script>
 // =================== CombatMath hex geometry (module split step 3, 2026-12-16) ===================
 // Hex grid math and the 2D view constants, shared by the board engine, the renderers (low2d, lowflat, lit2d, high3d),
@@ -9273,50 +9273,266 @@ function h3dHitchStep(rec, k, moving){
   return 0.81*h3dSmooth((k - 0.095)/0.61) + 0.19*h3dSmooth((k - 0.55)/0.45);
 }
 // ---------- melee: crowd into the target's hex, then ram (no blades) or thrust the blades out ----------
-const H3D_MEL = { wind: 0.22, hit: 0.42, hold: 0.6, end: 1.1, ram: 1.9, blade: 1.5, shoulder: [1.18, 2.98] };
+const H3D_MEL = { hit: 0.42, beat: 0.10, end: 1.1, shoulder: [1.18, 2.98] };
 function h3dArm(A, rot, tx, bx){             // arm pitches about its shoulder, pushes forward tx; blade slides bx out of its housing
   const [sx, sy] = H3D_MEL.shoulder, c = Math.cos(rot), s = Math.sin(rot);
   A.g.rotation.set(0, 0, rot); A.g.position.set(sx - (c*sx - s*sy) + tx, sy - (s*sx + c*sy), 0); A.bg.position.set(bx, 0, 0);
 }
-// attacker offset along the attack line at time t (s since the event), legs stepping with it
+// Pose in renderer seconds. The first touch owns the roll. A second blade
+// shares the first plant and finishes its own stroke one beat later.
+const h3dMelEase = (t, a, b) => h3dSmooth((t - a)/(b - a));
+const h3dMelPulse = (t, a, b, c) => h3dMelEase(t,a,b)*(1 - h3dMelEase(t,b,c));
+
 function h3dMeleeFrame(rec, u, M, t, pos, load){
-  const C = H3D_MEL, T = h3dRec(M.to); if (!T) return;
-  const dir = T.obj.position.clone().sub(pos).setY(0); if (dir.lengthSq() < 1e-6) return; dir.normalize();
-  const L = (M.ram ? C.ram : C.blade)*(M.rigged ? 1 : 0.35), back = -0.35;
-  let d = 0;
-  if (t < C.wind) d = back*h3dSmooth(t/C.wind);
-  else if (t < C.hit){ const k = (t - C.wind)/(C.hit - C.wind); d = back + (L - back)*(1 - Math.pow(1 - k, 2.2)); }
-  else if (t < C.hold) d = L;
-  else d = L*(1 - h3dSmooth((t - C.hold)/(C.end - C.hold)));
-  pos.addScaledVector(dir, d);
-  const B = rec.obj.children[0], U = B.userData; if (!U.arms) return;
-  h3dRigFor(U);
-  const fw = new THREE.Vector3(1, 0, 0).applyQuaternion(rec.obj.quaternion), along = d*Math.max(0.3, fw.dot(dir));
-  if (U.segs) h3dPoseWalk(rec, along, 1, Math.min(1, Math.abs(d)/0.7), false);
-  rec.posed = true;
-  const bump = Math.exp(-Math.pow((t - C.hit)/0.09, 2))*(M.hit ? 1 : 0.46);
-  const moveArm = (sd, rot, bx) => {
-    const arm = U.arms[sd]; if (!arm || !h3dMountLive(U, sd)) return;
-    h3dCounterArm(U, sd, rot, 0.35);
-    // Reach comes from the lunge and blade extension. Keep the socket seated.
-    arm.bg.position.x += bx;
-  };
-  if (M.ram){
-    load.pitch -= 0.16*bump + 0.05*h3dSmooth(t/C.wind)*(1 - h3dSmooth((t - C.hold)/0.3));
-    for (const sd of ["la", "ra"]) moveArm(sd, -0.25*Math.min(1, d/L) + 0.065*bump, 0);
+  const B = rec.obj.children[0], U = B.userData, dual = M.blades.length > 1;
+  if (!M.dir || !h3dRec(M.to) || rec.fall || U.damage?.dead) return;
+  const ram = M.ram, miss = !M.hit, left = M.blades[0] !== "ra", sign = left ? 1 : -1;
+  const wind = h3dMelPulse(t,0,0.20,0.398), brake = h3dMelPulse(t,0.404,0.49,0.717);
+  const drive = h3dMelEase(t,0.19,0.424)*(1 - h3dMelEase(t,dual ? 0.628 : 0.55,dual ? 1.132 : 1.096));
+  let d = M.advance*drive - wind*(ram ? 0.45 : 0.31);
+  if (ram && !miss){
+    d += 0.117*h3dMelPulse(t,0.372,0.424,0.481) + 0.39*h3dMelPulse(t,0.289,0.43,0.59);
+    d += 0.07*h3dMelPulse(t,0.62,0.69,0.93);
+  } else if (miss) d += (ram ? 0.17 : 0.47)*h3dMelPulse(t,0.315,0.562,0.995);
+  else d -= 0.06*brake;
+  if (M.rigid && M.hit){
+    // Leave clearance through the upswing, then drive the shoulder home.
+    d -= 0.24*h3dMelPulse(t,0.25,0.365,0.42);
+    if (dual) d -= 0.12*h3dMelPulse(t,0.42,0.47,0.52);
   }
-  else for (const sd of ["la", "ra"]){ const A = U.arms[sd]; if (!A) continue; const on = M.blades.includes(sd), dt = on ? M.blades.indexOf(sd)*0.1 : 0, tt = t - dt;
-    if (!on){ moveArm(sd, -0.12*Math.min(1, Math.abs(d)/L), 0); continue; }
-    let rot = 0, bx = 0;
-    if (tt < C.wind){ const k = h3dSmooth(tt/C.wind); rot = 0.35*k; bx = -0.55*k; }                  // draw back, blade retracts
-    else if (tt < C.hit){ const k = (tt - C.wind)/(C.hit - C.wind), e = 1 - Math.pow(1 - k, 3); rot = 0.35 - 0.47*e; bx = -0.55 + 1.25*e; }   // thrust, blade shoots out
-    else if (tt < C.hold){ rot = -0.12; bx = 0.7; }
-    else { const k = h3dSmooth((tt - C.hold)/(C.end - C.hold)); rot = -0.12*(1 - k); bx = 0.7*(1 - k); }
-    // Load the blade-side shoulder as each thrust lands.
-    load.twist += (sd === "ra" ? 1 : -1)*0.082*h3dStroke(tt - C.wind, C.hit - C.wind, C.end - C.wind);
-    moveArm(sd, rot, bx); }
+  if (miss) d -= 0.31*h3dMelPulse(t,0.70,0.99,dual ? 1.17 : 1.098);
+  for (const stroke of M.strokes) if (stroke.extra){
+    const at = H3D_MEL.hit + stroke.i*H3D_MEL.beat;
+    d += stroke.extra*h3dMelPulse(t,at-0.076,at,at+0.078);
+  }
+  if (!U.segs) d *= 0.35;
+  pos.addScaledVector(M.dir,d);
+  if (!U.arms) return;
+  h3dRigFor(U);
+  if (U.segs){
+    // Turn the body toward a front-side hex without changing the unit facing.
+    const pivot = h3dMelEase(t,0.115,0.327)*(1 - h3dMelEase(t,miss ? 0.84 : 0.7,1.09));
+    B.rotation.y += M.startYaw*(1 - h3dMelEase(t,0,0.205));
+    B.rotation.y += h3dYawDelta(rec.obj.rotation.y,M.yaw)*pivot;
+    const w = h3dMelEase(t,0,0.21)*(1 - h3dMelEase(t,0.76,dual ? 1.17 : 1.089));
+    const back = h3dMelEase(t,dual ? 0.653 : 0.62,dual ? 1.145 : 1.061);
+    const stride = M.stride;
+    const step = { left, u:back || h3dMelEase(t,0.157,0.397), from:back ? stride : 0,
+      to:back ? 0 : stride, anchor:0, now:d, yaw:rec.obj.rotation.y + B.rotation.y, pos,
+      brake:brake*0.7, drop:0.17*h3dMelPulse(t,0.03,0.26,0.5) + 0.055*brake, strength:0.83 };
+    if (ram || miss){
+      // Catch the weight with the trailing foot, then unload in reverse order.
+      const slide = ram ? 0.51 : 0.35;
+      if (t < 0.342) step.u = h3dMelEase(t,0.115,0.342);
+      else if (t < 0.784){
+        const out = t < 0.62;
+        step.left = !left; step.anchor = stride; step.strength = 0.35;
+        step.from = out ? 0 : slide; step.to = out ? slide : 0;
+        step.u = out ? h3dMelEase(t,0.342,0.451) : h3dMelEase(t,0.62,0.784);
+      } else step.u = h3dMelEase(t,0.784,1.098);
+    }
+    if (w > 0) h3dPoseWalk(rec,d,1,w,false,step);
+  }
+  rec.posed = true;
+  if (ram){
+    load.pitch += -0.175*h3dMelPulse(t,0.042,0.269,0.418) - 0.004*drive;
+    if (!miss) load.pitch += 0.081*h3dMelPulse(t,0.42,0.538,0.816);
+    load.twist += 0.137*drive - 0.087*wind;
+    load.roll += 0.062*h3dMelPulse(t,0.146,0.416,0.76);
+    for (const sd of ["la","ra"]) h3dCounterArm(U,sd,-0.208*h3dMelPulse(t,0.06,0.31,0.94) + 0.072*brake,0.4);
+  } else {
+    load.pitch += 0.083*wind - 0.09*drive + 0.033*brake;
+    load.twist += sign*(0.148*wind - 0.119*drive);
+    load.roll += sign*(-0.026*wind + 0.077*drive);
+    if (dual){
+      load.twist += sign*0.25*h3dMelPulse(t,0.403,0.535,0.824);
+      load.roll -= sign*0.124*h3dMelPulse(t,0.398,0.56,0.817);
+    } else h3dCounterArm(U,left ? "ra" : "la",-0.308*h3dMelPulse(t,0.023,0.35,0.93),0.42);
+    M.poseTime = t;
+  }
+  if (miss){
+    load.pitch -= 0.114*h3dMelPulse(t,0.392,0.566,0.841);
+    load.roll += sign*0.122*h3dMelPulse(t,0.41,0.62,0.855);
+    load.twist -= sign*0.067*brake;
+  }
 }
-// a hit target rocks back along the attack line
+
+// Resolve after both units have translated, turned and absorbed recoil.
+// Keep only a joint key and local point across damage-state mesh swaps.
+function h3dMeleeFinish(){
+  if (!H3D.anims?.size) return;
+  for (const M of H3D.anims.values()){
+    if (M.poseTime == null) continue;
+    const t = M.poseTime, rec = h3dRec(M.from), target = h3dRec(M.to);
+    M.poseTime = null;
+    const U = rec?.obj.children[0].userData;
+    if (!U?.arms || rec.fall || !target) continue;
+    h3dRigFor(U);
+    for (const stroke of M.strokes){
+      const { sd, i, tip, pin } = stroke, arm = U.arms[sd], s = t - i*H3D_MEL.beat;
+      if (!arm || !h3dMountLive(U,sd)) continue;
+      // Lift the trailing tip clear of a facing weapon before drawing it back.
+      if (i) h3dCounterArm(U,sd,0.19*h3dMelPulse(t,0,0.085,0.207));
+      if (s <= 0) continue;
+      const sign = sd === "la" ? 1 : -1, dual = M.blades.length > 1;
+      const wind = h3dMelPulse(s,0,0.213,0.423);
+      const release = dual ? (i ? 0.554 : 0.566) : 0.53;
+      const stay = M.hit ? 1 - h3dMelEase(s,release,dual ? 0.871 : 0.84) : 1 - h3dMelEase(s,0.741,1.085);
+      const lockWeight = h3dMelEase(s,0.225,M.rigid ? 0.39 : 0.409)*stay;
+      // Draw a wide miss back before the recovery turn can sweep a
+      // blade through the defender. Rigid blades lower under the guard.
+      const clear = M.hit ? 0 : h3dMelPulse(t,0.71,0.966,dual ? 1.176 : 1.094);
+      if (arm.bg.children.length) arm.bg.position.x -= 0.44*clear;
+      if (!stay && !clear) continue;
+      const [sx,sy] = H3D_MEL.shoulder;
+      const pivot = new THREE.Vector3(sx,sy,sign*(U.aim?.shz ?? -1.2));
+      const rotation = arm.g.quaternion.clone().multiply(new THREE.Quaternion().setFromEuler(
+        new THREE.Euler(0,sign*(i ? 0.22 : 0.16)*wind,(i ? -0.17 : 0.425)*wind,"YXZ")));
+      let ext = 0.69;
+      if (M.hit && tip && pin){
+        if (pin.owner !== target){
+          pin.owner = target;
+          pin.group = pin.key && h3dGrpOf(M.to,pin.key);
+        }
+        const contact = pin.group ? pin.group.localToWorld(pin.local.clone()) : pin.p.clone();
+        // Follow the rocking armour until this burst starts. Once airborne
+        // the sparks stay in world space, including across dropped frames.
+        if (stroke.fx){
+          for (const fx of stroke.fx) fx.p.copy(contact);
+          if (s >= H3D_MEL.hit) stroke.fx = null;
+        }
+        const axis = tip.clone().sub(pivot);
+        // Rigid blades have no slide. Close the last few centimetres with
+        // the step, using the intersection of the attack line and the
+        // fixed-radius shoulder arc. Never translate a socket independently.
+        if (!arm.bg.children.length && U.segs && Math.abs(s - H3D_MEL.hit) < 0.075){
+          const phase = s - H3D_MEL.hit;
+          const gap = contact.clone().sub(arm.g.parent.localToWorld(pivot.clone()));
+          const along = gap.dot(M.dir);
+          const depth = Math.sqrt(Math.max(0,axis.lengthSq() - gap.lengthSq() + along*along));
+          const reach = Math.max(-0.45,Math.min(0.51,along - depth));
+          const settle = h3dMelPulse(phase,-0.059,0,0.04);
+          const clearance = 0.19*h3dMelEase(phase,-0.074,-0.036)*Math.min(1,Math.max(0,-phase/0.036));
+          rec.obj.position.addScaledVector(M.dir,reach*settle - clearance);
+        }
+        const aim = arm.g.parent.worldToLocal(contact).sub(pivot);
+        // Only packs with a separate blade group can telescope. The housing
+        // always pivots about the socket, even when the aim is out of reach.
+        if (arm.bg.children.length){
+          const reach = Math.sqrt(Math.max(0,aim.lengthSq() - axis.y**2 - axis.z**2));
+          ext = Math.max(-0.55,Math.min(0.70,reach - axis.x));
+          axis.x += ext;
+        }
+        const lock = new THREE.Quaternion().setFromUnitVectors(axis.normalize(),aim.normalize());
+        rotation.slerp(lock,lockWeight);
+      } else if (!M.hit){
+        const wide = new THREE.Euler(0,sign*(M.rigid ? 0.61 : 0.41),0.158 - 0.39*h3dMelPulse(s,0.384,0.588,0.975),"YXZ");
+        rotation.slerp(new THREE.Quaternion().setFromEuler(wide),lockWeight);
+      }
+      if (M.hit){
+        const lift = (i ? 0.308 : 0.163)*h3dMelPulse(s,0.216,0.333,M.rigid ? 0.393 : 0.419) + 0.18*h3dMelPulse(s,0.55,0.727,0.95);
+        rotation.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,0,1),lift));
+      }
+      if (clear) rotation.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,0,1),-0.49*clear));
+      arm.g.quaternion.copy(rotation);
+      arm.g.position.copy(pivot).sub(pivot.clone().applyQuaternion(rotation));
+      if (arm.bg.children.length){
+        const slide = Math.max(0,Math.min(1,(s - 0.246)/(H3D_MEL.hit - 0.246)))**1.86;
+        arm.bg.position.x += -0.53*h3dMelEase(s,0,0.197)*(1 - slide) + ext*slide*stay;
+        if (M.hit) arm.bg.position.x -= 0.13*h3dMelPulse(s,0.246,0.36,0.42) + 0.057*h3dMelPulse(s,0.527,0.681,0.94);
+      }
+    }
+  }
+}
+
+// Choose contact points at event start. The guarded side of the target is the
+// visible contact. The engine's damage location still owns damage and recoil.
+function h3dMeleeStart(from,to,blades,hit){
+  const A = h3dRec(from), B = h3dRec(to);
+  if (!A || !B) return null;
+  const origin = A.obj.position, target = B.obj.position;
+  const dir = target.clone().sub(origin).setY(0);
+  if (dir.lengthSq() < 1e-6) return null;
+  dir.normalize();
+  const side = new THREE.Vector3(-dir.z,0,dir.x);
+  const U = A.obj.children[0].userData, V = h3dUnit(to), model = h3dModel(from);
+  const ram = !blades.length, dual = blades.length > 1;
+  const rigid = !ram && !U.arms?.[blades[0]]?.bg.children.length;
+  const bladeStep = rigid ? (dual ? 1.12 : 1.108) : (dual ? 1.097 : 1.003);
+  const startYaw = H3D.aims?.get(from)?.pivot ? A.obj.children[0].rotation.y : 0;
+  const M = { from, to, t0:h3dNow(), dir, yaw:Math.atan2(-dir.z,dir.x), blades, ram, hit,
+    rigid, startYaw, advance:ram ? 0.79 : bladeStep, stride:ram ? 1.68 : hit ? 1.57 : 1.83, strokes:[] };
+  H3D.anims = H3D.anims || new Map();
+  H3D.anims.set("m:" + from,M);
+  Renderers.high3d.kick();
+  const C = H3D_MEL;
+  if (U.segs && (ram || !hit)){
+    const foot = U.segs[blades[0] === "ra" ? "rlfoot" : "llfoot"];
+    const p = origin.clone().addScaledVector(dir,M.stride + 0.4).addScaledVector(side,h3dSoleZ(foot));
+    if (typeof rtile === "function") p.y = h3dGround(p.x,p.z);
+    h3dAdd({ kind:"dirt", p, delay:ram ? 0.34 : 0.43, dur:0.62, n:ram ? 11 : 6, big:ram ? 1.05 : 0.72 });
+  }
+  let first = null;
+  for (const [i,sd] of (ram ? [null] : blades).entries()){
+    if (sd && (!U.arms?.[sd] || !h3dMountLive(U,sd))) continue;
+    const raw = sd && model?.muz?.["melee_" + sd];
+    const tip = raw && new THREE.Vector3(...(Array.isArray(raw[0]) ? raw[0] : raw));
+    const stroke = { i, sd, tip };
+    if (sd) M.strokes.push(stroke);
+    if (!hit) continue;
+    // Approach in parallel lanes so the second blade can catch the other
+    // shoulder. Short targets and side views may need the central fallback.
+    const y = V.inf ? 0.8 : h3dIsTank(V) ? 1.35 : ram ? 2.54 : i ? 2.36 : 2.42;
+    const lane = ram ? 0 : (sd === "la" ? -1 : 1)*(i ? 1.51 : 1.46);
+    const cast = (offset, height) => {
+      const aim = target.clone().addScaledVector(side,offset).setY(target.y + height);
+      return h3dSurface(to,aim.clone().addScaledVector(dir,-4.6),aim);
+    };
+    let surface = cast(lane,y);
+    if (!ram && V.inf){
+      // A squad spreads over its hex. Strike whichever truck or soldier the blade can really reach.
+      const far = s => s?.obj ? Math.abs(s.p.clone().sub(origin).dot(dir) - 5.24) : Infinity;
+      for (const [z,h] of [[0.7,0.9],[0,0.9],[-0.7,0.9],[0,1.3]]){
+        if (far(surface) < 0.6) break;
+        const alt = cast(Math.sign(lane)*z,h);
+        if (far(alt) < far(surface)) surface = alt;
+      }
+    } else if (!ram && !h3dIsTank(V)){
+      // From a flank the far arm may be hidden behind the hull. Prefer the
+      // nearest reachable plate over reaching through it. No per-frame casts.
+      const distance = s => s?.obj ? Math.abs(s.p.clone().sub(origin).dot(dir) - 5.24) : Infinity;
+      for (const [z,h] of [[0.86,2.77],[1.8,2.38],[0.32,2.91]]){
+        if (distance(surface) < 0.19) break;
+        const alt = cast(Math.sign(lane)*z,h);
+        if (distance(alt) < distance(surface)) surface = alt;
+      }
+    }
+    if (!surface?.obj) surface = h3dSurface(to,origin.clone().addScaledVector(dir,1.7).setY(origin.y + y),h3dCentre(to,y));
+    if (!surface) continue;
+    if (!first) first = surface;
+    const depth = surface.p.clone().sub(origin).dot(dir);
+    if (ram){
+      // The reverse-knee chassis has a longer nose. Include the final
+      // compression stroke in its reach, and limit travel on oblique hits.
+      const reach = U.rig?.kneeUp ? 3.23 : 2.70;
+      M.advance = Math.max(0.53,Math.min(1.43,depth - reach));
+    } else if (U.segs) stroke.extra = Math.min(0.47,Math.max(0,depth - 5.37));
+    const { p, n, obj } = surface, time = C.hit + i*C.beat;
+    if (ram){
+      h3dFlash(p,[1,0.87,0.63],1.1,0.095,2,time);
+      h3dSparks(p,18,[1,0.8,0.57],7,0.36,time,n,1.25);
+    } else {
+      const key = obj && h3dGrpKey(to,obj), group = key && h3dGrpOf(to,key);
+      stroke.pin = { p, key, owner:B, group, local:group && group.worldToLocal(p.clone()) };
+      stroke.fx = [
+        h3dFlash(p,[1,0.88,0.64],i ? 0.8 : 1.18,0.105,i ? 1.6 : 2.5,time),
+        h3dSparks(p,i ? 11 : 17,[1,0.73,0.38],8,0.36,time,n,1.15)
+      ];
+    }
+  }
+  return first;
+}
+
 /* infantry on the move: wheels roll with the distance driven, the truck rocks a little, the soldiers swap between two stride poses */
 // Ease only at route boundaries. The slope remains one at intermediate hexes.
 function h3dDriveProgress(k, start = true, stop = true){
@@ -9664,7 +9880,7 @@ function h3dReact(id, from, loc, n, state, weapon, delay = 0){
   const power = weapon === "ram" ? 1.45 : weapon === "blade" ? 0.94 :
     /Cannon|mm|Scatter|Missile|Rail/.test(weapon) ? 0.89 : /Machine|Flam|Small/.test(weapon) ? 0.48 : 0.68;
   const strength = Math.min(1.6, power + 0.11*Math.min(n - 1, 4) + (state === "off" ? 0.36 : state === "dmg" ? 0.2 : 0));
-  h3dCue("r:" + id, { t0, dir, loc, side, strength, end: t0 + 0.76 });
+  h3dCue("r:" + id, { t0, dir, loc, side, strength, ram:weapon === "ram", end: t0 + 0.76 });
 }
 // Fast compression, hydraulic return and a smaller delayed counterstroke.
 // Smooth endpoints guarantee exact rest even at very low render rates.
@@ -9717,6 +9933,12 @@ function h3dRecoilFrame(rec, R, t, load){
   load.roll += (0.115*d.z + R.side*(heel ? 0.068 : 0.042))*push;
   load.twist += 0.091*R.side*d.x*push;
   load.drop += (heel ? 0.151 : 0.103)*push;
+  if (R.ram){
+    load.pitch -= d.x*0.08*h3dMelPulse(t,0.004,0.086,0.197);
+    load.twist -= d.x*0.10*h3dMelPulse(t,0.005,0.14,0.39);
+    const lift = h3dMelPulse(t,0,0.07,0.31);
+    load.la += 0.184*lift; load.ra += 0.205*lift;
+  }
   if (R.loc === "la" || R.loc === "ra"){
     load[R.loc] += a*(0.185*impulse - 0.068*rebound);
     load[R.loc === "ra" ? "la" : "ra"] -= 0.056*push;
@@ -9854,7 +10076,7 @@ function h3dActionFrame(rec, u, S, pos, now){
   if (U.inf) U.inf.mr.rotation.x = 0;
   const mk = "m:" + u.id, rk = "r:" + u.id, kk = "k:" + u.id;
   let M = map && map.get(mk), R = map && map.get(rk), K = map && map.get(kk), A = H3D.aims && H3D.aims.get(u.id);
-  if (M && now - M.t0 >= H3D_MEL.end + (M.blades.length > 1 ? 0.1 : 0)){ map.delete(mk); M = null; }
+  if (M && now - M.t0 >= H3D_MEL.end + (M.blades.length > 1 ? H3D_MEL.beat : 0)){ map.delete(mk); M = null; }
   if (R && R.every(x => now >= x.end)){ map.delete(rk); R = null; }
   if (K && K.every(x => now >= x.end)){ map.delete(kk); K = null; }
   if (A && now >= A.tEnd + H3D_AIM.fall){ H3D.aims.delete(u.id); A = null; }
@@ -9886,7 +10108,12 @@ function h3dActionFrame(rec, u, S, pos, now){
     rec.posed = true;
   }
   h3dLoadPose(rec, u, load, ready ? null : A, M);
-  if (A && (!M || M.ram) && !U.tank){ rec.muz = (h3dModel(u.id) || {}).muz; h3dAimPose(rec, A, w, now); }
+  if (A && !U.tank){
+    // Ease the preceding gun pose out before the shoulder drives forward.
+    const follow = M ? 1 - h3dSmooth((now - M.t0)/0.22) : 1;
+    rec.muz = (h3dModel(u.id) || {}).muz;
+    h3dAimPose(rec,A,w*follow,now);
+  }
   // Re-solve aim from the loaded torso first, then slide in the new local frame.
   for (const m of Object.keys(load.slides)){
     if (U.arms[m]) h3dSlideArm(U.arms[m], load.slides[m]);
@@ -13712,27 +13939,15 @@ function h3dEventNow(e, P){
     h3dAdd({ kind:"shock", p: (sv ? sv.p : b).clone(), dur: 0.35, delay: t }); h3dPlayback.after(t, () => h3dShake(0.08));
   }
   if (e.type === "melee" && U && T){
-    const blades = Array.isArray(e.blades) ? e.blades : h3dBladesUsed(from), ram = !blades.length, C = H3D_MEL, HIT = C.hit, rec = h3dRec(from), V = h3dUnit(from);
-    const rigged = !!(rec && rec.obj.children[0].userData.segs);
-    H3D.anims = H3D.anims || new Map(); H3D.anims.set("m:" + from, { t0: h3dNow(), to, blades, ram, hit: e.hit, rigged });
-    const dir = T ? h3dCentre(to).sub(h3dCentre(from)).setY(0).normalize() : h3dForward(from);
-    // contact point: where the attacker will be at the hit, toward the rolled location
-    const L = (ram ? C.ram : C.blade)*(rigged ? 1 : 0.35), aim = D ? hitAim() : h3dLocAim(to, Math.random() < 0.5 ? "la" : "ra");
-    const from2 = h3dCentre(from, ram ? 2.0 : 2.5).addScaledVector(dir, L);
-    const s = e.hit ? h3dSurface(to, from2, aim) : null, b = s ? s.p : aim;
-    impactAt(HIT); if (D) h3dDamageFx(D, s, HIT);
+    const blades = Array.isArray(e.blades) ? e.blades : h3dBladesUsed(from);
+    const C = H3D_MEL, surface = h3dMeleeStart(from,to,blades,e.hit);
+    impactAt(C.hit);
+    // On a sever, keep the detachment burst at the rolled limb.
+    if (e.hit && D && h3dRec(D.id)) h3dDamageFx(D,D.state === "off" ? null : surface,C.hit);
     if (e.hit && (!D || D.n !== 0)){
-      h3dReact(to, from, D && D.loc, D?.n || 1, D && D.state, ram ? "ram" : "blade", HIT);
-      if (blades.length > 1) h3dReact(to, from, D && D.loc, 1, "hit", "blade", HIT + 0.1);
+      h3dReact(to,from,D?.loc,D?.n || 1,D?.state,blades.length ? "blade" : "ram",C.hit);
+      if (blades.length > 1) h3dReact(to,from,D?.loc,1,"hit","blade",C.hit + C.beat);
     }
-    if (ram){ const p = s ? s.p : b;
-      if (e.hit){ h3dFlash(p, [1, 0.85, 0.6], 1.2, 0.12, 2, HIT); h3dSparks(p, 30, [1, 0.75, 0.45], 8, 0.5, HIT, s ? s.n : dir.clone().negate(), 1.2); h3dAdd({ kind:"shock", p: p.clone(), dur: 0.4, delay: HIT, size: 0.8 }); }
-      const g = h3dCentre(to, 0); h3dAdd({ kind:"dirt", p: g.clone().addScaledVector(dir, -2.5), dur: 0.9, delay: HIT, n: 14, big: 1.2 }); }
-    else blades.forEach((sd, i) => { const dt = HIT + i*0.1, tip = h3dMuzzle(from, "melee_" + sd) || h3dCentre(from);
-      const a2 = tip.clone().addScaledVector(dir, L - 0.5), b2 = s ? s.p.clone().add(new THREE.Vector3((Math.random() - .5)*0.6, (Math.random() - .5)*0.5, (Math.random() - .5)*0.6)) : b;
-      h3dAdd({ kind:"slash", a: a2, b: b2, dur: 0.3, delay: dt - 0.12, dir: sd === "ra" ? 1 : -1 });
-      h3dFlash(a2, [1, 0.25, 0.15], 0.8, 0.2, 1.5, dt - 0.1);                          // blade flare as it shoots out
-      if (s){ h3dFlash(b2, [1, 0.5, 0.35], 0.9, 0.15, 1.5, dt); h3dSparks(b2, 16, [1, 0.5, 0.3], 7, 0.45, dt, s.n, 1.1); } });
   }
   if ((!U || !T) && e.cmShot && (e.type === "fire" || e.type === "missile" || e.type === "melee")) h3dPlayback.contact(e,0);
   if (e.type === "damage") h3dDamageFx(e, null, 0.05);   // damage with no shot of its own (falls, ZoC, overload)
@@ -14149,11 +14364,6 @@ function h3dFxFrame(scene, t){
         mist(q, u < 0.09 ? 0xeee0c6 : 0xb6bfc5, (rich ? 0.68 : 0.79)*fade, (rich ? 0.74 : 1.0)+1.24*Math.sqrt(u)+0.09*Math.sin(j*4));
       }
     }
-    if (f.kind === "slash"){ const pts = [], mid = f.a.clone().lerp(f.b, 0.6), up = new THREE.Vector3(0, 1, 0), dir = f.b.clone().sub(f.a).normalize(), side = new THREE.Vector3().crossVectors(dir, up).multiplyScalar(f.dir);
-      const sweep = Math.min(1, k*1.6);
-      for (let j = 0; j <= 18; j++){ const a = -1.3 + 2.6*sweep*j/18; pts.push(mid.clone().addScaledVector(side, Math.sin(a)*1.6).addScaledVector(up, Math.cos(a)*1.1 - 0.5).addScaledVector(dir, Math.cos(a)*0.6)); }
-      G.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), h3dPM(THREE.LineBasicMaterial, { color: 0xff4632, transparent: true, opacity: 1 - k*0.6, blending: THREE.AdditiveBlending, toneMapped: false })));
-      glow(pts[pts.length - 1], [1, 0.3, 0.2], 0.9*(1 - k), 0.9); lights.push({ p: mid, c:[1, 0.25, 0.15], i: 2*(1 - k), d: 5 }); }
   }
   // hot spots on armour: follow the unit, cool from white to dull red, flicker a little
   for (let i = (H3D.heat || []).length - 1; i >= 0; i--){ const h = H3D.heat[i], age = t - h.t0; if (age > h.dur){ H3D.heat.splice(i, 1); continue; } if (age < 0) continue;
@@ -15002,6 +15212,7 @@ Renderers.high3d = Object.assign({}, Base2D, {
     for (const [id, rec] of H3D.units) if (!seen.has(id)){ L.units.remove(rec.obj); H3D.units.delete(id);
       H3D.aims?.delete(id); H3D.tyaw?.delete(id);
       for (const p of ["m:","r:","k:"]) H3D.anims?.delete(p + id); }
+    h3dMeleeFinish();
     // rings (selection / target) and hex highlights, flat on the ground
     let rsig = (A ? A.id : "") + "|" + S.target + "|"; for (const u of S.units) rsig += u.id + "," + u.q + "," + u.r + "," + u.f + "," + u.ev + "," + u.team + "," + (u.ring || "") + (u.inf ? "i" : "") + (u.wreck ? "w" : "") + (H3D.anims && H3D.anims.has("m:" + u.id) ? "m" : "") + ";";
     if (L.ringSig !== rsig || L.ringMap !== map || L.ringQ !== H3D.q){ L.ringSig = rsig; L.ringMap = map; L.ringQ = H3D.q;      /* rebuilt only when something they show changes, not every frame */
@@ -22520,6 +22731,7 @@ function pump(now){ if (!G || $("battle").classList.contains("hidden")) return;
       const q = queue[0];
       if (/^(member|wreck|cleared)$/.test(q.type) && R3.playback.pending(q.id)) break;
       if (/^(activate|move|jump|round|droneAct|droneEnd|end|win)$/.test(q.type) && R3.playback.pending()) break;
+      if (q.type === "melee" && previous3 && previous3.type !== "melee" && R3.playback.pending()) break;   /* gun first, then the Blade: the swing waits for the shot to land */
       if (shot3(q) && previous3 && playTime3() - previous3.at < R3.playback.gap(previous3, q)) break;
     }
     cur = queue.shift(); curT0 = now; startEvent(cur);

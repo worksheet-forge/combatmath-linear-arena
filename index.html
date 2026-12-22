@@ -655,7 +655,7 @@ body:has(#battle.casinoFight:not(.hidden)) #bgc{display:none}
         <button class="btn hidden" id="betCashOut">CASH OUT DEBTS</button>
         <div class="betCardControls"><button class="btn hidden" id="betNextNight"></button><label>Format <select class="btn" id="betFormat"><option value="1">1v1 · Singles</option><option value="2">2v2 · Doubles</option></select></label><button class="btn" id="betSeason">Start season</button><button class="btn" id="betNewCard">New card</button><label>Replay card code <input id="betCodeInput" maxlength="5" autocomplete="off"></label><button class="btn" id="betLoadCode">Load</button></div><div id="betCodeError" role="alert"></div>
         <details><summary>Casino regulars · Records</summary><div id="betStandings"></div></details>
-        <p class="betFootnote">Arena game v3.26 · render 511df8bc · Betting R27 · Fictional credits · Season starts at 250 cr. <span id="betTerms"></span> Loading a code starts a new card in the selected format.</p></div>
+        <p class="betFootnote">Arena game v3.29 · render 03d1f6a1 · Betting R27 · Fictional credits · Season starts at 250 cr. <span id="betTerms"></span> Loading a code starts a new card in the selected format.</p></div>
     </section>
     <section data-sheet="bettor" class="betSheet hidden"><div class="betPanel betBettor" id="betBettor"></div><div id="betDots" class="betDots"></div></section>
     <section data-sheet="pilots" class="betSheet hidden"><div class="betTwo" id="betPilots"></div></section>
@@ -685,7 +685,7 @@ body:has(#battle.casinoFight:not(.hidden)) #bgc{display:none}
   <div id="banner" class="panel hidden"></div>
 </div>
 <!--GAME3D-->
-<script>window.CM_RENDER_VERSION = "511df8bc";</script>
+<script>window.CM_RENDER_VERSION = "03d1f6a1";</script>
 <script>
 // =================== CombatMath hex geometry (module split step 3, 2026-12-16) ===================
 // Hex grid math and the 2D view constants, shared by the board engine, the renderers (low2d, lowflat, lit2d, high3d),
@@ -10508,12 +10508,25 @@ const H3D_WRECK_BURN = 20;                                 /* seconds a wreck bu
    the player touches, scrolls or presses a key. Desktop keeps its 12 ms gap. window.CM_NO_FPSCAP turns it off. */
 // Only scheduling uses wall time. BvB scales animation time and RAF timestamps.
 function h3dWall(){ return window.CM_REALNOW ? window.CM_REALNOW() : performance.now(); }
+// Mobile, board game: while the camera or a suit moves, draw at the full screen rate if the phone keeps up, else at a steady 30 a second.
+// The time between full-rate draws is averaged; when it passes 22 ms (under about 45 fps) the pace drops to 30 for a while, then tries again.
+const H3D_PACE = { avg: 16, n: 0, slowTill: 0, back: 8000, x: 0, z: 0, d: 0, yaw: 0, moved: -1e9, full: false };
+function h3dPace(R, S, now){                             // called on every loop tick: has the view or a suit moved just now?
+  const P = H3D_PACE, c = R.cam, t = c && c.target; if (!t) return;
+  if (t.x !== P.x || t.z !== P.z || c.dist !== P.d || c.yaw !== P.yaw){ P.x = t.x; P.z = t.z; P.d = c.dist; P.yaw = c.yaw; P.moved = now; }
+  if (S && S.anim) P.moved = now; }
+function h3dPaceDraw(R, now){                            // called when a frame is due: learn from the gap since the last one
+  const P = H3D_PACE, dt = now - (R.drawnAt || 0); if (!P.full || dt > 200){ P.n = 0; P.avg = 16; return; }   // paused, stalled or paced at 30: nothing to learn
+  P.n++; P.avg += (Math.min(dt, 45) - P.avg)*0.12;   // one hiccup must not count as a slow phone
+  if (P.n > 12 && P.avg > 22){ P.slowTill = now + P.back; P.back = Math.min(64000, P.back*2); P.n = 0; P.avg = 16; }
+  else if (P.n > 240) P.back = 8000; }
 function h3dDue(R, S){
   const now = h3dWall(), hz = window.CM_RENDER_HZ;
+  if (H3D.q !== "max") h3dPace(R, S, now);
   if (window.CM_NO_FPSCAP){ R.nextDraw = 0; return true; }
   if (H3D.q !== "max" || (hz !== 120 && hz !== 165)){
     R.nextDraw = 0;
-    return now - (R.drawnAt || 0) > h3dFrameGap(S);
+    const due = now - (R.drawnAt || 0) > h3dFrameGap(S); if (due && H3D.q !== "max") h3dPaceDraw(R, now); return due;
   }
   // Carry fractional time across callbacks. Discard missed slots after a stall.
   const step = 1000 / hz;
@@ -10527,7 +10540,9 @@ const H3D_INPUT = { t: 0 };
 for (const ev of ["pointerdown", "pointermove", "wheel", "keydown", "touchmove"]) addEventListener(ev, () => { H3D_INPUT.t = h3dWall(); }, { passive: true, capture: true });
 function h3dFrameGap(S){
   if (H3D.q === "max") return 12;
-  if (h3dWall() - H3D_INPUT.t < 1500) return 12;
+  const now = h3dWall(), P = H3D_PACE, board = typeof CM_GAME !== "undefined" || window.CM_GAME; P.full = false;
+  if (board && now - P.moved < 120){ if (now < P.slowTill) return 25; P.full = true; return 12; }
+  if (now - H3D_INPUT.t < 1500) return 12;
   if (H3D.dr && H3D.dr.idle && !H3D.fx.length && !(H3D.anims && H3D.anims.size)) return 1000/(window.CM_DRONE_HZ || H3D_DRONE.hz);   /* Mobile: only hovering drones move, draw them at 20 fps */
   const G = typeof CM_GAME !== "undefined" ? CM_GAME : window.CM_GAME, A = typeof CM_AI !== "undefined" ? CM_AI : window.CM_AI, act = S && S.units && S.units.find(u => u.id === S.active);
   const cpu = (G && G.mode === "bvb") || (A && A.force && A.force.length > 1) || (act && G && G.mode === "pve" && G.human && act.team !== G.human);
@@ -14304,11 +14319,32 @@ function h3dWarm(L, S, comp){
   const rt = L.r.getRenderTarget();
   try { h3dSelCutPatch(L); if (comp) L.r.setRenderTarget(comp.renderTarget1); L.r.compile(L.units, L.cam, L.scene); if (H3D.drK) L.r.compile(H3D.drK.g, L.cam, L.scene); }
   catch (e){ console.warn("high3d: warm-up skipped", e); } finally { L.r.setRenderTarget(rt); }
+  if (comp) h3dWarmDraw(L, comp);
+}
+// compile() does not cover the shadow and ambient occlusion passes, and phones finish a shader only at its first real draw. So the hidden
+// parts (walking bodies, squads' walk frames) are drawn once here, one of each kind; the normal frame that follows replaces the picture.
+function h3dWarmDraw(L, comp){
+  const seen = L.warmSeen = L.warmSeen || new Set(), hid = [], cull = []; let fresh = false;
+  L.units.traverse(o => { if (!o.isMesh || !o.material) return; const g = o.geometry, M = o.material;
+    const k = [H3D.q, o.isSkinnedMesh ? 1 : 0, o.isInstancedMesh ? 1 : 0, g.morphAttributes.position ? 1 : 0, g.attributes.color ? 1 : 0, o.castShadow ? 1 : 0, M.type, M.side, M.transparent, M.customProgramCacheKey()].join("|");
+    if (seen.has(k)) return; seen.add(k); fresh = true; let off = false;
+    for (let p = o; p && p !== L.units; p = p.parent) if (!p.visible){ p.visible = true; hid.push(p); off = true; }
+    if (off && o.frustumCulled){ o.frustumCulled = false; cull.push(o); } });
+  if (fresh) L.r.shadowMap.needsUpdate = true;          // a kind first shown between two shadow updates would otherwise build its shadow shader at its first step
+  let glow = null;
+  if (!L.warmGlow || L.warmGlow.q !== H3D.q){             // jet flames and smoke: their sprite shaders otherwise build at the first jump or shot (the materials stay, so the shaders do too)
+    glow = L.warmGlow = new THREE.Group(); glow.q = H3D.q; const at = Renderers.high3d.cam.target;
+    for (const m of [{ blending: THREE.AdditiveBlending, toneMapped: false }, {}]){ const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: h3dGlowTex(), transparent: true, opacity: 0.01, depthWrite: false, ...m })); sp.position.copy(at).setY(at.y + 20); glow.add(sp); }
+    L.scene.add(glow); }
+  if (!hid.length && !glow) return;
+  try { comp.render(); } catch (e){ console.warn("high3d: warm-up draw skipped", e); }
+  finally { if (glow) L.scene.remove(glow); hid.forEach(o => o.visible = false); cull.forEach(o => o.frustumCulled = true); L.r.shadowMap.needsUpdate = true; }
 }
 function h3dComposer(L){
   const P = window.THREE_POST; if (!P) return null;
   const r = L.r, sz = r.getDrawingBufferSize(new THREE.Vector2());
   if (L.comp && L.comp.w === sz.x && L.comp.h === sz.y) return L.comp.c;
+  if (L.comp && L.comp.w > 0){ L.comp.c.setSize(sz.x, sz.y); L.comp.w = sz.x; L.comp.h = sz.y; return L.comp.c; }   // the view changed size (phone panels, BvB bars): resize the passes. Rebuilding them recompiled about 20 shaders at once, a freeze on phones
   if (L.comp){ L.comp.c.dispose(); L.comp.c.passes.forEach(p => p.dispose && p.dispose()); }
   const c = new P.EffectComposer(r); c.setPixelRatio(1); c.setSize(sz.x, sz.y);
   c.addPass(new P.RenderPass(L.scene, L.cam));
@@ -14829,7 +14865,7 @@ Renderers.high3d = Object.assign({}, Base2D, {
         this.inScheduledDraw = true;
         try { this.draw(this.last); } finally { this.inScheduledDraw = false; }
       }
-      if (!this.raf && ((H3D.q === "max" && H3D.gl && H3D.gl.c.parentNode) || h3dPlayback.active || H3D.fx.length || (H3D.scars && H3D.scars.length) || (H3D.heat && H3D.heat.length) || (H3D.anims && H3D.anims.size) || this.cam.tween || (H3D.dr && H3D.dr.n))) this.raf = requestAnimationFrame(loop); }; this.raf = requestAnimationFrame(loop); },
+      if (!this.raf && ((H3D.q === "max" && H3D.gl && H3D.gl.c.parentNode) || h3dPlayback.active || H3D.fx.length || (H3D.scars && H3D.scars.length) || (H3D.heat && H3D.heat.length) || (H3D.anims && H3D.anims.size) || this.cam.tween || (H3D.q !== "max" && h3dWall() - H3D_PACE.moved < 120) /* camera pans and walks: stay in the loop. Waiting for the next kick cost a screen frame each time */ || (H3D.dr && H3D.dr.n))) this.raf = requestAnimationFrame(loop); }; this.raf = requestAnimationFrame(loop); },
   /* pause(true): stop the self-scheduled redraw loop while the board is hidden (game menu, a hidden shell frame); pause(false) resumes.
      Draw calls from the UI still go through, so state stays current. v2.39 review (Dao 2026-12-17). */
   pause(on){ on = !!on; if (on === !!this.paused) return; this.paused = on; this.nextDraw = 0; if (on){ h3dCancelReadyWake(); ncWeatherStop(); }
@@ -15566,9 +15602,12 @@ function h3dxShadow(L, draw){                             // draw(): three's own
 // ---------- post stack: add the cloud pass after ambient occlusion; night bloom tuned for lamps and windows ----------
 { const base = h3dComposer;
   h3dComposer = function(L){
-    const c = base(L); if (!c || !L.comp || L.comp.x) return c;
+    const c = base(L); if (!c || !L.comp) return c;
+    if (L.comp.x){ const x = L.comp.x;                    // kept through a resize: redo the parts that depend on the size
+      if (x.w !== L.comp.w || x.h !== L.comp.h){ x.w = L.comp.w; x.h = L.comp.h; if (x.sh) x.sh.uniforms.uPx.value.set(1/x.w, 1/x.h); if (x.half) L.comp.ao.setSize(Math.ceil(x.w/2), Math.ceil(x.h/2)); }
+      return c; }
     const P = window.THREE_POST, cp = new P.ShaderPass(H3DX_CLOUD_PASS); cp.uniforms.tDepth.value = L.comp.ao.depthTexture || null; cp.uniforms.tCloud.value = h3dxCloudTex();
-    cp.enabled = false; c.insertPass(cp, 2); L.comp.x = { cp };
+    cp.enabled = false; c.insertPass(cp, 2); L.comp.x = { cp, w: L.comp.w, h: L.comp.h };
     { const sh = new P.ShaderPass({ uniforms: { tDiffuse: { value: null }, uPx: { value: new THREE.Vector2(1/L.comp.w, 1/L.comp.h) }, uA: { value: 0.3 } }, vertexShader: H3DX_CLOUD_PASS.vertexShader,   // "sharp": gives back the crispness edge smoothing takes, clamped so it cannot ring
         fragmentShader: `uniform sampler2D tDiffuse; uniform vec2 uPx; uniform float uA; varying vec2 vUv;
         void main(){ vec4 t = texture2D(tDiffuse, vUv); vec3 a = texture2D(tDiffuse, vUv + vec2(uPx.x, 0.0)).rgb, b = texture2D(tDiffuse, vUv - vec2(uPx.x, 0.0)).rgb, c = texture2D(tDiffuse, vUv + vec2(0.0, uPx.y)).rgb, d = texture2D(tDiffuse, vUv - vec2(0.0, uPx.y)).rgb;

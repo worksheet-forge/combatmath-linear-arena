@@ -656,7 +656,7 @@ body:has(#battle.casinoFight:not(.hidden)) #bgc{display:none}
         <button class="btn hidden" id="betCashOut">CASH OUT DEBTS</button>
         <div class="betCardControls"><button class="btn hidden" id="betNextNight"></button><label>Format <select class="btn" id="betFormat"><option value="1">1v1 · Singles</option><option value="2">2v2 · Doubles</option></select></label><button class="btn" id="betSeason">Start season</button><button class="btn" id="betNewCard">New card</button><label>Replay card code <input id="betCodeInput" maxlength="5" autocomplete="off"></label><button class="btn" id="betLoadCode">Load</button></div><div id="betCodeError" role="alert"></div>
         <details><summary>Casino regulars · Records</summary><div id="betStandings"></div></details>
-        <p class="betFootnote">Arena game v3.36 · render a70d4303 · Betting R27 · Fictional credits · Season starts at 250 cr. <span id="betTerms"></span> Loading a code starts a new card in the selected format.</p></div>
+        <p class="betFootnote">Arena game v3.40 · render 364fda16 · Betting R27 · Fictional credits · Season starts at 250 cr. <span id="betTerms"></span> Loading a code starts a new card in the selected format.</p></div>
     </section>
     <section data-sheet="bettor" class="betSheet hidden"><div class="betPanel betBettor" id="betBettor"></div><div id="betDots" class="betDots"></div></section>
     <section data-sheet="pilots" class="betSheet hidden"><div class="betTwo" id="betPilots"></div></section>
@@ -686,7 +686,7 @@ body:has(#battle.casinoFight:not(.hidden)) #bgc{display:none}
   <div id="banner" class="panel hidden"></div>
 </div>
 <!--GAME3D-->
-<script>window.CM_RENDER_VERSION = "a70d4303";</script>
+<script>window.CM_RENDER_VERSION = "364fda16";</script>
 <script>
 // =================== CombatMath hex geometry (module split step 3, 2026-12-16) ===================
 // Hex grid math and the 2D view constants, shared by the board engine, the renderers (low2d, lowflat, lit2d, high3d),
@@ -9717,6 +9717,16 @@ function h3dTurnWait(r, e, A, now){
   return Math.abs(diff) < 1e-5 ? 0 : h3dTurnTime(diff);
 }
 const H3D_AIM = { rise: 0.15, hold: 0.9, fall: 0.6, yaw: 1.1, pitch: 0.6, tyaw: 1.25 };
+/* How far an arm may swing across its own hull before the gun cuts into the nose or the cowl (degrees, Artwork's clipping sweep 2026-12-22,
+   worst weapon of each class). a: barrel 17 deg or more below level, b: near level, c: raised 17 deg, d: raised 34 deg. */
+const H3D_INWARD = { w: { light: [63, 48, 45, 45], kit_med: [63, 48, 45, 45], kit_hvy: [45, 38, 33, 33] },
+                     e: { light: [63, 41, 30, 30], kit_med: [63, 29, 26, 26], kit_hvy: [54, 23, 23, 23] } };
+function h3dInward(U, u, pitch){
+  const side = U.aim.shz === -1.22 ? "w" : U.aim.shz === -1.2 ? "e" : null; if (!side) return H3D_AIM.yaw;      /* Mules and others keep the full arc */
+  const L = H3D_INWARD[side][h3dKit(u) || "light"], p = pitch*180/Math.PI, X = [-17, -8, 17, 34];
+  let v = L[3]; if (p <= X[0]) v = L[0]; else for (let i = 0; i < 3; i++) if (p <= X[i + 1]){ v = L[i] + (L[i + 1] - L[i])*(p - X[i])/(X[i + 1] - X[i]); break; }
+  return Math.min(H3D_AIM.yaw, v*Math.PI/180);
+}
 function h3dKit(u){
   if (!u || u.inf || u.name === "Mule" || !u.max) return null;
   const T = Object.values(u.max).reduce((a, b) => a + (b || 0), 0);
@@ -9830,8 +9840,9 @@ function h3dAimPose(rec, A, w, now = h3dNow()){
       const dx = target.x - p.x, dz = target.z - p.z, dy = target.y - p.y, r = Math.max(0.001, Math.hypot(dx, dz));
       const lateral = mz ? mz[2] - p.z : 0, vertical = mz ? mz[1] - sy : -0.9;
       const run = Math.sqrt(Math.max(0.000001, r*r - lateral*lateral));
-      const yaw = cl(Math.atan2(-dz, dx) + Math.asin(cl(lateral/r, 1)), C.yaw);
       const pitch = cl(Math.atan2(dy, run) - Math.asin(cl(vertical/Math.hypot(run, dy), 1)), C.pitch);
+      const inward = h3dInward(U, h3dUnit(rec.id), pitch), want = Math.atan2(-dz, dx) + Math.asin(cl(lateral/r, 1));
+      const yaw = m === "la" ? Math.max(-inward, Math.min(C.yaw, want)) : Math.max(-C.yaw, Math.min(inward, want));
       qy.setFromAxisAngle(Y, yaw); qz.setFromAxisAngle(Z, pitch); G.g.quaternion.slerp(qy.multiply(qz), reach);
       G.g.position.copy(p).sub(p.clone().applyQuaternion(G.g.quaternion));
     } else if ((m === "back" || (m === "bk2" && !A.mounts.has?.("back"))) && U.turret && U.aim.turret){   /* bk2 = second station of the twin back mount, same turntable */

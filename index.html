@@ -656,7 +656,7 @@ body:has(#battle.casinoFight:not(.hidden)) #bgc{display:none}
         <button class="btn hidden" id="betCashOut">CASH OUT DEBTS</button>
         <div class="betCardControls"><button class="btn hidden" id="betNextNight"></button><label>Format <select class="btn" id="betFormat"><option value="1">1v1 · Singles</option><option value="2">2v2 · Doubles</option></select></label><button class="btn" id="betSeason">Start season</button><button class="btn" id="betNewCard">New card</button><label>Replay card code <input id="betCodeInput" maxlength="5" autocomplete="off"></label><button class="btn" id="betLoadCode">Load</button></div><div id="betCodeError" role="alert"></div>
         <details><summary>Casino regulars · Records</summary><div id="betStandings"></div></details>
-        <p class="betFootnote">Arena game v3.35 · render a70d4303 · Betting R27 · Fictional credits · Season starts at 250 cr. <span id="betTerms"></span> Loading a code starts a new card in the selected format.</p></div>
+        <p class="betFootnote">Arena game v3.36 · render a70d4303 · Betting R27 · Fictional credits · Season starts at 250 cr. <span id="betTerms"></span> Loading a code starts a new card in the selected format.</p></div>
     </section>
     <section data-sheet="bettor" class="betSheet hidden"><div class="betPanel betBettor" id="betBettor"></div><div id="betDots" class="betDots"></div></section>
     <section data-sheet="pilots" class="betSheet hidden"><div class="betTwo" id="betPilots"></div></section>
@@ -16364,7 +16364,8 @@ function bake(L, boxes, key){
       if (c.part.startsWith("akit") && c.loc && !hide.includes(c.loc + "_off")) hide.push(c.loc + "_off");
     } else if (c.loc) hide = [c.loc + "_off"];                                          // weapon assemblies: gone with their limb
     if (c.loc === "head" && !hide.includes("head_off")) hide.push("head_off");
-    out.push({ geo:trimSides(c.geo, L.omit), loc:c.loc, mat:c.mat, seg, show:undefined, hide });
+    out.push({ geo:c.loc === "ll" || c.loc === "rl" ? c.geo : trimSides(c.geo, L.omit), loc:c.loc,   /* never the legs: the East ones stand wider than the hull (Dao 2026-12-21) */
+      mat:c.mat, seg, show:undefined, hide });
   }
   // damage deltas of the body (not the reference's weapons or lenses)
   for (const r of ref.chunks){
@@ -19680,6 +19681,102 @@ const LineAI = (() => {
   };
   W.CMNames = CMNames;
   if (typeof module !== "undefined" && module.exports) module.exports = CMNames;
+})();
+
+// =================== custom_doll: the desktop paper doll for custom suits ===================
+// Dao (2026-12-21): a custom suit showed a tiny pip doll next to a stock suit's drawn one. Stock dolls are Blender renders
+// (design/blend/doll.py + gen/dollpack.py). This draws the same picture from the suit's own baked 3D model, once per build:
+// rear view, 45 degrees above, hull level, 600 px over 6.2 m, with the location map and anchors dollpack.py makes.
+// CMCustomDoll.get(unit, "blue" | "orange", renderer?) -> { key, art:{ size, anchors, chips }, img, ids } null while the model loads, false if it can't be drawn.
+// Load after high3d and kitbake. `unit` is a high3d snapshot. `renderer` is an optional WebGLRenderer to borrow (its size changes).
+(function(){
+"use strict";
+const G = ["head","la","ra","ll","rl","eng","pil"], W = 600, SPAN = 6.2, PAD = 14, ENG_X = 0.2, cache = new Map();   // ids = index in G + 1; +8 = edge, as prototype/sim/dollembed.py
+let scene = null, cam = null, own = null;
+function stage(){
+  if (scene) return;
+  scene = new THREE.Scene(); scene.add(new THREE.HemisphereLight(0xe8eef6, 0x6b655c, 1.35));
+  const sun = new THREE.DirectionalLight(0xfff4e4, 2.3); sun.position.set(-5, 8, -3); scene.add(sun);
+  const fill = new THREE.DirectionalLight(0xdfe8ff, 0.5); fill.position.set(-4, 5, 7); scene.add(fill);
+  cam = new THREE.OrthographicCamera(-SPAN/2, SPAN/2, SPAN/2, -SPAN/2, 0.1, 100);
+}
+// damage location of one mesh; null = a core piece without a tag, split at the engine / pilot line in the location map
+function locOf(chunk, east){
+  if (chunk.binding === "padL") return "la"; if (chunk.binding === "padR") return "ra";
+  if (chunk.seg === "turret") return "pil";                                             // back weapon, as in the stock dolls
+  if (east && !chunk.seg && (chunk.loc === "eng" || chunk.loc === "pil")) return null;     // the East hull is one shell, tagged engine from nose to tail
+  if (G.includes(chunk.loc)) return chunk.loc;
+  return null;
+}
+// distance to the nearest pixel outside the mask (two-pass chamfer), for the roomiest spot in a location
+function deepest(ids, w, h, v, y0){
+  const d = new Float32Array(w*h); let best = 0, at = null;
+  const D = (x, y) => x < 0 || y < 0 || x >= w || y >= h ? 0 : d[y*w + x];
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (ids[y*w + x] === v) d[y*w + x] = Math.min(D(x-1,y) + 1, D(x,y-1) + 1, D(x-1,y-1) + 1.414, D(x+1,y-1) + 1.414);
+  for (let y = h - 1; y >= 0; y--) for (let x = w - 1; x >= 0; x--) if (ids[y*w + x] === v){
+    const m = d[y*w + x] = Math.min(d[y*w + x], D(x+1,y) + 1, D(x,y+1) + 1, D(x+1,y+1) + 1.414, D(x-1,y+1) + 1.414); if (y >= y0 && m > best){ best = m; at = [x, y]; } }
+  return at;
+}
+function make(u, team, R, name){
+  stage();
+  const pristine = { ...u, team: team === "blue" ? "A" : "B", hp: { ...u.max }, wreck: false, acted: false }, model = H3D.models[name];
+  const root = h3dBuildUnit(pristine), U = root.children[0].userData, rig = H3D.rig, by = new Map(model.chunks.map(c => [c.geo, c])), meshes = [];
+  if (U.upper && rig && rig.pitch != null) h3dPivot(U.upper, rig.pitch*Math.PI/180, rig.H, 0);   // level hull, like the stock dolls
+  root.updateMatrixWorld(true);
+  root.traverse(o => { if (o.isMesh){ const c = by.get(o.geometry); meshes.push({ o, mat: o.material, loc: c ? locOf(c, u.style === "east") : "pil" }); } });
+  const mid = new THREE.Box3().setFromObject(root).getCenter(new THREE.Vector3());
+  cam.position.set(mid.x - 28, mid.y + 28, mid.z); cam.lookAt(mid);
+  const size = R.getSize(new THREE.Vector2()), ratio = R.getPixelRatio(), flat = [], rt = new THREE.WebGLRenderTarget(W, W);
+  try {
+    scene.add(root); R.setPixelRatio(1); R.setSize(W, W, false); R.setRenderTarget(null); R.render(scene, cam);
+    const full = document.createElement("canvas"); full.width = full.height = W; const fx = full.getContext("2d", { willReadFrequently: true }); fx.drawImage(R.domElement, 0, 0);
+    // location map: flat colours, no smoothing. The head is also drawn alone, to centre its pips on the whole sensor.
+    const flats = G.map((g, i) => { const m = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, toneMapped: false }); m.color.setRGB((i + 1)/255, 0, 0, THREE.LinearSRGBColorSpace); flat.push(m); return m; });
+    const split = new THREE.ShaderMaterial({ side: THREE.DoubleSide, toneMapped: false, uniforms: { inv: { value: (U.upper || root).matrixWorld.clone().invert() } },
+      vertexShader: "uniform mat4 inv; varying float hx; void main(){ vec4 w = modelMatrix*vec4(position, 1.0); hx = (inv*w).x; gl_Position = projectionMatrix*viewMatrix*w; }",
+      fragmentShader: `varying float hx; void main(){ gl_FragColor = vec4((hx > ${ENG_X.toFixed(3)} ? 6.0 : 7.0)/255.0, 0.0, 0.0, 1.0); }` }); flat.push(split);
+    const read = () => { const px = new Uint8Array(W*W*4), out = new Uint8Array(W*W); R.setRenderTarget(rt); R.clear(); R.render(scene, cam); R.readRenderTargetPixels(rt, 0, 0, W, W, px);
+      for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) out[y*W + x] = px[((W - 1 - y)*W + x)*4]; return out; };
+    for (const m of meshes) m.o.material = m.loc ? flats[G.indexOf(m.loc)] : split;
+    const all = read(); for (const m of meshes) m.o.visible = m.loc === "head"; const head = read();
+    // crop
+    const a = fx.getImageData(0, 0, W, W).data; let x0 = W, y0 = W, x1 = 0, y1 = 0;
+    for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) if (a[(y*W + x)*4 + 3] > 8){ if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    if (x1 <= x0) return null;
+    x0 = Math.max(0, x0 - PAD); y0 = Math.max(0, y0 - PAD); x1 = Math.min(W - 1, x1 + PAD); y1 = Math.min(W - 1, y1 + PAD);
+    const w = x1 - x0 + 1, h = y1 - y0 + 1, crop = s => { const o = new Uint8Array(w*h); for (let y = 0; y < h; y++) o.set(s.subarray((y + y0)*W + x0, (y + y0)*W + x0 + w), y*w); return o; };
+    const ids = crop(all), solo = crop(head), img = document.createElement("canvas"); img.width = w; img.height = h; img.getContext("2d").drawImage(full, -x0, -y0);
+    const cx = W/2 - x0; for (let k = 0; k < ids.length; k++) if (ids[k] === 2 || ids[k] === 3) ids[k] = k % w < cx ? 2 : 3;   // East shoulder collars are one piece for both arms: each side goes to its own arm
+    G.forEach((g, i) => { if (!u.max[g]) for (let k = 0; k < ids.length; k++) if (ids[k] === i + 1) ids[k] = 0; });   // built without this part: its bare mount never washes red
+    const anchors = {}, chips = {}, box = {};
+    { let n = 0, sx = 0, sy = 0; for (let k = 0; k < solo.length; k++) if (solo[k]){ n++; sx += k % w; sy += (k/w) | 0; } if (n && u.max.head) anchors.head = [Math.round(sx/n), Math.round(sy/n)]; }   // also when armor hides the head
+    G.forEach((g, i) => { let bx0 = w, bx1 = -1, by0 = h, by1 = -1; for (let k = 0; k < ids.length; k++) if (ids[k] === i + 1){ const x = k % w, y = (k/w) | 0; if (x < bx0) bx0 = x; if (x > bx1) bx1 = x; if (y < by0) by0 = y; if (y > by1) by1 = y; }
+      if (bx1 < 0) return; box[g] = [bx0, by0, bx1, by1];
+      if (g === "head") return;
+      const at = deepest(ids, w, h, i + 1, g === "ll" || g === "rl" ? by0 + (by1 - by0)*0.55 : 0); if (at) anchors[g] = at; });
+    if (anchors.head && anchors.eng){   // the head pip sits clear of the engine's pip plate
+      const m = u.max.eng, ew = Math.min(2, m)*19 + 8, eh = Math.ceil(m/2)*19 + 8, [hx, hy] = anchors.head, [ex, ey] = anchors.eng;
+      if (Math.abs(hx - ex) < ew/2 + 14 && Math.abs(hy - ey) < eh/2 + 14){ const up = ey - eh/2 - 15; if (up >= 22) anchors.head = [hx, Math.round(up)]; else anchors.head = [Math.round(ex + (hx < ex ? -1 : 1)*(ew/2 + 15)), hy]; } }
+    for (const g of ["la","ra"]) if (box[g]){   // a few arm pixels can show through the hull: ignore the outer 2% each side
+      const X = [], Y = [], v = G.indexOf(g) + 1; for (let k = 0; k < ids.length; k++) if (ids[k] === v){ X.push(k % w); Y.push((k/w) | 0); } X.sort((a, b) => a - b); const at = (A, q) => A[Math.floor((A.length - 1)*q)]; box[g] = [at(X, .02), Y[0], at(X, .98), at(Y, .99)]; }
+    for (const g of ["la","ra"]) if (box[g]) chips[g] = [Math.round((box[g][0] + box[g][2])/2), Math.min(h - 8, box[g][3] + 22)];
+    if (box.pil) chips.back = [Math.round(w/2 + 100), box.pil[1] + 26];
+    const edge = ids.slice(); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++){ const v = ids[y*w + x]; if (!v) continue;
+      out: for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) if (x + i < 0 || y + j < 0 || x + i >= w || y + j >= h || ids[(y + j)*w + x + i] !== v){ edge[y*w + x] = v | 8; break out; } }
+    return { art: { size: [w, h], anchors, chips }, img, ids: edge };
+  } finally { scene.remove(root); for (const m of meshes) m.o.material = m.mat; flat.forEach(m => m.dispose()); rt.dispose(); R.setRenderTarget(null); R.setPixelRatio(ratio); R.setSize(size.x, size.y, false); }
+}
+function get(u, team, renderer){
+  if (!u || u.inf || typeof H3D === "undefined" || !H3D.ready || !window.THREE) return null;
+  const snap = { ...u, team: team === "blue" ? "A" : "B", hp: { ...u.max } }, name = h3dModelName(snap);
+  if (!name.startsWith("kb:")) return null;                                             // parts kit still loading
+  const key = name + "|" + team + "|" + (u.belly || "") + (u.jets ? "j" : "") + (u.armorWeight || "") + "|" + G.map(g => u.max[g] || 0).join(".");
+  if (cache.has(key)) return cache.get(key);
+  let R = renderer; if (!R){ if (!own){ own = new THREE.WebGLRenderer({ antialias: true, alpha: true }); own.toneMapping = THREE.AgXToneMapping; own.toneMappingExposure = 1.3; own.setClearColor(0, 0); } R = own; }
+  let d = false; try { d = make(u, team, R, name) || false; if (d) d.key = key; } catch (err){ console.warn("custom doll", err); }
+  if (cache.size > 12) cache.clear(); cache.set(key, d); return d;
+}
+window.CMCustomDoll = { get };
 })();
 
 const CMBet=(()=>{
@@ -23018,10 +23115,20 @@ deskQ.addEventListener?.("change", () => { dollsDirty = true; });
 const dStateCol = (n, m) => n === 0 ? [214,64,52] : n/m >= 0.75 ? [92,196,104] : n/m > 0.5 ? [232,200,64] : [236,136,48];
 // Combat can reuse the painted canvas directly. The pre-fight market still uses an image.
 const combatArt=new Map(),cardHTML=new Map();
-function dollURL(u, team, fl, mem, direct=false){
-  const art = DART[u.name], im = DIMG[u.name]; if (!art || !im || !im.ids || dPend) return null;
+// Orange wears the East look (Dao 2026-12-21): same picture choice as the game's dollKey, betting included.
+const dollKey = (u, team) => team === "B" && DART["P_" + u.name] ? "P_" + u.name : u.name;
+// Custom suits (Dao 2026-12-21): the same doll, drawn from the suit's own 3D model (shared/custom_doll.js). Null while it loads.
+let cdWait = 0, cdTry = 0;
+function customDoll(u, team){
+  if (!CLASSES[u.name]?.custom || !window.CMCustomDoll || !use3d || !r3ok) return null;
+  const d = CMCustomDoll.get(pSu(u, u.name, team), team === "A" ? "blue" : "orange", P3.r); P3.asp = P3.px = null;   // the borrowed picker renderer takes its size again
+  if (d) cdTry = 0; else if (d === null && !cdWait && cdTry++ < 40) cdWait = setTimeout(() => { cdWait = 0; dollsDirty = true; }, 700);
+  return d;
+}
+function dollURL(u, team, fl, mem, direct=false, cd=null){
+  const dk = cd ? cd.key : dollKey(u, team), art = cd ? cd.art : DART[dk], im = cd ? { ids:cd.ids, blue:cd.img, orange:cd.img } : DIMG[dk]; if (!art || !im || !im.ids || dPend) return null;
   const T = team === "A" ? "blue" : "orange", L = DG.map(g => lostAt(fl, mem, g));
-  const key = u.name + T + DG.map((g, i) => u.hp[g] + "/" + u.max[g] + (L[i] ? ":" + L[i].from + "-" + L[i].to : "")).join(",");
+  const key = dk + T + DG.map((g, i) => u.hp[g] + "/" + u.max[g] + (L[i] ? ":" + L[i].from + "-" + L[i].to : "")).join(",");
   if(direct){
     const prior=combatArt.get(u.id);
     if(prior?.key===key)return prior;
@@ -23052,7 +23159,8 @@ function dollURL(u, team, fl, mem, direct=false){
 }
 // the doll picture plus weapon chips on its arm / back anchors (struck through when the arm is gone)
 function dollBoard(last, team, fl, mem, force = false){
-  const art = DART[last.name]; if (!art || last.inf || (!force && !deskQ.matches)) return null; const url = dollURL(last, team, fl, mem, !force && !!cfg?.betting); if (!url) return null;
+  if (last.inf || (!force && !deskQ.matches)) return null; const cd = force ? null : customDoll(last, team), art = cd ? cd.art : CLASSES[last.name]?.custom ? null : DART[dollKey(last, team)]; if (!art) return null;
+  const url = dollURL(last, team, fl, mem, !force && !!cfg?.betting, cd); if (!url) return null;
   const [w, h] = art.size, chipAt = { ...art.chips }; if (art.chips.back && last.mounts.bk2) chipAt.bk2 = [art.chips.back[0], art.chips.back[1] + h*0.07];   /* dual back: second chip under the back one */
   const chips = Object.entries(chipAt).map(([mt, [cx, cy]]) => { const k = last.mounts[mt]; if (!k) return "";
     const dead = (mt === "la" || mt === "ra") && last.hp[mt] === 0;

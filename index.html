@@ -819,7 +819,7 @@ body:has(#battle.casinoFight:not(.hidden)) #bgc{display:none}
         <button class="btn hidden" id="betCashOut">CASH OUT DEBTS</button>
         <div class="betCardControls"><button class="btn hidden" id="betNextNight"></button><label>Format <select class="btn" id="betFormat"><option value="1">1v1 · Singles</option><option value="2">2v2 · Doubles</option></select></label><button class="btn" id="betSeason">Start season</button><button class="btn" id="betNewCard">New card</button><label>Replay card code <input id="betCodeInput" maxlength="5" autocomplete="off"></label><button class="btn" id="betLoadCode">Load</button></div><div id="betCodeError" role="alert"></div>
         <details><summary>Casino regulars · Records</summary><div id="betStandings"></div></details>
-        <p class="betFootnote">Arena game v3.53 · render 9ea279d0 · Betting R27 · Fictional credits · Season starts at 250 cr. <span id="betTerms"></span> Loading a code starts a new card in the selected format.</p></div>
+        <p class="betFootnote">Arena game v3.54 · render 333444ff · Betting R27 · Fictional credits · Season starts at 250 cr. <span id="betTerms"></span> Loading a code starts a new card in the selected format.</p></div>
     </section>
     <section data-sheet="bettor" class="betSheet hidden"><div class="betPanel betBettor" id="betBettor"></div><div id="betDots" class="betDots"></div></section>
     <section data-sheet="pilots" class="betSheet hidden"><div class="betTwo" id="betPilots"></div></section>
@@ -849,7 +849,7 @@ body:has(#battle.casinoFight:not(.hidden)) #bgc{display:none}
   <div id="banner" class="panel hidden"></div>
 </div>
 <!--GAME3D-->
-<script>window.CM_RENDER_VERSION = "9ea279d0";</script>
+<script>window.CM_RENDER_VERSION = "333444ff";</script>
 <script>
 // =================== CombatMath hex geometry (module split step 3, 2026-12-16) ===================
 // Hex grid math and the 2D view constants, shared by the board engine, the renderers (low2d, lowflat, lit2d, high3d),
@@ -11539,6 +11539,7 @@ function h3dStreetOff(){ const U = h3dStreetU(); U.sd = null; U.loops = null; U.
    curving edges instead of hex outlines; G = white edge lines; B = yellow centre line (the ridge of the distance-to-curb field, so it follows any curve).
    Shade canvas: 0.5 = neutral; curb, gutter, patches, cracks, manholes, stains. */
 function h3dStreetPaint(map, night){
+  if (H3D.streetPre && H3D.streetPre === H3D.street && H3D.streetPreMap === map){ H3D.streetPre = null; return; }   // painted a step earlier (h3dPreWorld)
   h3dStreetOff(); const U = h3dStreetU(), tiles = [...map.values()], isRoad = t => t && (t.art === "road" || t.art === "car"), roads = tiles.filter(isRoad); if (!roads.length) return;
   let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const t of tiles){ const c = h3dW(t.q, t.r, 0); x0 = Math.min(x0, c.x); x1 = Math.max(x1, c.x); z0 = Math.min(z0, c.z); z1 = Math.max(z1, c.z); }
   const ncEnds=[]; const pad = H3D_M + 1.5; x0 -= pad; z0 -= pad; x1 += pad; z1 += pad; const w = Math.max(x1 - x0, z1 - z0); x1 = x0 + w; z1 = z0 + w;
@@ -14786,6 +14787,41 @@ const H3D_GRADE = { uniforms: { tDiffuse: { value: null }, uVig: { value: 0.32 }
     gl_FragColor = vec4(clamp(c, 0.0, 1.0), t.a); }` };
 function h3dWorldTex(w){                                 // every texture the world's materials show
   const S = new Set(); w.traverse(o => { for (const m of [].concat(o.material || [])) for (const k in m){ const t = m[k]; if (t && t.isTexture && !t.isRenderTargetTexture && !t.userData.keep) S.add(t); } }); return S; }
+/* The first picture of a map in steps (2026-12-23). It used to be one task: paint the streets and facades, build the world, build every shader, send
+   every texture. The page stood still for 1.2 to 2.8 s on Dao's Mac and iPhone. Now each frame does one piece and shows the loading screen, and the
+   shaders build side by side in the background where the browser can. A paused board (or window.CM_NO_STEPLOAD) still does it all in one draw. */
+function h3dLoadingFrame(R){
+  window.CM_3D_BUSY = performance.now(); R.drawnAt = 0;
+  const r = cv.getBoundingClientRect(); ctx.clearRect(0, 0, r.width, r.height); ctx.fillStyle = "#11151c"; ctx.fillRect(0, 0, r.width, r.height);
+  ctx.fillStyle = "#cfd8e3"; ctx.font = "16px system-ui"; ctx.textAlign = "center"; ctx.fillText("Loading 3D\u2026", r.width/2, r.height/2);
+  R.kick();
+}
+function h3dPreWorld(L, map, night, mk){                  // the two slow paintings a night city needs, one per frame
+  const P = L.pre && L.pre.mk === mk && L.pre.map === map ? L.pre : (L.pre = { mk, map, n: 0 }), T = [...map.values()];
+  if (P.n < 1){ P.n = 1; if (night && !H3D_FAC2 && T.some(t => t.ter === "bldg") && H3D.q !== "high"){ h3dFacadeAtlas(); return true; } }
+  if (P.n < 2){ P.n = 2; if (H3D.q !== "high" && window.H3D_TEXU && !window.CM_NO_STREET && !(H3D.q === "ultra" && window.CM_NO_STREET_M) && T.some(t => t.ter === "bldg" || t.art === "road")){
+    h3dStreetPaint(map, night); H3D.streetPre = H3D.street; H3D.streetPreMap = map; return true; } }
+  L.pre = null; return false;
+}
+function h3dPrep(L, comp){
+  const r = L.r, t0 = performance.now();
+  if (L.prep === 1){                                      // hand every shader to the browser at once, without waiting for any
+    const rt = r.getRenderTarget(); L.prepTex = [];
+    try { if (comp) r.setRenderTarget(comp.renderTarget1); r.compile(L.scene, L.cam); } catch (e){ console.warn("high3d: early shader build skipped", e); } finally { r.setRenderTarget(rt); }
+    const seen = new Set(), put = t => { if (t && t.isTexture && !seen.has(t)){ seen.add(t); if (!t.isRenderTargetTexture && !t.isDepthTexture && t.version > 0 && t.image) L.prepTex.push(t); } };
+    L.scene.traverse(o => { for (const m of [].concat(o.material || [])){ for (const k in m) put(m[k]); const u = r.properties.get(m).uniforms; if (u) for (const k in u){ const v = u[k] && u[k].value; Array.isArray(v) ? v.forEach(put) : put(v); } } });
+    L.prep = 2; L.prepAt = h3dWall(); return true; }
+  if (L.prep === 2){                                      // send the textures, a few milliseconds' worth per frame
+    while (L.prepTex.length){ const t = L.prepTex.shift(); try { r.initTexture(t); } catch (e){ console.warn("high3d: texture sent later", e); } if (performance.now() - t0 > 6) return true; }
+    L.prepTex = null; L.prep = 3; }
+  if (L.prep === 3){ if (r.info.programs.some(p => !p.isReady()) && h3dWall() - L.prepAt < 6000) return true; L.prep = 4; }
+  if (comp && L.prep < 6){                                // the first use of each shader: sun shadows, then the picture itself; the passes after it come with h3dWarm
+    const rt = r.getRenderTarget(), away = L.prep === 4 ? new THREE.PerspectiveCamera(1, 1, 0.1, 0.2) : null;
+    if (away){ away.position.set(0, 9000, 0); away.lookAt(0, 9999, 0.01); away.updateMatrixWorld(); r.shadowMap.needsUpdate = true; }
+    try { r.setRenderTarget(comp.renderTarget1); r.render(L.scene, away || L.cam); } catch (e){ console.warn("high3d: early first draw skipped", e); } finally { r.setRenderTarget(rt); }
+    L.prep++; return true; }
+  return false;
+}
 /* Compile while loading: programs for every part of every unit, the hidden walking versions and drones included, before the first frames are shown.
    Without it they compiled when a unit first walked or an infantry squad first moved, and the picture stopped for each batch. */
 function h3dWarm(L, S, comp){
@@ -15369,7 +15405,10 @@ Renderers.high3d = Object.assign({}, Base2D, {
     { const want = S.reach ? h3dMoveCol(S).grid : 0 /* Dao: hologram grid only while Move is selected; strength per map (H3D_MOVE_COL.grid) */, cur = H3D.selU.value; H3D.selU.value = Math.abs(want - cur) < 0.05 ? want : cur + (want - cur)*0.35; if (H3D.selU.value !== want) this.kick(); }
     if (H3D.q === "max" || H3D.q === "ultra"){ if (H3D.q === "max") this.kick(); H3D.windU.value = performance.now()/1000; const wa = L.world && L.world.userData.water; if (wa && wa.material.envMap !== L.envTex){ wa.material.envMap = L.envTex || null; wa.material.needsUpdate = true; } }   /* Mobile: Desktop water too (ripples move while the view redraws) */
     const night = !!S.night, map = RV.map, mk = map.size + "|" + night + "|" + (H3D.q === "max") + "|" + h3dFeatKey() + "|" + [...map.values()].slice(0, 9).map(t => t.q + "," + t.r + "," + t.elev).join(";");
-    if (H3D.mapRef !== map || H3D.key !== mk){                // rebuild the world on a new map
+    const steps = !this.paused && !window.CM_NO_STEPLOAD, fresh = H3D.mapRef !== map || H3D.key !== mk;
+    if (!fresh && L.prep && !steps) L.prep = 0;
+    if (fresh && steps && h3dPreWorld(L, map, night, mk)) return h3dLoadingFrame(this);
+    if (fresh){                // rebuild the world on a new map
       H3D.mapRef = map; H3D.key = mk;
       const oldTx = L.world ? h3dWorldTex(L.world) : null;
       if (L.world){ L.scene.remove(L.world); const keep = new Set(H3D.mats.values());   // free everything the old world owned (Bench rebuilds the world per item: leaks showed up on the phone)
@@ -15383,6 +15422,7 @@ Renderers.high3d = Object.assign({}, Base2D, {
       L.scene.background = new THREE.Color(night ? 0x0b0e16 : 0x9cb6d0); L.scene.fog = new THREE.Fog(night ? 0x0b0e16 : 0x9cb6d0, 150, 420);
       const b = this.bounds(); this.cam.b = b;
       const sc = L.sun.shadow.camera; sc.left = sc.bottom = -b.rad - 8; sc.right = sc.top = b.rad + 8; sc.near = 1; sc.far = 400; sc.updateProjectionMatrix();
+      if (steps){ L.prep = 1; return h3dLoadingFrame(this); }
     }
     if (h3dObjFrame(S, L)) this.kick();                /* objective clusters: build once per objective set, holder lights per frame */
     // light: sun (day) or moon (night); world-fixed direction
@@ -15521,7 +15561,8 @@ Renderers.high3d = Object.assign({}, Base2D, {
       else if (moving) this.kick(); }
     h3dSelCutFrame.call(this, L, S);
     if(L.world?.userData?.ncRain || NCWeather.active)ncWeatherFrame(L);
-    const comp = H3D.hq ? h3dComposer(L) : null; h3dWarm(L, S, comp);
+    const comp = H3D.hq ? h3dComposer(L) : null; if (L.prep && h3dPrep(L, comp)) return h3dLoadingFrame(this);
+    h3dWarm(L, S, comp); if (L.prep){ L.prep = 0; if (comp) return h3dLoadingFrame(this); }
     if (comp){ const sp = L.comp.shim, sm = H3D.q === "max" && !window.CM_NO_HEAT_DISTORTION ? H3D.shimmer || [] : []; sp.enabled = sm.length > 0; sp.uniforms.uN.value = sm.length; sm.forEach((v, i) => sp.uniforms.uP.value[i].set(...v)); sp.uniforms.uT.value = h3dNow(); sp.uniforms.uAsp.value = L.cam.aspect; const bl = L.comp.bl; bl.threshold = night ? 3.2 : 2.2; bl.strength = night ? 0.3 : 0.45; comp.render(); } else L.r.render(L.scene, L.cam);
     this.overlay(S);
     if(NCWeather.active && NCWeather.meter)ncTelemetry();
@@ -23100,6 +23141,7 @@ const pushF3 = f => { const o = f.big && float3.findLast(x => x.id === f.id && M
   o.txt = keep.join(" · "); if (f.big){ o.big = true; o.col = f.col; } };
 const LOCSHORT = { head:"SENSOR", la:"L.ARM", ra:"R.ARM", ll:"L.LEG", rl:"R.LEG", eng:"ENG", pil:"PILOT" };
 function pump(now){ if (!G || $("battle").classList.contains("hidden")) return;
+  if (mapLoading()) return;
   if (use3d && r3ok) R3.playback.tick();
   for (let guard = 0; guard < 4000; guard++){
     if (cur){ if (now - curT0 < durOf(cur)) break; if (cur.type === "move" || cur.type === "jump") anim = null; cur = null; }
@@ -23678,9 +23720,10 @@ function draw3d(now){
   if (!use3d || !r3ok || !G || $("battle").classList.contains("hidden")) return;
   const S3 = scene3(now);
   camFit(false); R3.draw(S3);
+  if (mapWait && H3D.ready && H3D.mapRef === RV.map && !map3dBusy()){ mapWait = 0; R3.pause?.(boardPause); }
   const r = ov.getBoundingClientRect(), d = Math.min(cfg?.betting?1.25:2, devicePixelRatio || 1); if (ov.width !== Math.round(r.width*d)||ov.height !== Math.round(r.height*d)){ ov.width = Math.round(r.width*d); ov.height = Math.round(r.height*d); }
   ox.setTransform(d, 0, 0, d, 0, 0); ox.clearRect(0, 0, r.width, r.height);
-  const L = H3D.gl; if (!L) return;
+  const L = H3D.gl; if (!L || map3dBusy()) return;   /* no names over the loading screen */
   const pr = p => { const v = p.clone().project(L.cam); return { x: (v.x + 1)/2*r.width, y: (1 - v.y)/2*r.height }; };
   ox.textAlign = "center"; ox.lineJoin = "round";
   for (const u of dsnap){ const rec = H3D.units.get(u.id); if (!rec) continue; const b = rec.obj.position, top = pr(b.clone().setY(b.y + (u.inf ? 3.4 : 5.6))), col = u.team === "A" ? "#7cc0ff" : "#ffab70";
@@ -23701,14 +23744,25 @@ function draw3d(now){
 const originalAO=window.CM_H3DX_AOHALF,originalMobilePx=window.CM_H3DX_MOBPX;
 const combatMeter=/(?:^|[?&])perf(?:[=&]|$)/.test(location.search);
 const fightBudget={};
+// The renderer prepares a new map over several frames behind its loading screen
+// and refreshes CM_3D_BUSY on each. The fight waits for the first finished
+// picture; the limit keeps a 3D failure from holding it forever.
+let mapWait=0,boardPause=false;
+const map3dBusy=()=>performance.now()-(window.CM_3D_BUSY??-1e9)<400;
+function mapLoading(){
+  if(!use3d||!speed)return false;
+  return !!mapWait&&performance.now()-mapWait<20000||r3ok&&map3dBusy();
+}
 function beginPlayback(casino){
   combatArt.clear();cardHTML.clear();
   Object.assign(fightBudget,{next:0,scale:1,since:null,last:null,frames:0,slow:0,fast:0,end:null,worst:0});
   $("fightPerf").textContent="";
+  mapWait=use3d?performance.now():0;boardPause=casino;
   if(!R3)return;
   // pause() suspends high3d's secondary requestAnimationFrame only. R3.draw
   // still consumes our scene each frame, including effects and camera motion.
-  R3.pause?.(casino);
+  // A paused board loads its map in one long task, so draw3d pauses it after that.
+  R3.pause?.(false);
   window.CM_H3DX_AOHALF=casino?1:originalAO;
   window.CM_H3DX_MOBPX=originalMobilePx;
 }
@@ -23758,7 +23812,7 @@ function frame(now){
       if(now-fightBudget.end>2500)return;
     }else fightBudget.end=null;
     if(!fightDue(now))return;
-    sampleFight(now,use3d&&r3ok?H3D.gl?.r:null);
+    if(!mapWait)sampleFight(now,use3d&&r3ok?H3D.gl?.r:null);
   }
   if(use3d)draw3d(now);else drawLine(now);
 }

@@ -781,9 +781,9 @@ body:has(#battle.casinoFight:not(.hidden)) #bgc{display:none}
     <div id="simOut"></div>
     <div class="note">Run sims plays the current Blue vs Orange matchup this many times, AI vs AI, on a new seed each game, and shows wins, rounds and damage.</div></div>
     <div class="note"><b>Line rules.</b> The squad AI plays both sides, adapted to the line. Units walk or run forward and back; there is no line of sight blocking and no zone of control on the line.
-      <br>• <b>Turning:</b> suits face only forward or back. Turning around costs 2 MP, including as part of a minimum move, so a suit with less than 2 MP can't turn. Hold = turn around only.
-      <br>• <b>Jumping:</b> jump suits jump up to their MP, land facing either way, and can land behind an enemy.
-      <br>• <b>One leg:</b> a suit that has lost a leg can only make its minimum move: step 1 hex keeping its facing, <i>or</i> turn around in place (needs 2 MP). It can't jump and gets Evasion −1. With no legs it can't move (Evasion −2).
+      <br>• <b>Turning:</b> SLABs face only forward or back. Turning around costs 2 MP, including as part of a minimum move, so a SLAB with less than 2 MP can't turn. Hold = turn around only.
+      <br>• <b>Jumping:</b> SLABs with jets jump up to their MP, land facing either way, and can land behind an enemy.
+      <br>• <b>One leg:</b> a SLAB that has lost a leg can only make its minimum move: step 1 hex keeping its facing, <i>or</i> turn around in place (needs 2 MP). It can't jump and gets Evasion −1. With no legs it can't move (Evasion −2).
       <br>• <b>Mules:</b> 3 in one hex. Hits stay on one Mule until it dies (the last one leaves a wreck). They fire half their working MGs, rounded down, but never fewer than 2 while 2 are left, and every MG once 2 or fewer remain.
       <br>• <b>Infantry:</b> one pick = two stacks of 3 squads. Stacks can pass through each other but never end in the same hex; hits stay on one squad until it's gone; every squad fires. Line-only rule: infantry shots never need more than 10 to hit.</div></div>
   </details>
@@ -820,7 +820,7 @@ body:has(#battle.casinoFight:not(.hidden)) #bgc{display:none}
         <button class="btn hidden" id="betCashOut">CASH OUT DEBTS</button>
         <div class="betCardControls"><button class="btn hidden" id="betNextNight"></button><label>Format <select class="btn" id="betFormat"><option value="1">1v1 · Singles</option><option value="2">2v2 · Doubles</option></select></label><button class="btn" id="betSeason">Start season</button><button class="btn" id="betNewCard">New card</button><label>Replay card code <input id="betCodeInput" maxlength="5" autocomplete="off"></label><button class="btn" id="betLoadCode">Load</button></div><div id="betCodeError" role="alert"></div>
         <details><summary>Casino regulars · Records</summary><div id="betStandings"></div></details>
-        <p class="betFootnote">Arena game v3.70 · render cc864ce7 · <span id="betRev"></span> · Fictional credits · Season starts at 250 cr. <span id="betTerms"></span> Loading a code starts a new card in the selected format.</p></div>
+        <p class="betFootnote">Arena game v3.71 · render cc864ce7 · <span id="betRev"></span> · Fictional credits · Season starts at 250 cr. <span id="betTerms"></span> Loading a code starts a new card in the selected format.</p></div>
     </section>
     <section data-sheet="bettor" class="betSheet hidden"><div class="betPanel betBettor" id="betBettor"></div><div id="betDots" class="betDots"></div></section>
     <section data-sheet="pilots" class="betSheet hidden"><div class="betTwo" id="betPilots"></div></section>
@@ -20197,7 +20197,7 @@ Cut the music. I want to hear the stands.
 All right, pit crew. This one’s yours.
 Open the gate before I walk through it.
 I came for the purse. The noise is a bonus.
-Get the winch ready for the other suit.
+Get the winch ready for the other SLAB.
 Tell the folks up top to watch the first step.
 I’ve got dibs on the victory lap.
 Somebody hold my seat at the bar.
@@ -20205,7 +20205,7 @@ Here we go. Make the floor shake!
 They can keep the odds. I’ll take the trophy.
 Time to earn that paint job.
 Sound off, upper deck! I can’t hear you!
-One lane. Two suits. Let’s settle it.
+One lane. Two SLABs. Let’s settle it.
 Put my name up there in lights.
 Save me a spot on the winners’ wall.
 I want that bell loud enough to crack glass.
@@ -20352,7 +20352,7 @@ Let’s make the sponsors wish they’d called sooner.
 The other side gets a fair start. That’s all.
 Tonight’s souvenir is a piece of the floor.
 I’ve been waiting for those doors to part.
-The suits are tall. The stakes are higher.
+The SLABs are tall. The stakes are higher.
 You’ll want to stand up for this part.
 I’ll get the first round when we’re done here.
 Clear a path to the trophy case.
@@ -20501,7 +20501,7 @@ No splints, no slings, no problems.
 The doc signed off before I sat down.
 I’m going in without a scratch.
 Everything bends where it’s meant to.
-No bruises under the suit this time.
+No bruises in the SLAB this time.
 My shoulders are loose enough to wind a clock.
 Pulse steady. Nothing hurts.
 I’ve got a clean medical tag on my collar.
@@ -20732,7 +20732,7 @@ My favorite sound is three seekers coming alive.
   bank("weak missile",`
 I jump the missile tone almost every time.
 I can empty a rack without troubling the target.
-I always let the other suit get too close for missiles.
+I always let the other SLAB get too close for missiles.
 My seekers have a long history with the back wall.
 I missed the pass mark on the missile range twice.
 I waste half the rack chasing a bad lock.
@@ -20814,7 +20814,7 @@ The gun kicks and I lose the sight picture.
 My ballistic scores were the lowest in the class.
 I fight the barrel instead of letting it settle.
 I can spend a box of shells finding the range.
-I’ve caught more railings than suits with a burst.
+I’ve caught more railings than SLABs with a burst.
 The scattergun coach gave me my money back.
 I always pull left when I expect recoil.
 I put the first shot close. Then the barrel climbs.
@@ -20859,9 +20859,9 @@ I’ve got a good eye for an open chin.
 I can put a fist through a gap that wide.
 I’m the one they call for close combat practice.
 I win most of my fights with the last step forward.
-I can read a punch in the other suit’s hips.
+I can read a punch in the other SLAB’s hips.
 I like a blade fight. You always know where I stand.
-My left hook’s worth more than the rest of the suit.
+My left hook’s worth more than the rest of the SLAB.
 I can get a shoulder under almost any guard.
 I learned my trade in a ring too small for guns.
 I’ve won more clinches than I’ve lost paychecks.
@@ -20875,7 +20875,7 @@ Let me handle the hand-to-hand work.
 `);
   bank("weak melee",`
 I get tangled up the minute we touch.
-I’ve never managed a clean uppercut in a suit.
+I’ve never managed a clean uppercut in a SLAB.
 I close my eyes when a fist comes toward me.
 I’m all elbows in a blade fight.
 I’d pay good money to keep this out of punching range.
@@ -20895,7 +20895,7 @@ I let them inside my reach too easily.
 I can’t read a feint at arm’s length.
 The blade instructor made me practice with a broom.
 I’ve got a terrible habit of swinging too soon.
-I freeze when the other suit gets in my face.
+I freeze when the other SLAB gets in my face.
 I couldn’t land a punch on a parked loader.
 I’m still looking for my first win in the melee pit.
 I forget which hand’s guarding when I throw a jab.
@@ -21030,7 +21030,7 @@ If you saw my grade in #, you’d understand.
 I’ve tried every shortcut in the book for #. No luck.
 I’d swap seats with a trainee for #.
 I’ve got the lowest rating in the shop for #.
-I can’t get comfortable with # in any suit.
+I can’t get comfortable with # in any SLAB.
 Even the simulator groans when I select #.
 My team starts counting losses when I try #.
 I wish I could forget my last outing with #.
@@ -22033,7 +22033,7 @@ const N_SIM=96, INITIAL=250, TIMES={bettor:3,pilots:10,exam:30,wager:20};
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)), money=n=>n+" cr";
 const prices=LineBetBook.prices;
 const keyOf=LineBetBook.keyOf;
-const pickName=(b,k)=>({A:"Back "+b.A,B:"Back "+b.B,over:"Over "+b.total,under:"Under "+b.total,early:"First KO by round 5",sweep:"KO victory with both allies standing",comeback:"Team losing the first suit wins",quick:"Finish by round 5",upset:(b.house.p>=.5?b.B:b.A)+" wins outright",limbless:"One suit loses all four limbs",yes:"Blue hit that needed 9 or less",no:"No · Blue hit that needed 9 or less"})[k];
+const pickName=(b,k)=>({A:"Back "+b.A,B:"Back "+b.B,over:"Over "+b.total,under:"Under "+b.total,early:"First KO by round 5",sweep:"KO victory with both allies standing",comeback:"Team losing the first SLAB wins",quick:"Finish by round 5",upset:(b.house.p>=.5?b.B:b.A)+" wins outright",limbless:"One SLAB loses all four limbs",yes:"Blue hit that needed 9 or less",no:"No · Blue hit that needed 9 or less"})[k];
 let addProp=false, slips=[], paid=[];
 const markets=[{name:"Moneyline",keys:["A","B"]},{name:"Rounds",keys:["over","under"]}];
 const stakes=[10,25,50,100];
@@ -22054,7 +22054,7 @@ function showStage(k){ clearHolo(); stage=k; elapsed=0; prev=0;
   $("betNext").classList.toggle("hidden",!["bettor","pilots","exam"].includes(k));
   $("betNext").disabled=false;
   $("betExit").classList.toggle("hidden", k==="bell");
-  $("betStep").textContent=({bettor:"Bettor "+(iBettor+1)+" / 5",pilots:"Pilot briefing",exam:"Examine the suits",wager:"Place your bet"})[k]||"";
+  $("betStep").textContent=({bettor:"Bettor "+(iBettor+1)+" / 5",pilots:"Pilot briefing",exam:"Examine the SLABs",wager:"Place your bet"})[k]||"";
   const paired=bout?.doubles&&k==="exam";
   $("betNext").textContent=paired&&!lane?"Back lane ›":"Next ›";
   if(paired)$("betStep").textContent+=lane?" · Elevated back":" · Front";
@@ -22377,7 +22377,7 @@ function inspectionReadout(u){
     const damaged=u.hp[loc]<u.max[loc];
     return `<span class="${damaged?"betLoss":""}">${loc.toUpperCase()} ${u.hp[loc]}/${u.max[loc]}</span>`;
   });
-  return `<div class="betScan"><b>ON SUIT</b> ${mounts.join(" · ")}<div>${limbs.join(" · ")}</div></div>`;
+  return `<div class="betScan"><b>ON SLAB</b> ${mounts.join(" · ")}<div>${limbs.join(" · ")}</div></div>`;
 }
 function showExam(row=0){
   lane=row;

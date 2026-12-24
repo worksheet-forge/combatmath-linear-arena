@@ -772,29 +772,29 @@
    "tier": "mobile"
   },
   "data/units/Lark-II.desktop.js": {
-   "bytes": 1305999,
-   "md5": "ffc35edfee9130240b0ddb092b589ddd",
+   "bytes": 1334758,
+   "md5": "8516b1c245bbd65fd79a54669e08aeae",
    "kind": "h3d",
    "name": "Lark II",
    "tier": "desktop"
   },
   "data/units/Lark-II.mobile.js": {
-   "bytes": 470981,
-   "md5": "929cbf23a0de169b6bedc19eeab1d961",
+   "bytes": 480196,
+   "md5": "f60ce50fb8401ea54fcbad183e12eb74",
    "kind": "h3d",
    "name": "Lark II",
    "tier": "mobile"
   },
   "data/units/Lark-III.desktop.js": {
-   "bytes": 1337726,
-   "md5": "f91d65b837c6a9de879c6a3eb180fb8f",
+   "bytes": 1358669,
+   "md5": "b08d3175622c7fc29940297855656088",
    "kind": "h3d",
    "name": "Lark III",
    "tier": "desktop"
   },
   "data/units/Lark-III.mobile.js": {
-   "bytes": 495189,
-   "md5": "ad4c816ae0869f5e3758bcb4d54b1574",
+   "bytes": 503639,
+   "md5": "1d54d4a0944950c5936ac52680acde8f",
    "kind": "h3d",
    "name": "Lark III",
    "tier": "mobile"
@@ -884,29 +884,29 @@
    "tier": "mobile"
   },
   "data/units/P_Lark-II.desktop.js": {
-   "bytes": 988384,
-   "md5": "51eac54920969aa28f70e75c8742dfee",
+   "bytes": 1040900,
+   "md5": "7539223e3d3990de38de7dda55ee3682",
    "kind": "h3d",
    "name": "P_Lark II",
    "tier": "desktop"
   },
   "data/units/P_Lark-II.mobile.js": {
-   "bytes": 411632,
-   "md5": "46742afabba613a960e87136bf1aee4d",
+   "bytes": 422250,
+   "md5": "ad5f9794dd2685069ea50a2997b59727",
    "kind": "h3d",
    "name": "P_Lark II",
    "tier": "mobile"
   },
   "data/units/P_Lark-III.desktop.js": {
-   "bytes": 988296,
-   "md5": "3065b9b2370e58e0f986007aedab2dd8",
+   "bytes": 1041096,
+   "md5": "534dee1ee06dea28b56c4db8373300be",
    "kind": "h3d",
    "name": "P_Lark III",
    "tier": "desktop"
   },
   "data/units/P_Lark-III.mobile.js": {
-   "bytes": 411796,
-   "md5": "996a2f3feb57ee4bfcfd848a678c9dc7",
+   "bytes": 422418,
+   "md5": "c95be58a7b631dde50d90fd2b9016b4a",
    "kind": "h3d",
    "name": "P_Lark III",
    "tier": "mobile"

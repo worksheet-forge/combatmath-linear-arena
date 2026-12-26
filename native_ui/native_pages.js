@@ -4898,11 +4898,13 @@ for (const [n, C] of Object.entries(CLASSES)) for (const m of ["la","ra","back",
   if (m==="bk2" && !C.custom && (C.pts ?? 99) < DUAL_BACK.minPts) console.error(`${n}: the dual back adaptor needs a 16+ pt suit`); }
 
 // ---------- dice math ----------
-const P2 = tn => { let n=0; for (let a=1;a<=6;a++) for (let b=1;b<=6;b++){ const t=a+b; if (t!==2 && (t===12 || t>=tn)) n++; } return n/36; };
+// Dao 2026-12-26: "Shots on wrecks should be auto hit". A wreck's DEF is AUTO: no dice, no miss (melee too). Far below any real sum, where a natural 2 still misses.
+const AUTO = -99, isAuto = tn => tn < -50;
+const P2 = tn => { if (isAuto(tn)) return 1; let n=0; for (let a=1;a<=6;a++) for (let b=1;b<=6;b++){ const t=a+b; if (t!==2 && (t===12 || t>=tn)) n++; } return n/36; };
 const roll2 = d6 => { const a = d6(), b = d6(); return { a, b, t:a+b }; };
-const hits = (r, tn) => r.t !== 2 && (r.t === 12 || r.t >= tn);   // natural 2 fails, natural 12 hits
+const hits = (r, tn) => isAuto(tn) || r.t !== 2 && (r.t === 12 || r.t >= tn);   // natural 2 fails, natural 12 hits
 // DEF of shot s (0 = first) of a weapon whose first shot needs tn. Dao 2026-12-23: Scattergun pellets after the first are at -1 ATK
-const shotTn = (W, tn, s) => s && W && W.extra ? Math.min(TN_CAP, tn + W.extra) : tn;
+const shotTn = (W, tn, s) => s && W && W.extra && !isAuto(tn) ? Math.min(TN_CAP, tn + W.extra) : tn;
 const tnOf = (parts, cap = TN_CAP) => Math.min(cap, parts.reduce((s, p) => s + p[1], 0));
 
 // ---------- weapons ----------
@@ -4975,7 +4977,7 @@ function pilotRoll(u, d6){   // the attack roll: a + b are the two dice that cou
 }
 const oddsCache = new Map();
 function diceOdds(n, tn){   // chance to hit DEF tn with n extra dice; same natural 2 / natural 12 rule
-  if (!n) return P2(tn); const key = n + ":" + tn; if (oddsCache.has(key)) return oddsCache.get(key);
+  if (!n || isAuto(tn)) return P2(tn); const key = n + ":" + tn; if (oddsCache.has(key)) return oddsCache.get(key);
   const k = 2 + Math.abs(n); let hit = 0; const all = 6 ** k;
   for (let i = 0; i < all; i++){ const d = []; for (let j = 0, x = i; j < k; j++, x = Math.floor(x/6)) d.push(1 + x % 6); d.sort((x, y) => x - y);
     const [a, b] = n > 0 ? d.slice(-2) : d; if (hits({ t:a+b }, tn)) hit++; }
@@ -4984,7 +4986,7 @@ function diceOdds(n, tn){   // chance to hit DEF tn with n extra dice; same natu
 const pilotP = (u, tn) => diceOdds(pilotMods(u).dice, tn);
 // AI movement planning (Dao 2026-12-20): true odds rescaled to the 2d6 average over DEF 7-12, so an Ace doesn't turn timid or reckless
 const kCache = new Map();
-function pilotPlanP(u, tn){ const n = pilotMods(u).dice; if (!n) return P2(tn);
+function pilotPlanP(u, tn){ const n = pilotMods(u).dice; if (!n || isAuto(tn)) return P2(tn);
   if (!kCache.has(n)){ let a = 0, s = 0; for (let t = 7; t <= 12; t++){ a += diceOdds(n, t); s += P2(t); } kCache.set(n, s/a); } return kCache.get(n) * diceOdds(n, tn); }
 
 // ---------- target numbers ----------
@@ -5002,6 +5004,7 @@ const missileMove = (code, act, moved) => MISSILES.includes(code) ? Math.max(0, 
 // Range, arc, cover and movement penalties stay as they are. The engine finds the spotter and passes f.spotted.
 const MISSILE_SPOT = 1, isMissile = code => MISSILES.includes(code);
 function rangedParts(u, f){
+  if (f.wreck) return [["base", BASE_TN], ["wreck", AUTO]];
   const parts = [["base", BASE_TN]];
   if (f.band) parts.push([f.band===1 ? "medium range" : "long range", f.band]);
   evParts(parts, f);
@@ -5013,17 +5016,16 @@ function rangedParts(u, f){
   if (f.spotted) parts.push(["missiles by ally spotting", MISSILE_SPOT]);
   if (f.lowPower) parts.push(["low power", 1]);
   if (f.noHead) parts.push([f.noHead === "none" ? "no sensor head" : "sensor loss", 2]);   // v2.29 (Dao): sensor head is optional; none fitted = same +2 DEF
-  if (f.wreck) parts.push(["wreck", -2]);
   if (f.highTarget) parts.push(["target on high ground", 1]);   // Dao 2026-12-14: target 2+ levels above the shooter
   if (f.code) parts.push(...pilotGunParts(u, f.code, f.band));
   return parts;
 }
 // Melee ignores low power and sensor loss on purpose (Dao, 2026-12-14: closeness). f: { ev, higher, wreck }
 function meleeParts(u, f){
+  if (f.wreck) return [["base", BASE_TN], ["wreck", AUTO]];
   const parts = [["base", BASE_TN]]; evParts(parts, f);
   const am = actionMod(u); if (am) parts.push([u.act, am]);
   if (f.higher) parts.push(["higher ground", -1]);
-  if (f.wreck) parts.push(["wreck", -2]);
   const mm = pilotMods(u).melee; if (mm) parts.push([`pilot's melee ${mm > 0 ? "mastery" : "weakness"}`, -mm]);
   return parts;
 }
@@ -5078,7 +5080,7 @@ function roundRecharge(u){ if (!u.wreck) u.strain = Math.max(0, u.strain - u.coo
 
 return { WEAPONS, WFOR, LOCS, LOCNAME, CLASSES, MAX_STRAIN, capOf, WCOST, DUAL_BACK, MOUNT_TYPE, HIT, SIDENAME,
   MOUNT_ARCS, BASE_TN, TN_CAP, RUN_TN, JUMP_EV, JUMP_STRAIN, HOLD_VENT, BLADE_BONUS, MELEE_DMG, LIMB_BONUS, LOW_POWER, LIMBS, OPP, DOWN,
-  P2, roll2, hits, tnOf, shotTn, NSHOTS, SHOTDMG, rangeBand, bladeCount, meleeDamage, PUNCH_EV, evasionFor, evasionOf, actionMod,
+  AUTO, isAuto, P2, roll2, hits, tnOf, shotTn, NSHOTS, SHOTDMG, rangeBand, bladeCount, meleeDamage, PUNCH_EV, evasionFor, evasionOf, actionMod,
   antiDrone, PILOT, PILOT_RANKS, pilotParse, pilotOK, pilotMods, pilotEv, pilotMp, pilotRun, pilotW, pilotDmg, pilotRoll, pilotP, pilotPlanP, diceOdds,
   rangedParts, missileMove, isMissile, MISSILE_SPOT, meleeParts, locFor, meleeLoc, bladeHit, bladeLimbOf, bladeLimb, bladeBody, coreLoc, wreckLoc, lowPowerAt, drawEnergy, holdRecharge, roundRecharge };
 })();
@@ -5406,6 +5408,7 @@ function pilotAttack(u,weapon){
   return p.atk+(p.mood??0)+(family===p.strong?1:family===p.weak?-1:0);
 }
 function pilotDefense(t,parts){
+  if(t.wreck)return;
   if(t.betPilot?.injured)parts.push(["target injured",-1]);
   if(t.betPilot?.exhausted)parts.push(["target exhausted",-1]);
 }
@@ -5422,7 +5425,7 @@ function weaponState(u, m, t, mem){
   if (!inArc(u, m, t)) return { W, ok:false, why:"not in its firing arc" };
   const parts = CMRules.rangedParts(u, { code:u.mounts[m], moved:u.stepped,   /* missiles get harder to aim after a long move (Dao 2026-12-23) */ band, ev: evasionOf(t), lowPower: u.lowAtStart, noHead: !u.inf && hp.head === 0 ? ((mem ? mem.max : u.max).head === 0 ? "none" : true) : false,   /* QC2 L1: no head fitted = "no sensor head" */ higher: laneOf(u) > laneOf(t), wreck: t.wreck });
   pilotDefense(t,parts);
-  if (u.betPilotDef) parts.push(["pilot's skill", u.betPilotDef]);
+  if (u.betPilotDef && !t.wreck) parts.push(["pilot's skill", u.betPilotDef]);
   return { W, ok:true, band, parts, atk:pilotAttack(u,u.mounts[m]), tn: CMRules.tnOf(parts, u.inf ? INF_TN_CAP : 12) };
 }
 function meleeState(u, t){
@@ -5435,7 +5438,7 @@ function meleeState(u, t){
   if ((u.fired||0) > 1) return { ok:false, why:"fired more than one weapon" };
   const parts = CMRules.meleeParts(u, { ev: evasionOf(t), wreck: t.wreck });   // line: no high-ground melee mod (open QC L1)
   pilotDefense(t,parts);
-  if (u.betPilotDef) parts.push(["pilot's skill", u.betPilotDef]);
+  if (u.betPilotDef && !t.wreck) parts.push(["pilot's skill", u.betPilotDef]);
   return { ok:true, atk:pilotAttack(u,"BL"), tn: CMRules.tnOf(parts), parts };   /* QC: capped at 12 like ranged fire (a 12 always hits, so outcomes are unchanged) */
 }
 // stack members that fire, best-armed first (working weapons among the chosen mounts)
@@ -5451,6 +5454,7 @@ const meleeLoc = (side, tgt) => tgt.inf || tgt.wreck ? CMRules.meleeLoc(tgt, d6)
 // included) or DEF (the target's side). Math unchanged: hit = roll >= 6 + all modifiers, capped at 12; natural 2 misses, natural 12 hits. Betting adds the pilot's ATK
 // to the roll. Tests and the betting worker run without CM_AD and leave the reasons out.
 function atkDef(r, tn, parts, bonus=0){
+  if (CMRules.isAuto(tn)) return "always hits a wreck: ";   // Dao 2026-12-26: "Shots on wrecks should be auto hit"
   const why = typeof CM_AD === "undefined" ? "" : CM_AD.line(parts), sg = n => (n > 0 ? "+" : "\u2212") + Math.abs(n);
   const nat = r.t === 2 && r.t+bonus >= tn ? " (natural 2 always misses)" : r.t === 12 && r.t+bonus < tn ? " (natural 12 always hits)" : "";
   return `rolls ${r.a}+${r.b}${bonus?sg(bonus):""}=${r.t+bonus} needs ${tn}+${why ? ` (${why})` : ""}${nat} `;

@@ -154,11 +154,13 @@ for (const [n, C] of Object.entries(CLASSES)) for (const m of ["la","ra","back",
   if (m==="bk2" && !C.custom && (C.pts ?? 99) < DUAL_BACK.minPts) console.error(`${n}: the dual back adaptor needs a 16+ pt suit`); }
 
 // ---------- dice math ----------
-const P2 = tn => { let n=0; for (let a=1;a<=6;a++) for (let b=1;b<=6;b++){ const t=a+b; if (t!==2 && (t===12 || t>=tn)) n++; } return n/36; };
+// Dao 2026-12-26: "Shots on wrecks should be auto hit". A wreck's DEF is AUTO: no dice, no miss (melee too). Far below any real sum, where a natural 2 still misses.
+const AUTO = -99, isAuto = tn => tn < -50;
+const P2 = tn => { if (isAuto(tn)) return 1; let n=0; for (let a=1;a<=6;a++) for (let b=1;b<=6;b++){ const t=a+b; if (t!==2 && (t===12 || t>=tn)) n++; } return n/36; };
 const roll2 = d6 => { const a = d6(), b = d6(); return { a, b, t:a+b }; };
-const hits = (r, tn) => r.t !== 2 && (r.t === 12 || r.t >= tn);   // natural 2 fails, natural 12 hits
+const hits = (r, tn) => isAuto(tn) || r.t !== 2 && (r.t === 12 || r.t >= tn);   // natural 2 fails, natural 12 hits
 // DEF of shot s (0 = first) of a weapon whose first shot needs tn. Dao 2026-12-23: Scattergun pellets after the first are at -1 ATK
-const shotTn = (W, tn, s) => s && W && W.extra ? Math.min(TN_CAP, tn + W.extra) : tn;
+const shotTn = (W, tn, s) => s && W && W.extra && !isAuto(tn) ? Math.min(TN_CAP, tn + W.extra) : tn;
 const tnOf = (parts, cap = TN_CAP) => Math.min(cap, parts.reduce((s, p) => s + p[1], 0));
 
 // ---------- weapons ----------
@@ -231,7 +233,7 @@ function pilotRoll(u, d6){   // the attack roll: a + b are the two dice that cou
 }
 const oddsCache = new Map();
 function diceOdds(n, tn){   // chance to hit DEF tn with n extra dice; same natural 2 / natural 12 rule
-  if (!n) return P2(tn); const key = n + ":" + tn; if (oddsCache.has(key)) return oddsCache.get(key);
+  if (!n || isAuto(tn)) return P2(tn); const key = n + ":" + tn; if (oddsCache.has(key)) return oddsCache.get(key);
   const k = 2 + Math.abs(n); let hit = 0; const all = 6 ** k;
   for (let i = 0; i < all; i++){ const d = []; for (let j = 0, x = i; j < k; j++, x = Math.floor(x/6)) d.push(1 + x % 6); d.sort((x, y) => x - y);
     const [a, b] = n > 0 ? d.slice(-2) : d; if (hits({ t:a+b }, tn)) hit++; }
@@ -240,7 +242,7 @@ function diceOdds(n, tn){   // chance to hit DEF tn with n extra dice; same natu
 const pilotP = (u, tn) => diceOdds(pilotMods(u).dice, tn);
 // AI movement planning (Dao 2026-12-20): true odds rescaled to the 2d6 average over DEF 7-12, so an Ace doesn't turn timid or reckless
 const kCache = new Map();
-function pilotPlanP(u, tn){ const n = pilotMods(u).dice; if (!n) return P2(tn);
+function pilotPlanP(u, tn){ const n = pilotMods(u).dice; if (!n || isAuto(tn)) return P2(tn);
   if (!kCache.has(n)){ let a = 0, s = 0; for (let t = 7; t <= 12; t++){ a += diceOdds(n, t); s += P2(t); } kCache.set(n, s/a); } return kCache.get(n) * diceOdds(n, tn); }
 
 // ---------- target numbers ----------
@@ -258,6 +260,7 @@ const missileMove = (code, act, moved) => MISSILES.includes(code) ? Math.max(0, 
 // Range, arc, cover and movement penalties stay as they are. The engine finds the spotter and passes f.spotted.
 const MISSILE_SPOT = 1, isMissile = code => MISSILES.includes(code);
 function rangedParts(u, f){
+  if (f.wreck) return [["base", BASE_TN], ["wreck", AUTO]];
   const parts = [["base", BASE_TN]];
   if (f.band) parts.push([f.band===1 ? "medium range" : "long range", f.band]);
   evParts(parts, f);
@@ -269,17 +272,16 @@ function rangedParts(u, f){
   if (f.spotted) parts.push(["missiles by ally spotting", MISSILE_SPOT]);
   if (f.lowPower) parts.push(["low power", 1]);
   if (f.noHead) parts.push([f.noHead === "none" ? "no sensor head" : "sensor loss", 2]);   // v2.29 (Dao): sensor head is optional; none fitted = same +2 DEF
-  if (f.wreck) parts.push(["wreck", -2]);
   if (f.highTarget) parts.push(["target on high ground", 1]);   // Dao 2026-12-14: target 2+ levels above the shooter
   if (f.code) parts.push(...pilotGunParts(u, f.code, f.band)); if (f.mount) parts.push(...CM_GRADE.parts(u, f.mount));
   return parts;
 }
 // Melee ignores low power and sensor loss on purpose (Dao, 2026-12-14: closeness). f: { ev, higher, wreck }
 function meleeParts(u, f){
+  if (f.wreck) return [["base", BASE_TN], ["wreck", AUTO]];
   const parts = [["base", BASE_TN]]; evParts(parts, f);
   const am = actionMod(u); if (am) parts.push([u.act, am]);
   if (f.higher) parts.push(["higher ground", -1]);
-  if (f.wreck) parts.push(["wreck", -2]);
   const mm = pilotMods(u).melee; if (mm) parts.push([`pilot's melee ${mm > 0 ? "mastery" : "weakness"}`, -mm]);
   return parts;
 }
@@ -334,7 +336,7 @@ function roundRecharge(u){ if (!u.wreck) u.strain = Math.max(0, u.strain - u.coo
 
 return { WEAPONS, WFOR, LOCS, LOCNAME, CLASSES, MAX_STRAIN, capOf, WCOST, DUAL_BACK, MOUNT_TYPE, HIT, SIDENAME,
   MOUNT_ARCS, BASE_TN, TN_CAP, RUN_TN, JUMP_EV, JUMP_STRAIN, HOLD_VENT, BLADE_BONUS, MELEE_DMG, LIMB_BONUS, LOW_POWER, LIMBS, OPP, DOWN,
-  P2, roll2, hits, tnOf, shotTn, NSHOTS, SHOTDMG, rangeBand, bladeCount, meleeDamage, PUNCH_EV, evasionFor, evasionOf, actionMod,
+  AUTO, isAuto, P2, roll2, hits, tnOf, shotTn, NSHOTS, SHOTDMG, rangeBand, bladeCount, meleeDamage, PUNCH_EV, evasionFor, evasionOf, actionMod,
   antiDrone, PILOT, PILOT_RANKS, pilotParse, pilotOK, pilotMods, pilotEv, pilotMp, pilotRun, pilotW, pilotDmg, pilotRoll, pilotP, pilotPlanP, diceOdds,
   rangedParts, missileMove, isMissile, MISSILE_SPOT, meleeParts, locFor, meleeLoc, bladeHit, bladeLimbOf, bladeLimb, bladeBody, coreLoc, wreckLoc, lowPowerAt, drawEnergy, holdRecharge, roundRecharge };
 })();
@@ -925,14 +927,14 @@ function fire(){
     let landed = 0;   // v3.31: hits of this weapon so far (Precision counts the first)
     for (let s=0; s<shots; s++){
       if (!units.includes(tgt)) break;
-      const tn = CMRules.shotTn(ws.W, ws.tn, s), r = atkRoll(u), hit = hits(r, tn);
-      const line = `${u.id} ${ws.W.name}${shots>1?` ${ws.W.pellets ? "pellet" : ws.W.flame ? "burst" : ws.W.tankGun ? "shot" : "missile"} ${s+1}`:""} vs ${tgt.id}: ${atkTxt(r)} needs ${tn}+ `;
-      const shot = { cmIndex:s, type: ws.W.shots && !ws.W.pellets && !ws.W.flame && !ws.W.tankGun ? "missile" : "fire", from:u.id, to:tgt.id, weapon:ws.W.name, mount:ws.mount, hit, pellet: ws.W.pellets ? s : undefined, atk:r.t, def:tn }; statShot(u.id, hit);
+      const auto = !!tgt.wreck, tn = auto ? CMRules.AUTO : CMRules.shotTn(ws.W, ws.tn, s), r = auto ? null : atkRoll(u), hit = auto || hits(r, tn);   // Dao 2026-12-26: a wreck is always hit, no roll; also by the rest of the volley that wrecked it
+      const line = `${u.id} ${ws.W.name}${shots>1?` ${ws.W.pellets ? "pellet" : ws.W.flame ? "burst" : ws.W.tankGun ? "shot" : "missile"} ${s+1}`:""} vs ${tgt.id}: ${auto ? "always hits a wreck, " : `${atkTxt(r)} needs ${tn}+ `}`;
+      const shot = { cmIndex:s, type: ws.W.shots && !ws.W.pellets && !ws.W.flame && !ws.W.tankGun ? "missile" : "fire", from:u.id, to:tgt.id, weapon:ws.W.name, mount:ws.mount, hit, pellet: ws.W.pellets ? s : undefined, atk: r ? r.t : undefined, def: r ? tn : undefined }; if (!auto) statShot(u.id, hit);
       if (!hit){ cmRoll(shot, "miss", s); log(line + `<span class="miss">miss</span>`); continue; }
       const pd = CMRules.pilotDmg(u, ws.W.dmg + CM_GRADE.first(u, ws.mount, ws.W, landed), landed++, (ws.W.shots || 1) > 1);
-      if (!pd){ cmRoll(shot, "empty", s); log(line + `<span class="miss">glancing hit (Precision -1): no damage</span>`); continue; }
+      if (!pd){ cmRoll(shot, auto ? "absorb" : "empty", s); log(line + `<span class="miss">glancing hit (Precision -1): no damage</span>`); continue; }
       const L = tgt.inf ? { loc:"pool", txt:"squad" } : ws.melee ? meleeLoc(side, tgt) : locFor(side, tgt);
-      if (ws.legCover && !tgt.inf && (L.loc==="ll" || L.loc==="rl")){ cmRoll(shot, "cover", s); log(line + `<span class="miss">hit the ${LOCN(tgt, L.loc).toLowerCase()}, but the legs are behind cover (${L.txt}): miss</span>`); continue; }
+      if (ws.legCover && !auto && !tgt.inf && (L.loc==="ll" || L.loc==="rl")){ cmRoll(shot, "cover", s); log(line + `<span class="miss">hit the ${LOCN(tgt, L.loc).toLowerCase()}, but the legs are behind cover (${L.txt}): miss</span>`); continue; }
       if (!tgt.wreck && tgt.hp[L.loc] === 0){ cmRoll(shot, "empty", s); log(line + `<span class="miss">hit ${tgt.max[L.loc] === 0 ? "where no" : "the already destroyed"} ${LOCN(tgt, L.loc).toLowerCase()} ${tgt.max[L.loc] === 0 ? "is fitted" : ""} (${L.txt}): no effect</span>`); continue; }   // v2.29 (Dao): parts may be left off a build (head, arms); hits there miss
       log(line + `<span class="hit">hit</span> ${SIDENAME[side]}, ${LOCN(tgt, L.loc)} for ${pd} (${L.txt})`);
       damage(tgt, L.loc, tkDmg(tgt, side, pd, ws.W, L.loc), undefined, shot);
@@ -1003,9 +1005,10 @@ function melee(){
   // v0.97 (Dao): the weapon fires first, then the melee roll (sounds follow the same order)
   if (guns.length === 1){ fireSel = new Set(guns); fire(); if (!units.includes(tgt) || active !== u || (pair && (winner || tgt.wreck || u.wreck))){ u.meleed = "melee"; u.attacked = true; changed(); return; } }
   const side = hitSide(u, tgt), swing = pair ? planned : u.fired ? [] : selBlades(u), gb = CM_GRADE.hit(u, swing, ms), dmg = CMRules.pilotDmg(u, (pair ? CMRules.meleeDamage(1) : meleeDmg(u)) + gb.more, 0, false), r = atkRoll(u);
-  const line = `${u.id} Melee vs ${tgt.id}: ${atkTxt(r)} needs ${gb.tn}+${swing.length && gb.tn !== gb.bodyTn ? ` for the limb, ${gb.bodyTn}+ for the body` : ""} `; const shot = { type:"melee", from:u.id, to:tgt.id, hit:hits(r, gb.tn), atk:r.t, def:gb.tn, blades: pair ? planned : u.fired ? [] : selBlades(u) };
+  const line = tgt.wreck ? `${u.id} Melee vs ${tgt.id}: always hits a wreck, ` : `${u.id} Melee vs ${tgt.id}: ${atkTxt(r)} needs ${gb.tn}+${swing.length && gb.tn !== gb.bodyTn ? ` for the limb, ${gb.bodyTn}+ for the body` : ""} `; const shot = { type:"melee", from:u.id, to:tgt.id, hit:hits(r, gb.tn), atk:r.t, def:gb.tn, blades: pair ? planned : u.fired ? [] : selBlades(u) };
+  if (tgt.wreck) shot.atk = shot.def = undefined;   // Dao 2026-12-26: a wreck's DEF is CMRules.AUTO, so every roll hits and none is shown
   if (!shot.hit) cmRoll(shot, "miss");   // step 3: which Blades swing
-  statShot(u.id, hits(r, gb.tn));
+  if (!tgt.wreck) statShot(u.id, hits(r, gb.tn));
   if (hits(r, gb.tn)){
     // Dao 2026-12-25: a Blade hit on a suit is two hits, limb and body (CMRules.bladeHit). Tanks, infantry and wrecks take it as one, as before.
     if (shot.blades.length && !TKC(tgt) && !tgt.inf && !tgt.wreck){
@@ -1225,11 +1228,12 @@ function zocCheck(u, path){
     for (const x of units.filter(x => x.team!==u.team && !x.wreck && x.summoned !== round)){
       if (hexDist(a,x)!==1 || hexDist(b,x)!==1) continue;
       const best = zocGun(x, u); if (!best) continue;
-      const pev = CMRules.pilotEv(u, legs(u)), ev = (legs(u)===0?-2:legs(u)===1?-1:0) + evasionFor(steps) - ((!u.wreck && TKC(u)?.size) || 0) + pev;   // v2.73 (QC3 L2): big-target tanks
+      const pev = CMRules.pilotEv(u, legs(u)), punched = punchedOf(u);
+      const ev = (legs(u)===0?-2:legs(u)===1?-1:0) + evasionFor(steps) - ((!u.wreck && TKC(u)?.size) || 0) + pev - punched;   // v2.73 (QC3 L2): big-target tanks
       // v2.38 (QC2 L1): the ZoC shot's DEF uses the shared rules parts and the 12 cap (range, Evasion, woods, height, low power,
       // sensor), like any other shot; the shooter's own action is left out because the shot comes outside its activation.
       const Lz = los(x, { q:b.q, r:b.r }), ex = tile(x.q, x.r).elev, eb = tile(b.q, b.r).elev;
-      const tn = CMRules.tnOf(CMRules.rangedParts(Object.assign({}, x, { act:null, running:false }), { code:best.code, mount:best.mount, band:best.band, ev, pev, obscure:Lz.obscure, hull:Lz.hull, higher: ex > eb,
+      const tn = CMRules.tnOf(CMRules.rangedParts(Object.assign({}, x, { act:null, running:false }), { code:best.code, mount:best.mount, band:best.band, ev, pev, punched, obscure:Lz.obscure, hull:Lz.hull, higher: ex > eb,
         lowPower: x.strainedAtStart, noHead: x.hp.head === 0 ? (x.max.head === 0 ? "none" : true) : false, highTarget: eb - ex >= 2 }));
       const side = hitSide(x, {q:b.q, r:b.r, f:b.f}); const shots = NSHOTS(best.W, best.band);
       rolled();   // v2.16 (QC H2), whole activation too since v4.12: ZoC rolls dice, so neither the step nor the move can be taken back (no free re-roll, no healing)
@@ -1914,7 +1918,7 @@ function attackInfo(u, tgt, sel){
     const used = !!u.fired || !!u.meleeBlades || (u.firedMounts||[]).includes(m);
     const ok = !!(ws && ws.ok && !used), on = ok && sel.has(m);
     if (on && !W.melee) draw += W.strain || 0;
-    const tnX = ws && ws.ok && !ws.melee && ws.W.extra && NSHOTS(ws.W, ws.band) > 1 ? CMRules.shotTn(ws.W, ws.tn, 1) : null;   // v3.63: Scattergun pellets after the first
+    const tnX = ws && ws.ok && !ws.melee && ws.W.extra && NSHOTS(ws.W, ws.band) > 1 && !CMRules.isAuto(ws.tn) ? CMRules.shotTn(ws.W, ws.tn, 1) : null;   // v3.63: Scattergun pellets after the first
     out[m] = { code, name:W.name, weight:W.wt, lost, ok, on, why: lost ? "arm destroyed" : ws && !ws.ok ? ws.why : used && tgt ? "already used" : "",
       band: ws && ws.ok ? ws.band : null, melee: !!(ws && ws.melee), tn: ws && ws.ok ? ws.tn : null, pct: ws && ws.ok ? Math.round(CMRules.pilotP(u, ws.tn)*100) : null, tnX, pctX: tnX != null ? Math.round(CMRules.pilotP(u, tnX)*100) : null,
       parts: ws && ws.ok ? ws.parts.slice(1) : null, dmg: (ws && ws.W || W).dmg, shots: NSHOTS(ws && ws.W || W, ws && ws.ok ? ws.band : 0), pellets: W.pellets || null, draw: W.strain || 0, bands: CM_GRADE.w(u, m, CMRules.pilotW(u, W)).bands || null, ammo: W.ammo ? (u.ammo[m] ?? null) : null };
@@ -2010,7 +2014,13 @@ const Engine = {
             let steps = 0; for (let j=1;j<path.length;j++){ const a = path[j-1], b = path[j]; if (a.q===b.q && a.r===b.r) continue; steps++;
               if (!re.jump) zoc += units.filter(x => hexDist(a,x)===1 && hexDist(b,x)===1 && zocGun(x, u)).length; }
             if (re.jump) steps = hexDist(path[0], end);
-            u.q = end.q; u.r = end.r; u.f = end.f; ev = evasionAfter(u0, (u0.stepped||0) + steps, re.jump); } }
+            // Project finishMove and the first sprint charge on the preview clone. Do not emit damage, logs or rolls.
+            u.q = end.q; u.r = end.r; u.f = end.f; u.left -= end.cost; u.stepped = (u0.stepped || 0) + steps;
+            if (!end.min && u.act === "advance" && !u.running && u.budget - u.left > u.walk) {
+              u.running = true;
+              if (!u.inf) CMRules.drawEnergy(u, 1);
+            }
+            ev = evasionAfter(u0, u.stepped, re.jump); } }
         const tgt = o.targetId ? clone.find(x => x.id === o.targetId) : null;
         const info = attackInfo(u, tgt, new Set(o.mounts || [...fireSel]));
         return { ...info, evasion: ev, zocShots: zoc };
@@ -4652,7 +4662,25 @@ globalThis.GARAGE = (() => {
   const listed = n => n === "*" || n === "" || !!CMRules.CLASSES[n] || !!savedOf(n);
   function ready(t) { const ok = l => Array.isArray(l) && l.length === 4 && l.every(n => typeof n === "string"), was = t && ok(t.A) && ok(t.B) && Array.isArray(t.who) && /^[AB][0-3]$/.test(t.at) && MAPS.some(m => m[0] === t.map) ? t : { map:"skirmish", who:[0, 1], at:"B0", A:["*", "", "", ""], B:[any(), "", "", ""] };
     for (const k of ["A", "B"]) was[k] = was[k].map(n => listed(n) ? n : ""); return S.trial = was; }
-  function trial() { const T = S.trial, classes = {}, name = n => { const d = n === "*" ? whole() : savedOf(n); if (!d) return n; if (known(d.name)) d.name = "MY " + d.name.toUpperCase(); classes[d.name] ||= klass(d); return d.name; };
+  function trial() {
+    const T = S.trial, classes = {};
+    // A trial may compare the current edit with the saved suit of the same name.
+    // Reserve one roster key for the edit without renaming either original.
+    const name = n => {
+      const d = n === "*" ? whole() : savedOf(n);
+      if (!d) return n;
+      const base = known(d.name) ? "MY " + d.name.toUpperCase() : d.name;
+      let key = base;
+      const saved = n === "*" && (T.A.includes(base) || T.B.includes(base)) && savedOf(base);
+      if (saved && JSON.stringify(klass(saved)) !== JSON.stringify(klass(d))) {
+        for (let i = 1; ; i++) {
+          key = base + " T" + i;
+          if (!known(key) && !savedOf(key)) break;
+        }
+      }
+      classes[key] ||= klass(d);
+      return key;
+    };
     const [a, b] = ["A", "B"].map(t => T[t].filter(Boolean).map(name));
     return { act:"fight", fight:battle({ map:T.map, seed:1, luck:Math.floor(Math.random() * 1e6), roster:{ A:a, B:b }, pilots:{ A:a.map(() => null), B:b.map(() => null) }, classes }, { from:"garage", title:"TRIAL", computer:T.who.map(Boolean) }) }; }
   function tap(id) { const [a, b, e] = id.split(" "), Do = c => { G.do(c), done = ""; }; if (a !== "delete") sure = false;
@@ -8026,7 +8054,7 @@ globalThis.LASV = (() => {
   // ---- suits ----
   // Their pictures are cut from one frame of 1320 by 960 with the terrace behind; cutOf is the part of it that a cutout has.
   const cutOf = (n, t) => { const e = /^Talon/.test(look(n)) ? 0 : .08; return t === "B" ? [.30, .145, 1 - e, .93] : [e, .145, .70, .93]; }, look = n => L.CLASSES[n] && / I+$/.test(n) && !own(n) ? n : own(n) ? own(n).art : n, own = n => GARAGE.mine().find(s => s.name === n && !(/ I+$/.test(n) && BASE.has(n)));
-  const BASE = new Set(Object.keys(L.CLASSES)), known = n => n && (L.CLASSES[n] || own(n)), klass = n => (own(n) || {}).class || L.CLASSES[n], cut = (n, t) => "s_" + look(n).replace(/ /g, "") + (t === "B" ? "o" : "");
+  const BASE = new Set(Object.keys(L.CLASSES)), known = n => n && (BASE.has(n) || own(n)), klass = n => (own(n) || {}).class || L.CLASSES[n], cut = (n, t) => "s_" + look(n).replace(/ /g, "") + (t === "B" ? "o" : "");
   function clipped(name, x, y, w, h, X, Y, X1, Y1) { const a = Math.max(0, (X - x) / w), b = Math.max(0, (Y - y) / h), c = Math.min(1, (X1 - x) / w), d = Math.min(1, (Y1 - y) / h); if (c > a && d > b) push("a", name, x + a * w, y + b * h, (c - a) * w, (d - b) * h, WHITE, 1, a, b, c, d); }
   function scene(x, y, w, h, n, t, zoom = 1) {        // it on the terrace, filling a box
     const s = Math.max(w / 1320, h / 960) * zoom, W_ = 1320 * s, H_ = 960 * s, X = x + (w - W_) / 2, Y = y + (h - H_) * .55;
@@ -8043,7 +8071,9 @@ globalThis.LASV = (() => {
   let S = { v:1, card:null, season:null, run:null, speech:{ recent:[], count:0 }, mode:"card", pairs:false, spec:{ two:false, one:["Yeoman II", "Hoplite II"], more:["Yeoman II", "Hoplite II", "Arbalest II", "Lark II"] } };
   let step = "lobby", bout = null, CARD = [], turn = 0, spent = 0, clock = 0, bets = null, spy = null, F = null, slot = 1, tab = 0, leaf = 0, sure = "";
   // A ready-made SLAB that came with another weapon than its papers say shows it: finding that is what the look is for.
-  const swapped = u => !["la", "ra", "back", "bk2"].every(m => (u.mounts[m] || null) === (L.CLASSES[u.name].mounts[m] || null));
+  // One that came with another weapon, or with so much more or less armor that it wears another kit. as: what the app builds it from.
+  const kitOf = w => w >= 32 ? 3 : w >= 24 ? 2 : 1, as = u => PAGE.parts({ ...L.CLASSES[u.name], mounts:u.mounts, armorWeight:u.armorWeight });
+  const swapped = u => kitOf(u.armorWeight) !== kitOf(L.CLASSES[u.name].armorWeight) || !["la", "ra", "back", "bk2"].every(m => (u.mounts[m] || null) === (L.CLASSES[u.name].mounts[m] || null));
   const early = n => S.mode === "season" && !S.run.paid && !n.pending && !done(n) && n.balance >= DEBT;      // Alex takes the money as soon as it is there, as in the web
   const N = () => S.mode === "season" ? S.season : S.card, done = n => !n.pending && (n.index >= 5 || n.balance < LEAST), owes = () => S.mode === "season" && !S.run.paid;
   function night(balance, run, pairs) { return { seed:run ? BK.keyOf(run.seed, run.day, 512) % 36 ** 5 : seed5(), doubles:!!pairs, balance, opening:balance, index:0, records:[], version:L.RULES }; }
@@ -8061,7 +8091,7 @@ globalThis.LASV = (() => {
   const oddsNow = () => BK.prices(BK.flow(bout, Math.min(60, Math.floor(spent))).p, bout.house.over, bout.house.prop);
   const side = (b, t) => names(b, t).map(b.doubles ? short : x => x).join(" and "), who = (b, t) => names(b, t).map(short).join(" and ");
   const pickName = (b, k) => ({ A:who(b, "A"), B:who(b, "B"), over:`${Math.ceil(b.total)} rounds or more`, under:`${Math.floor(b.total)} rounds or fewer`, early:"First knockout by round 5", sweep:"Won with both standing", comeback:"First to lose a SLAB wins", quick:"Over by round 5", upset:who(b, b.offer?.dog || "B") + " wins, the outsider", limbless:"One loses all four limbs", yes:"Blue hit that needed 9 or less", no:"No Blue hit that needed 9 or less" })[k];
-  function slips() { const p = oddsNow(), out = ["who", "long"].filter(m => bets[m].pick).map(m => ({ pick:bets[m].pick, stake:bets[m].stake, odds:p[bets[m].pick] })); if (bets.prop) out.push({ ...bout.offer }); return out; }
+  function slips() { const p = oddsNow(), out = ["who", "long"].filter(m => bets[m].pick).map(m => ({ pick:bets[m].pick, stake:bets[m].stake, odds:p[bets[m].pick], rounded:true })); if (bets.prop) out.push({ ...bout.offer }); return out; }
   const cost = () => (bets.who.pick ? bets.who.stake : 0) + (bets.long.pick ? bets.long.stake : 0) + (bets.prop ? 50 : 0);
   // ---- steps of a bout ----
   const TIME = () => ({ tip:3, pilots:bout.doubles ? 20 : 10, look:bout.doubles ? 20 : 30, bet:bout.doubles ? 25 : 20 })[step] || 0;
@@ -8077,7 +8107,15 @@ globalThis.LASV = (() => {
     else if (step === "pilots") { if (bout.doubles && !turn) turn = 1, spent = 0, clock = Date.now(); else turn = 0, go("look"); }
     else if (step === "look") { if (bout.doubles && !spy.lane) spy = { on:0, lane:1, zoom:0, near:null }, spent = 0; else go("bet"); }
     else if (step === "bet") return lock(cost() > 0); }
-  function lock(place) { const n = N(), all = place ? slips() : [], sum = all.reduce((a, t) => a + t.stake, 0); if (sum > n.balance) return; n.balance -= sum, n.pending = { i:n.index, slips:all }; return ring(); }
+  function lock(place) {
+    // Several releases can be queued against the same button before the screen changes.
+    const n = N();
+    if (step !== "bet" || !n || n.pending || done(n)) return;
+    const all = place ? slips() : [], sum = all.reduce((a, t) => a + t.stake, 0);
+    if (sum > n.balance) return;
+    n.balance -= sum, n.pending = { i:n.index, slips:all };
+    return ring();
+  }
   function ring() { return start({ ...BK.config(bout, bout.actual, bout.seed) }, "bout"); }
   // The whole fight at once: what the pages need of it after every step.
   function start(cfg, from) {
@@ -8088,9 +8126,9 @@ globalThis.LASV = (() => {
     snap(); for (let i = 0; i < 3000 && !L.G.winner; i++) L.AI.step(), snap();
     const g = L.G; F = { cfg, from, snaps, seen:0, speed:F ? F.speed : 1, paused:false, over:false, g:{ winner:g.winner, round:g.round, bet:g.bet, result:g.result, units:g.units.map(u => ({ team:u.team, wreck:u.wreck })) }, start:g.start, stats:g.stats, score:{ A:L.dmgScore("A"), B:L.dmgScore("B") } };
     step = "fight"; return play(classes); }
-  // The ones of tonight's bout that came with another weapon: the fight shows them as they are, as the look page does.
-  const altered = () => F.from !== "bout" || !bout ? [] : bout.slots.filter(s => swapped(bout.realUnits[s]) && !own(bout[s]) && bout.slots.filter(x => bout[x] === bout[s]).length === 1).map(s => [bout[s], bout.realUnits[s].mounts]);
-  const play = classes => ({ act:"fight", fight:{ map:F.cfg.doubles ? "lasv2" : "lasv", line:F.cfg, more:`"classes":${JSON.stringify(F.classes = classes || F.classes)}`, seed:F.cfg.seed, A:F.cfg.A.filter(Boolean), B:F.cfg.B.filter(Boolean), art:Object.fromEntries([...Object.keys(F.classes).map(n => [n, own(n) ? own(n).art : "Hoplite II"]), ...altered().map(([n]) => [n, n])]), mounts:Object.fromEntries(altered()), parts:Object.fromEntries([...Object.keys(F.classes).map(n => [n, own(n) ? own(n).parts : null]), ...altered().map(([n, m]) => [n, PAGE.parts({ ...L.CLASSES[n], mounts:m })])]), names:[[], []], east:[false, true], computer:[true, true], from:"lasv", title:"THE LAS V", speed:F.speed } });
+  // The ones of tonight's bout that came altered: the fight shows them as they are, as the look page does.
+  const altered = () => F.from !== "bout" || !bout ? [] : bout.slots.filter(s => swapped(bout.realUnits[s]) && !own(bout[s]) && bout.slots.filter(x => bout[x] === bout[s]).length === 1).map(s => [bout[s], bout.realUnits[s]]);
+  const play = classes => ({ act:"fight", fight:{ map:F.cfg.doubles ? "lasv2" : "lasv", line:F.cfg, more:`"classes":${JSON.stringify(F.classes = classes || F.classes)}`, seed:F.cfg.seed, A:F.cfg.A.filter(Boolean), B:F.cfg.B.filter(Boolean), art:Object.fromEntries([...Object.keys(F.classes).map(n => [n, own(n) ? own(n).art : "Hoplite II"]), ...altered().map(([n]) => [n, n])]), mounts:Object.fromEntries(altered().map(([n, u]) => [n, u.mounts])), parts:Object.fromEntries([...Object.keys(F.classes).map(n => [n, own(n) ? own(n).parts : null]), ...altered().map(([n, u]) => [n, as(u)])]), names:[[], []], east:[false, true], computer:[true, true], from:"lasv", title:"THE LAS V", speed:F.speed } });
   // What a step's log comes to, in up to three short lines: who does what, what was fired, and what it did.
   function tell(log) {
     const g = L.G, name = id => { const u = g.units.find(x => x.id === id) || g.start?.find(x => x.id === id); return u ? called(u.name).replace(/^\d+ /, n => u.members ? L.alive(u) + " " : n) : id; };
@@ -8119,8 +8157,11 @@ globalThis.LASV = (() => {
 
   // The person asked for the outcome, after the fight or instead of the rest of it.
   function finish() {
+    if (step !== "fight") return;
     if (F.from !== "bout") { step = "won"; return; }
-    const n = N(), slipped = n.pending ? n.pending.slips : [], receipts = slipped.map(t => ({ ...BK.settle(F.g, t, bout.total), stake:t.stake, odds:t.odds, pick:t.pick, label:pickName(bout, t.pick) })), back_ = receipts.reduce((a, r) => a + r.returned, 0), net = receipts.reduce((a, r) => a + r.net, 0);
+    const n = N();
+    if (!n || !n.pending || n.pending.i !== n.index) return;
+    const slipped = n.pending.slips, receipts = slipped.map(t => ({ ...BK.settle(F.g, t, bout.total), stake:t.stake, odds:t.odds, pick:t.pick, label:pickName(bout, t.pick) })), back_ = receipts.reduce((a, r) => a + r.returned, 0), net = receipts.reduce((a, r) => a + r.net, 0);
     n.balance += back_, delete n.pending; const rec = { winner:F.g.winner, round:F.g.round, reason:F.g.result?.reason, net, receipts, A:who(bout, "A"), B:who(bout, "B"), a:side(bout, "A"), b:side(bout, "B") };
     n.records.push(rec), n.index++; if (S.mode === "season") { const r = S.run; r.bouts++, r.won += net > 0 ? 1 : 0, r.best = Math.max(r.best || 0, ...receipts.map(x => x.net)); if (n.balance < LEAST) r.nights = r.day; else if (n.index >= 5) r.nights = r.day; }
     step = "pay"; }
@@ -8147,7 +8188,7 @@ globalThis.LASV = (() => {
       if (n.index || n.pending) { if (!n.doubles || true) say(416, 146, 17, n.doubles ? "2 on 2" : "1 on 1", DIM, { al:1 }); } else choice(244, 134, 172, 46, [["pairs 0", "1 on 1"], ["pairs 1", "2 on 2"]], n.doubles ? 1 : 0, 15);
       let y = 200; CARD.forEach((b, i) => { const live = i === n.index, r = n.records[i], h = live ? 180 : 100; if (live) soft(24, y, 392, h, 26, GLOW, .45);
         if (live) { within(24, y, 392, h, () => push("h", 24, y, 392, h, 0x143c82, .92, 0x96320a, .92)), piece("sel", 24, y, 392, h, 14, 18, 0, 0xf0c27a, .5); } else pane(24, y, 392, h);
-        PAGE.dim(1, () => { const a = names(b, "A"), o = names(b, "B"), z = live ? 150 : 96;
+        if (!r || i >= (n.legacyRows || 0)) PAGE.dim(1, () => { const a = names(b, "A"), o = names(b, "B"), z = live ? 150 : 96;
           a.forEach((m, k) => small(m, "A", (live ? 38 : 34) + k * (live ? 44 : 30), y + (live ? 4 : 2) - (a.length > 1 ? k * 4 : 0), a.length > 1 ? z * .8 : z)), o.forEach((m, k) => small(m, "B", (live ? 402 : 406) - (a.length > 1 ? z * .8 : z) - k * (live ? 44 : 30), y + (live ? 4 : 2) - (a.length > 1 ? k * 4 : 0), a.length > 1 ? z * .8 : z)); });
         if (live) say(47, y + 146, 19, side(b, "A"), BLUE, { room:165 }), say(393, y + 146, 19, side(b, "B"), ORANGE, { al:1, room:165 });
         else if (r) say(220, y + 14, 17, r.winner === "tie" ? "A draw" : `${r[r.winner]} won`, r.winner === "tie" ? INK : team(r.winner), { al:.5, room:200 }), say(220, y + 38, 14, r.receipts.length ? "Your bets" : "No bet", DIM, { al:.5 }), say(220, y + 58, 21, r.receipts.length ? signed(r.net) : "0", r.net > 0 ? GOOD : r.net < 0 ? BAD : DIM, { al:.5 });
@@ -8177,7 +8218,7 @@ globalThis.LASV = (() => {
           let x = 35; for (const m of ["la", "back", "bk2", "ra"]) if (p.mounts[m]) x += tag(x, y + 286, 28, WC[p.mounts[m]] || CY, `${m === "back" && !p.mounts.bk2 ? "B" : PLACE[m]} ${SYM(p.mounts[m])} ${code(p.mounts[m])}`, `near ${j} ${m}`, near === m) + 7;
           if (!p.mounts.back) x += tag(x, y + 286, 28, DIM, "B -", `near ${j} back`, near === "back") + 7;
           tag(x, y + 286, 28, 0xffd23a, `${L.arenaPips(p) - 1} ARMOR`, `near ${j} armor`, near === "armor"); });
-        button(true, 24, 850, 392, 62, "next", bout.doubles && !spy.lane ? "The top line" : "Place your bet"); }, { sheet:"lasv", tick:200, hall:{ look:look(u.name), parts:own(u.name) ? own(u.name).parts : swapped(u) ? PAGE.parts({ ...L.CLASSES[u.name], mounts:u.mounts }) : null, east:0, orange:spy.on, at:[17, y + 1, 406, 326], zoom:spy.near && spy.near !== "armor" ? 3 : spy.zoom, near:spy.near && spy.near !== "armor" ? spy.near : "" } }); },
+        button(true, 24, 850, 392, 62, "next", bout.doubles && !spy.lane ? "The top line" : "Place your bet"); }, { sheet:"lasv", tick:200, hall:{ look:look(u.name), parts:own(u.name) ? own(u.name).parts : swapped(u) ? as(u) : null, hurt:Object.keys(u.hp).filter(l => u.hp[l] < u.max[l]), east:0, orange:spy.on, at:[17, y + 1, 406, 326], zoom:spy.near && spy.near !== "armor" ? 3 : spy.zoom, near:spy.near && spy.near !== "armor" ? spy.near : "" } }); },
     bet: () => page("v-bet", () => { back(0x10031c, .45), top(), bar(); const p = oddsNow(), n = N(), sum = cost(), h = bout.doubles ? 104 : 208;
       within(16, 132, 408, 208, () => { bout.slots.forEach((s, k) => scene(s[0] === "A" ? 16 : 220, 132 + (bout.doubles ? k < 2 ? 104 : 0 : 0), 204, h, bout[s], s[0], bout.doubles ? 1 : 1));
       push("t", 16, 250, 408, 60, 0x0e0218, 0, 0x0e0218, .94), push("b", 16, 310, 408, 30, 0x0e0218, .94), push("t", 219, 132, 2, 208, 0xf8dca0, 1, 0xb0742c, 1); }), piece("sel", 16, 132, 408, 208, 14, 18, 0, 0xf0c27a, .45);
@@ -8283,16 +8324,40 @@ globalThis.LASV = (() => {
     if (a === "slot") { if (!Q.two && tab && slot === +b) tab = 0; else slot = +b, tab = Math.max(1, tab); } if (a === "tab") tab = +b, leaf = 0; if (a === "leaf") leaf += +b; if (a === "take") l[slot] = rest || null;
     if (a === "surprise") { const t = TIERS[Math.floor(Math.random() * 3)], x = [...LINES]; for (let i = x.length - 1; i; i--) { const j = Math.floor(Math.random() * (i + 1)); [x[i], x[j]] = [x[j], x[i]]; } l.forEach((_, i) => { l[i] = `${x[i]} ${t}`; }); }
     if (a === "watch") { for (const i in l) if (l[i] && !known(l[i])) l[i] = "Hoplite II"; const len = 18 + 2 * Math.floor(Math.random() * 7); return start(Q.two ? { A:[l[0], l[2]], B:[l[1], l[3]], doubles:true, len, seed:seed5(), cap:20 } : { A:[l[0]], B:[l[1]], doubles:false, len, seed:seed5(), cap:20 }, "watch"); } }
+  // Spectator selections live longer than the garage entries they reference.
+  // Validate before roleOf() draws a seat, including after reloading a saved menu.
+  function repairSeats() {
+    for (const l of [S.spec.one, S.spec.more])
+      for (let i = 0; i < l.length; i++) if (l[i] && !known(l[i])) l[i] = "Hoplite II";
+  }
   function tomorrow() { const r = S.run, old = S.season; r.day++, S.season = night(old.balance, r, old.doubles), deal(), step = "card"; }
   return { tap, view:() => V[step](),
-    open() { if (step === "fight" || step === "won") step = F && F.from === "bout" ? "card" : "line"; else if (step !== "line") leave(); if (N()) deal(); if (!S.card) S.card = null; },
+    open() { repairSeats(); if (step === "fight" || step === "won") step = F && F.from === "bout" ? "card" : "line"; else if (step !== "line") leave(); if (N()) deal(); if (!S.card) S.card = null; },
     back() { if (step === "lobby") return { act:"title" }; if (step === "fight" && F.from === "bout") return tap("skip"); return tap(step === "fight" || step === "won" ? "line back" : "lobby"); },
     tick() { const t = Date.now(), d = Math.min(.6, (t - clock) / 1000); clock = t; if (TIME()) { spent += Math.max(0, d); if (spent >= TIME()) return next(); } },
     // From the app: so many steps of the fight have been shown.
     seen(n) { if (F && step === "fight") F.seen = Math.min(n, F.snaps.length - 1); },
     settle() { if (F && step === "fight") F.seen = F.snaps.length - 1, F.over = true; },
     widths(o) { W = { sign:o.sign || {}, lounge:o.lounge || {} }; },
-    get state() { return S; }, set state(o) { if (o && o.v === 1) { S = { ...S, ...o }; for (const k of ["card", "season"]) if (S[k] && S[k].version !== L.RULES) { if (S[k].pending) S[k].balance += S[k].pending.slips.reduce((a, t) => a + t.stake, 0), delete S[k].pending; if (S[k].index < 5) S[k] = k === "season" ? night(S[k].balance, S.run, S[k].doubles) : null; } if (N()) deal(); if (o.at) { step = "lobby"; } } } };
+    get state() { return S; },
+    set state(o) {
+      if (!o || o.v !== 1) return;
+      S = { ...S, ...o };
+      for (const k of ["card", "season"]) {
+        const n = S[k];
+        if (!n || n.version === L.RULES) continue;
+        // Changed offers invalidate outstanding wagers only. Receipts carry their original names.
+        if (n.pending) {
+          n.balance += n.pending.slips.reduce((a, t) => a + t.stake, 0);
+          delete n.pending;
+        }
+        n.version = L.RULES;
+        n.legacyRows = n.index;
+        delete n.topics;
+      }
+      if (N()) deal();
+      if (o.at) step = "lobby";
+    } };
 })();
 
 ;// The pages' calls, as src/ui/pages.cpp makes them. Each answers with the page to draw, and with what the app has to do or keep.

@@ -821,7 +821,7 @@ body:has(#battle.casinoFight:not(.hidden)) #bgc{display:none}
         <button class="btn hidden" id="betCashOut">CASH OUT DEBTS</button>
         <div class="betCardControls"><button class="btn hidden" id="betNextNight"></button><label>Format <select class="btn" id="betFormat"><option value="1">1v1 · Singles</option><option value="2">2v2 · Doubles</option></select></label><button class="btn" id="betSeason">Start season</button><button class="btn" id="betNewCard">New card</button><label>Replay card code <input id="betCodeInput" maxlength="5" autocomplete="off"></label><button class="btn" id="betLoadCode">Load</button></div><div id="betCodeError" role="alert"></div>
         <details><summary>Casino regulars · Records</summary><div id="betStandings"></div></details>
-        <p class="betFootnote">Arena game v4.17 · render d1dba0c6 · <span id="betRev"></span> · Fictional credits · Season starts at 250 cr. <span id="betTerms"></span> Loading a code starts a new card in the selected format.</p></div>
+        <p class="betFootnote">Arena game v4.18 · render 4ad98981 · <span id="betRev"></span> · Fictional credits · Season starts at 250 cr. <span id="betTerms"></span> Loading a code starts a new card in the selected format.</p></div>
     </section>
     <section data-sheet="bettor" class="betSheet hidden"><div class="betPanel betBettor" id="betBettor"></div><div id="betDots" class="betDots"></div></section>
     <section data-sheet="pilots" class="betSheet hidden"><div class="betTwo" id="betPilots"></div></section>
@@ -852,7 +852,7 @@ body:has(#battle.casinoFight:not(.hidden)) #bgc{display:none}
   <div id="banner" class="panel hidden"></div>
 </div>
 <!--GAME3D-->
-<script>window.CM_RENDER_VERSION = "d1dba0c6";</script>
+<script>window.CM_RENDER_VERSION = "4ad98981";</script>
 <script>
 // =================== CombatMath hex geometry (module split step 3, 2026-12-16) ===================
 // Hex grid math and the 2D view constants, shared by the board engine, the renderers (low2d, lowflat, lit2d, high3d),
@@ -14243,8 +14243,8 @@ function h3dFxRes(){
   H3D_FXR.mMat = keep(new THREE.MeshStandardMaterial({ color:0xd2cec0, roughness:0.52, metalness:0.35 }));
   H3D_FXR.streak = keep(new THREE.ConeGeometry(1, 1, 7, 1, false));
   H3D_FXR.hoop = keep(new THREE.RingGeometry(0.85, 1, 20));
-  H3D_FXR.rotor = keep(new THREE.RingGeometry(0.77, 1, 16, 1, 0, 5.24));
-  H3D_FXR.rotorMat = keep(new THREE.MeshBasicMaterial({ color:0x406eb3, side:THREE.DoubleSide }));
+
+
   H3D_FXR.casMat = keep(new THREE.MeshStandardMaterial({ color: 0xc9a043, roughness: 0.35, metalness: 0.9 }));
   H3D_FXR.frag = {}; H3D_FXR.ring = keep(new THREE.RingGeometry(0.8, 1, 40).rotateX(-Math.PI/2)); H3D_FXR.disc = keep(new THREE.CircleGeometry(1, 24).rotateX(-Math.PI/2));
   H3D_FXR.ok = true; return H3D_FXR;
@@ -14500,20 +14500,7 @@ function h3dFxFrame(scene, t){
       glow(b,[1,0.73,0.38],1-k,0.64);
       if (rich) mist(a,0xb5aea2,0.48*(1-k),0.46);
     }
-    if (f.kind === "rotorBreak"){
-      for (let j=0; j<f.count; j++){
-        const angle = j*(2*Math.PI/f.count) + 0.74, r = (0.45+age*(2.7+0.46*Math.cos(j*8)))*f.scale;
-        const m = new THREE.Mesh(R.rotor, R.rotorMat);
-        m.position.copy(f.p);
-        m.position.x += r*Math.cos(angle);
-        m.position.z += r*Math.sin(angle);
-        m.position.y += (0.66+Math.sin(3.7*j))*age-0.5*H3D_G*age*age;
-        if (m.position.y < f.ground) continue;
-        m.rotation.set(1.57+(j%2 ? 1 : -1)*age*13,angle+age*9,age*8);
-        m.scale.setScalar(f.scale*0.298*Math.min(1,5*(1-k)));
-        G.add(m);
-      }
-    }
+    if (f.kind === "debris"){ h3dDebrisSmoke(f, age, { streak, mist, rich }); continue; }
     if (f.kind === "casing"){ const p = f.p.clone().addScaledVector(f.v, age); p.y -= 0.5*H3D_G*age*age; const gy = h3dGround(p.x, p.z); if (p.y < gy) p.y = gy + 0.02;
       const m = new THREE.Mesh(R.cas, R.casMat); m.position.copy(p); m.rotation.set(age*20, age*13, 0); if (f.big) m.scale.setScalar(f.big); G.add(m); }
     if (f.kind === "flame"){ const a = !f.lick && f.src ? (h3dMuzzle(f.src.id, f.src.mount) || f.a) : f.a, L = a.distanceTo(f.b), life = f.lick ? 0.45 : 0.34; let lit = 0;
@@ -14891,7 +14878,7 @@ function h3dComposer(L){
 }
 /* ---------- drones (Dao 2026-12-18): Duct quadcopters from the Drone model. Several hover over a hex, props spin, red glowing lock-on arrows;
    a strike climbs over the target and fires its shaped charge straight down (top attack, the drone is spent); a drone that is shot bursts
-   into a shower of confetti-like fragments in the air. Drones come from S.drones or Engine.query.drones() (v2.58 engine). Events:
+   into their own parts in the air (drone_parts.js). Drones come from S.drones or Engine.query.drones() (v2.58 engine). Events:
    droneStrike {id, team, q, r, target, hit, loc} and droneShot {id (suit), mount, drone, q, r}. window.CM_H3D_DRONES is true while this
    renderer draws them (the 2D overlay ui/drone_ui.js can then skip its own glyphs, arrows and effects). ---------- */
 const H3D_DRONE = { s: 2.3, sB: 0.3, alt: 3.4, hz: 20, cap: 128 };   /* sB: East wedge size relative to s (the wedge model is already ~2 m span: "a pair of larger drones") */
@@ -15004,8 +14991,6 @@ function h3dDroneKit(){
     const pg = new THREE.PlaneGeometry(1, 1); pg.rotateX(-Math.PI/2);
     K.shadow = new THREE.InstancedMesh(pg, new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }), H3D_DRONE.cap*2);
     K.shadow.count = 0; K.shadow.frustumCulled = false; K.shadow.renderOrder = 1; K.g.add(K.shadow); }
-  { const pg = new THREE.PlaneGeometry(1, 0.62), m = new THREE.MeshStandardMaterial({ roughness: 0.55, metalness: 0.25, side: THREE.DoubleSide });   /* confetti: one instanced quad per fragment */
-    K.conf = new THREE.InstancedMesh(pg, m, 900); K.conf.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(900*3), 3); K.conf.count = 0; K.conf.frustumCulled = false; K.g.add(K.conf); }
   { const n = 40*40, g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(n*3), 3)); g.setIndex(new THREE.BufferAttribute(new Uint32Array(n*3), 1));   /* lock-on arrows */
     const mk = op => { const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xff2020, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false })); m.frustumCulled = false; m.renderOrder = 4; return m; };
     const g2 = g.clone(); K.arrow = mk(0.95); K.glow = mk(0.3); K.glow.geometry = g2; K.g.add(K.arrow, K.glow); }
@@ -15021,7 +15006,7 @@ function h3dDroneRec(D, id, team, q, r){
   const p = h3dDroneSlot(q, r, 0, 1); R = { id, team, p: p.clone(), a: p.clone(), b: p.clone(), t0: 0, dur: 0, ph: Math.random()*6.283, yaw: Math.random()*6.283, spin: Math.random()*6.283, tilt: 0 };
   D.recs.set(id, R); return R;
 }
-function h3dDroneState(){ return H3D.dr || (H3D.dr = { recs: new Map(), parts: [], n: 0, stag: { t: 0, k: 0 }, shotK: {} }); }
+function h3dDroneState(){ return H3D.dr || (H3D.dr = { recs: new Map(), n: 0, stag: { t: 0, k: 0 }, shotK: {} }); }
 function h3dDroneEvent(e){
   const D = h3dDroneState(), now = h3dNow();
   if (e.type === "droneStrike"){
@@ -15084,23 +15069,104 @@ function h3dDroneShotFx(R, S){
     h3dAdd({ kind:"tracer", a: a.clone(), b: b.clone().add(new THREE.Vector3((Math.random() - .5)*0.5, (Math.random() - .5)*0.5, (Math.random() - .5)*0.5)), dur: 0.14, delay: i*0.06, col:[1, 0.75, 0.35] }); }
   return 0.14;
 }
-function h3dRotorBreak(p, team){
-  // The East wedge has axial fans. Only shed annular housings for a quad.
-  const kit = H3D.drK?.teams?.[team];
-  if (!kit || kit.axis !== "y" || kit.hubs.length !== 4) return;
-  h3dAdd({ kind:"rotorBreak", p:p.clone(), ground:h3dGround(p.x,p.z), scale:kit.s,
-    count:H3D.q === "max" ? 4 : 2, dur:0.96 });
-}
-function h3dConfetti(p, team, n, spd = 1){   /* a burst of light flat fragments: they tumble, flutter and drift down, settle, then fade */
-  const D = h3dDroneState(), tc = H3D_TEAM[team] ? H3D_TEAM[team].rgb.map(v => v/255) : [0.5, 0.5, 0.5];
-  const pal = [[tc, 0.42], [[0.16, 0.17, 0.19], 0.22], [[0.86, 0.7, 0.12], 0.12], [[0.55, 0.56, 0.58], 0.12], [[0.62, 0.58, 0.36], 0.12]];
-  for (let i = 0; i < n; i++){
-    let r = Math.random(), col = pal[0][0]; for (const [c, w] of pal){ if (r < w){ col = c; break; } r -= w; }
-    const d = new THREE.Vector3(Math.random()*2 - 1, Math.random()*1.3 - 0.15, Math.random()*2 - 1).normalize();
-    D.parts.push({ p: p.clone(), v: d.multiplyScalar((3 + Math.random()*6)*spd), ax: new THREE.Vector3(Math.random() - .5, Math.random() - .5, Math.random() - .5).normalize(), ang: Math.random()*6.28,
-      w: 6 + Math.random()*14, s: 0.2 + Math.random()*0.26, col, t0: h3dNow(), ph: Math.random()*6.28, fl: 0.6 + Math.random()*1.2, rest: 0 });
+/* ---------- drones break into their own parts (Dao 2026-12-26 21:55Z: "more parts vs the confetti effect"; 22:15Z: no confetti on any drone).
+   h3dCutPieces cuts a drone's mesh into loose pieces once per model: ring sections, blades, struts, motors, body, charge.
+   h3dDebris throws them: they fly out, bounce once, lie on the ground and fade. All drones share one instanced mesh per piece, so a whole
+   swarm shot down at once costs few draw calls. ---------- */
+/* label(chunk, box of the connected part, middle of the triangle) names the piece a triangle belongs to: "kind:any:key" */
+function h3dCutPieces(model, chunks, key, label){
+  const all = h3dCutPieces.K || (h3dCutPieces.K = new WeakMap()), had = all.get(model); if (had && had[key]) return had[key];
+  const out = new Map(), v = new THREE.Vector3();
+  for (const c of chunks){
+    const P = c.geo.attributes.position, N = c.geo.attributes.normal, I = c.geo.index, nt = (I ? I.count : P.count)/3, at = k => I ? I.getX(k) : k, up = [], ids = new Map(), first = [], boxes = new Map();
+    const find = a => { while (up[a] !== a) a = up[a] = up[up[a]]; return a; };
+    const point = k => { const s = Math.round(P.getX(k)*2000) + "," + Math.round(P.getY(k)*2000) + "," + Math.round(P.getZ(k)*2000); if (!ids.has(s)){ ids.set(s, up.length); up.push(up.length); } return ids.get(s); };
+    for (let t = 0; t < nt; t++){ const a = point(at(3*t)); for (let j = 1; j < 3; j++) up[find(point(at(3*t + j)))] = find(a); first.push(a); }
+    for (let t = 0; t < nt; t++){ const r = find(first[t]); if (!boxes.has(r)) boxes.set(r, new THREE.Box3()); for (let j = 0; j < 3; j++) boxes.get(r).expandByPoint(v.fromBufferAttribute(P, at(3*t + j))); }
+    for (let t = 0; t < nt; t++){
+      const r = find(first[t]), mid = new THREE.Vector3(); for (let j = 0; j < 3; j++) mid.addScaledVector(v.fromBufferAttribute(P, at(3*t + j)), 1/3);
+      const id = label(c, boxes.get(r), mid, r); if (!out.has(id)) out.set(id, new Map());
+      const M = out.get(id); if (!M.has(c.mat)) M.set(c.mat, { p:[], n:[] }); const g = M.get(c.mat);
+      for (let j = 0; j < 3; j++){ const k = at(3*t + j); g.p.push(P.getX(k), P.getY(k), P.getZ(k)); if (N) g.n.push(N.getX(k), N.getY(k), N.getZ(k)); }
+    }
   }
-  if (D.parts.length > 880) D.parts.splice(0, D.parts.length - 880);
+  const res = [];
+  for (const [id, M] of out){
+    const b = new THREE.Box3(), sub = []; for (const g of M.values()) for (let k = 0; k < g.p.length; k += 3) b.expandByPoint(v.set(g.p[k], g.p[k + 1], g.p[k + 2]));
+    const c = b.getCenter(new THREE.Vector3());
+    for (const [mat, g] of M){ const q = new THREE.BufferGeometry(); q.setAttribute("position", new THREE.Float32BufferAttribute(g.p, 3)); if (g.n.length) q.setAttribute("normal", new THREE.Float32BufferAttribute(g.n, 3)); else q.computeVertexNormals(); q.translate(-c.x, -c.y, -c.z); q.userData.keep = true; sub.push({ geo:q, mat }); }
+    res.push({ kind:id.split(":")[0], c, sub });
+  }
+  all.set(model, { ...(had || {}), [key]:res }); return res;
+}
+/* which third (or half) of a ring a triangle is in */
+const h3dRingPart = (a, b, n) => Math.floor(((Math.atan2(a, b)/(2*Math.PI) + 1) % 1)*n);
+/* the two big drones: West quad (four ducts), East wedge (two ducts facing forward, body between them, wing tips) */
+function h3dDronePieces(team, n){
+  const K = h3dDroneKit(); if (!K) return null; const M = team === "B" ? K.MB : K.M;
+  if (M === K.M) return { model:M, scale:H3D_DRONE.s, list:h3dCutPieces(M, M.chunks, "quad" + n, (c, b, m) => {
+    const x = b.min.x + b.max.x, z = b.min.z + b.max.z, q = (x > 0 ? 2 : 0) + (z > 0 ? 1 : 0), w = b.max.x - b.min.x;
+    if (c.mat === "dprop") return "blade:" + q;
+    if (c.mat === "team" && w > 0.3) return "ring:" + q + ":" + h3dRingPart(m.z - Math.sign(z)*0.26, m.x - Math.sign(x)*0.26, n);
+    if (Math.abs(x) > 0.2 && Math.abs(z) > 0.2) return (b.max.y - b.min.y < 0.03 && w > 0.2 ? "strut:" : "motor:") + q;
+    return c.mat === "dcharge" || c.mat === "dwarn" ? "core:1" : "core:0"; }) };
+  return { model:M, scale:H3D_DRONE.s*H3D_DRONE.sB, list:h3dCutPieces(M, M.chunks, "wedge" + n, (c, b, m, r) => {
+    const x = (b.min.x + b.max.x)/2, z = (b.min.z + b.max.z)/2, s = z > 0 ? 1 : 0, h = b.max.y - b.min.y;
+    if (c.mat === "dprop" && b.max.x - b.min.x < 0.05) return "blade:" + s + ":" + r;
+    if (Math.abs(z) > 0.7) return "panel:" + s;
+    if (Math.abs(z) > 0.3 && h > 0.35) return "ring:" + s + ":" + h3dRingPart(m.y, m.z - Math.sign(z)*0.44, n);
+    if (Math.abs(z) > 0.17) return "motor:" + s;
+    return "core:" + ((b.max.x - b.min.x > 1 ? m.x : x) > 0.1 ? 0 : 1); }) };
+}
+/* outward speed, then upward speed (m/s) */
+const H3D_DEBRIS = { ring:[2.6, 4.6, 1.2, 4], panel:[2.4, 4.4, 1, 3.4], blade:[4, 7, 2, 5], strut:[2.5, 5, 0.5, 3], motor:[2.2, 4, 0.8, 3], core:[1.8, 2.8, 0.6, 1.8], shard:[3, 8, 0.5, 5.5] };
+/* o: list, scale, team, yaw of the drone, push = its own speed, turn = the side the heavy body falls to, delay */
+function h3dDebris(p, o){
+  const g = h3dAdd({ kind:"debris", p:p.clone(), list:o.list, scale:o.scale, team:o.team === "B" ? "B" : "A", yaw:o.yaw || 0, push:o.push || null, turn:o.turn ?? Math.random()*6.283, max:H3D.q === "max", dur:3.4, delay:o.delay || 0 });
+  return g;
+}
+/* Dao 22:28Z: "Add a puff of smoke at the drone explosion site for each", 22:29Z: "When they fire the EFP charges": a dark puff that opens fast, and lighter smoke that hangs and thins out. z = size of the drone (mini 1) */
+function h3dDronePuff(p, z, delay = 0){
+  const n = H3D.q === "max" ? 7 : 4;
+  h3dSmoke(p, n, 1.05*z, 1.9, delay + 0.03, 0.55, 0.9*z, 0x8f887d); h3dSmoke(p, n + 2, 0.8*z, 1.4, delay, 0.9, 0.4*z, 0x3a3531);
+}
+function h3dDroneBreak(p, team, yaw, push = null){
+  const m = h3dDronePieces(team === "B" ? "B" : "A", H3D.q === "max" ? 3 : 2); if (!m) return;
+  h3dDebris(p, { list:m.list, scale:m.scale, team, yaw, push });
+}
+function h3dDebrisStart(f){
+  const rnd = (a, b) => a + Math.random()*(b - a), turn = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), f.yaw), floor = h3dGround(f.p.x, f.p.z);
+  if (!h3dDebris.shard){ h3dDebris.shard = new THREE.TetrahedronGeometry(0.06).scale(1.5, 0.35, 0.8); h3dDebris.shard.userData.keep = true; }
+  const list = f.list.slice(); for (let j = 0; j < (f.max ? 12 : 5); j++) list.push({ kind:"shard", c:new THREE.Vector3(rnd(-0.2, 0.2), rnd(-0.1, 0.05), rnd(-0.2, 0.2)), sub:[{ geo:h3dDebris.shard, mat:j % 3 ? "ddark" : "dbody" }], z:rnd(0.5, 1.3)*1.35/f.scale });
+  f.bits = list.map((q, j) => {
+    const v = H3D_DEBRIS[q.kind], c = q.c.clone().applyQuaternion(turn), an = q.kind === "core" ? f.turn + rnd(-0.5, 0.5) : Math.atan2(c.z, c.x) + rnd(-0.45, 0.45), sp = rnd(v[0], v[1]), p = c.multiplyScalar(f.scale).add(f.p);
+    const vel = new THREE.Vector3(Math.cos(an)*sp, rnd(v[2], v[3]), Math.sin(an)*sp); if (f.push) vel.addScaledVector(f.push, rnd(0.6, 1)); if (p.y < floor + 0.1) p.y = floor + 0.1;
+    const T = g => (vel.y + Math.sqrt(Math.max(0, vel.y*vel.y + 2*H3D_G*(p.y - g))))/H3D_G; let g = floor, t = T(g); for (let k = 0; k < 2; k++){ g = h3dGround(p.x + vel.x*t, p.z + vel.z*t); t = T(g); }
+    const up = Math.max(0, Math.min(2.2, 0.28*(H3D_G*t - vel.y))), w = q.kind === "blade" ? 24 : q.kind === "core" ? 6 : 13;
+    return { ...q, p, vel, t, g:g + 0.05, up, t2:2*up/H3D_G, turn, ax:new THREE.Vector3(rnd(-1, 1), q.kind === "blade" ? 3 : rnd(-1, 1), rnd(-1, 1)).normalize(), w:rnd(0.6, 1)*w*(j % 2 ? 1 : -1), hot:q.kind === "core" || (q.kind === "ring" && j % 4 === 0), soot:rnd(0.45, 1) };
+  });
+}
+/* once per drawn frame: place every piece of every broken drone */
+function h3dDebrisFrame(scene, now){
+  const live = H3D.fx.filter(f => f.kind === "debris" && now >= f.t0 && now < f.t0 + f.dur), S = h3dDebrisFrame.S || (h3dDebrisFrame.S = { g:new THREE.Group(), pool:new Map() }), cap = 48;
+  if (!live.length){ S.g.visible = false; return; }
+  if (S.g.parent !== scene) scene.add(S.g); S.g.visible = true; for (const m of S.pool.values()) m.count = 0;
+  const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), Z = new THREE.Vector3(), C = new THREE.Color();
+  for (const f of live){ if (!f.bits) h3dDebrisStart(f); const age = now - f.t0, fade = Math.max(0.01, Math.min(1, (f.dur - age)/0.5));
+    for (const q of f.bits){ const t = Math.min(age, q.t), b = Math.max(0, Math.min(age - q.t, q.t2)); P.copy(q.p); P.x += q.vel.x*(t + 0.35*b); P.z += q.vel.z*(t + 0.35*b);
+      if (age < q.t) P.y += q.vel.y*t - 0.5*H3D_G*t*t; else P.y = Math.max(q.g + q.up*b - 0.5*H3D_G*b*b, h3dGround(P.x, P.z) + 0.05);
+      Q.setFromAxisAngle(q.ax, q.w*(t + 0.4*b)).multiply(q.turn); M.compose(P, Q, Z.setScalar(f.scale*(q.z || 1)*fade)); C.setScalar(q.soot);
+      for (const c of q.sub){ const key = c.geo.uuid + f.team + c.mat; let m = S.pool.get(key);
+        if (!m){ m = new THREE.InstancedMesh(c.geo, h3dMat(c.mat, f.team, 1), cap); m.count = 0; m.frustumCulled = false; m.castShadow = m.receiveShadow = false; m.setColorAt(0, C); S.pool.set(key, m); S.g.add(m); }
+        if (m.count < cap){ m.setMatrixAt(m.count, M); m.setColorAt(m.count++, C); } } } }
+  for (const m of S.pool.values()){ m.visible = m.count > 0; if (m.count){ h3dUp(m.instanceMatrix, m.count); h3dUp(m.instanceColor, m.count); } }
+}
+/* the heavier pieces trail a little smoke */
+function h3dDebrisSmoke(f, age, X){
+  if (!f.bits) return;
+  for (const q of f.bits){ if (!q.hot || age >= q.t) continue; const at = a => new THREE.Vector3(q.p.x + q.vel.x*a, q.p.y + q.vel.y*a - 0.5*H3D_G*a*a, q.p.z + q.vel.z*a), p = at(age);
+    X.streak(p, p.clone().addScaledVector(new THREE.Vector3(q.vel.x, q.vel.y - H3D_G*age, q.vel.z), -0.035), 0.025, [1, 0.5, 0.2], 0.5*(1 - age/q.t));
+    if (X.rich) for (let k = 1; k < 4; k++){ const a = age - 0.05*k; if (a > 0) X.mist(at(a), 0x4a4642, 0.3*(1 - k/4), 0.25 + 0.12*k); } }
 }
 // Local +X is the nose. A positive yaw turns toward -Z, so bank left.
 function h3dDroneAttitude(R, want, tilt, dt){
@@ -15115,11 +15181,11 @@ function h3dDroneFrame(Rn, S, L){
   const D = h3dDroneState(), now = h3dNow(), dt = Math.min(0.1, Math.max(0, now - (D.last || now))); D.last = now;
   let list = S.drones; const En = typeof Engine !== "undefined" ? Engine : window.Engine; if (!list && En && En.query && En.query.drones){ try { list = En.query.drones(); } catch (_){ list = null; } }
   list = list || [];
-  if (!list.length && !D.recs.size && !D.parts.length){ if (H3D.drK) H3D.drK.g.visible = false; D.n = 0; D.idle = false; window.CM_H3D_DRONES = !!H3D.drK; return; }
+  if (!list.length && !D.recs.size){ if (H3D.drK) H3D.drK.g.visible = false; D.n = 0; D.idle = false; window.CM_H3D_DRONES = !!H3D.drK; return; }
   if (!H3D.models.Drone){ if (H3D.split && !H3D.noFile.has("Drone") && !D.needP) D.needP = h3dNeed((window.CM_SIDE_ART || { B: "P" }).B === "P" ? ["Drone", "P_Drone"] : ["Drone"]).catch(e => console.warn(e)).then(() => { D.needP = null; Rn.kick(); }); D.n = 0; window.CM_H3D_DRONES = false; return; }
   const K = h3dDroneKit(); if (!K) return; window.CM_H3D_DRONES = true;
   if (K.g.parent !== L.scene) L.scene.add(K.g); K.g.visible = true;
-  if (D.world !== (L.world && L.world.uuid)){ D.world = L.world && L.world.uuid; D.recs.clear(); D.parts.length = 0; }   /* new map / new game */
+  if (D.world !== (L.world && L.world.uuid)){ D.world = L.world && L.world.uuid; D.recs.clear(); }   /* new map / new game */
   /* sync with the engine: slots per hex, glide to new slots */
   const seen = new Set(), byHex = new Map();
   for (const d of list){ seen.add(d.id); const k = d.q + "," + d.r; if (!byHex.has(k)) byHex.set(k, []); byHex.get(k).push(d); }
@@ -15168,12 +15234,10 @@ function h3dDroneFrame(Rn, S, L){
           h3dSparks(burst,6,[0.71,0.9,1],10,0.48,0,tv.clone().negate(),1.15);
         } else h3dSparks(burst,12,[1,0.8,0.45],6,0.4);
         h3dSmoke(burst, hi ? 3 : 2, 0.84, 1.3, 0.02, 0.25, 0.4, 0x5c5854);
-        h3dRotorBreak(p,tm);
-        h3dConfetti(p,tm,hi ? 30 : 16);
+        h3dDroneBreak(p, tm, R.yaw, hit ? tv.clone().normalize().multiplyScalar(2.5) : null);
         if (hit){
           const other = Tg.team === "B" ? "B" : "A";
-          h3dRotorBreak(Tg.p,other);
-          h3dConfetti(Tg.p,other,hi ? 30 : 16);
+          h3dDroneBreak(Tg.p, other, Tg.yaw, tv.clone().normalize().multiplyScalar(1.5));
           D.recs.delete(Sc.tgt);
         }
         else { if (Tg && Tg.script && Tg.script.kind === "held") Tg.script = null; h3dAdd({ kind:"dirt", p: p.clone(), dur: 0.7, n: 8 }); }
@@ -15181,7 +15245,7 @@ function h3dDroneFrame(Rn, S, L){
     } else if (Sc && Sc.kind === "shot" && now >= Sc.t0){ busy = true;
       if (!Sc.fx){ Sc.fx = true; Sc.hitAt = now + h3dDroneShotFx(R, Sc); }
       if (now >= Sc.hitAt && !Sc.done){ Sc.done = true; const tm = R.team || (id[0] === "B" ? "B" : "A");
-        h3dConfetti(R.p, tm, hi ? 46 : 24); h3dFlash(R.p, [1, 0.75, 0.4], 0.9, 0.12, 2.5); h3dSparks(R.p, 10, [1, 0.8, 0.45], 5, 0.4);
+        h3dDroneBreak(R.p, tm, R.yaw); h3dFlash(R.p, [1, 0.75, 0.4], 0.9, 0.12, 2.5); h3dSparks(R.p, 10, [1, 0.8, 0.45], 5, 0.4);
         h3dSmoke(R.p, hi ? 4 : 2, 0.7, 1.4, 0.02, 0.25, 0.4, 0x5c5854); D.recs.delete(id); continue; }
     } else if (R.dur && now < R.t0 + R.dur){ busy = true;
       const k = Math.max(0, (now - R.t0)/R.dur), e = k*k*(3 - 2*k); p.copy(R.a).lerp(R.b, e); p.y += Math.sin(Math.PI*k)*Math.min(2, 0.15*R.a.distanceTo(R.b)); tv = R.b.clone().sub(R.a); tilt = Math.sin(Math.PI*k)*0.3;
@@ -15206,16 +15270,6 @@ function h3dDroneFrame(Rn, S, L){
     if (T.props){ T.props.count = Math.min(pn[tm], H3D_DRONE.cap*4); h3dUp(T.props.instanceMatrix, hi ? T.props.count : 0); T.props.visible = hi; }
     T.discs.count = Math.min(pn[tm], H3D_DRONE.cap*4); h3dUp(T.discs.instanceMatrix, T.discs.count); }
   K.shadow.count = sh; h3dUp(K.shadow.instanceMatrix, sh);
-  /* confetti */
-  let ci = 0; const C = new THREE.Color();
-  for (let i = D.parts.length - 1; i >= 0; i--){ const f = D.parts[i], age = now - f.t0; if (age > 6){ D.parts.splice(i, 1); continue; }
-    if (!f.rest){ const drag = Math.exp(-dt*(age < 0.25 ? 1.2 : 3.2)); f.v.multiplyScalar(drag); f.v.y -= 9.8*dt*0.45; if (f.v.y < -1.9) f.v.y = -1.9;
-      f.p.addScaledVector(f.v, dt); f.p.x += Math.sin(now*f.fl*3 + f.ph)*0.9*dt; f.p.z += Math.cos(now*f.fl*2.6 + f.ph)*0.9*dt; f.ang += f.w*dt;
-      const gy = h3dGround(f.p.x, f.p.z) + 0.03; if (f.p.y <= gy && age > 0.2){ f.p.y = gy; f.rest = now; } }
-    const fade = f.rest ? Math.max(0, 1 - (now - f.rest)/2.2) : 1; if (fade <= 0){ D.parts.splice(i, 1); continue; }
-    if (f.rest) Q.setFromEuler(E.set(-Math.PI/2, f.ang, 0)); else Q.setFromAxisAngle(f.ax, f.ang);
-    V.setScalar(f.s*(0.4 + 0.6*fade)); K.conf.setMatrixAt(ci, M4.compose(f.p, Q, V)); C.setRGB(f.col[0], f.col[1], f.col[2]); if (!f.rest && Math.sin(f.ang*2) > 0.85) C.multiplyScalar(1.8); K.conf.setColorAt(ci, C); ci++; }
-  K.conf.count = ci; h3dUp(K.conf.instanceMatrix, ci); if (K.conf.instanceColor) h3dUp(K.conf.instanceColor, ci);
   /* lock-on arrows: one glowing arched ribbon per (hex, target), from the drones' centre to just short of the target */
   const pos = K.arrow.geometry.attributes.position, pos2 = K.glow.geometry.attributes.position, idx = K.arrow.geometry.index, idx2 = K.glow.geometry.index; let vi = 0, ii = 0;
   const put = (A, v, x, y, z) => A.setXYZ(v, x, y, z);
@@ -15235,7 +15289,7 @@ function h3dDroneFrame(Rn, S, L){
     [vi, ii] = ribbon(pts, 0.065, pos, idx, vi, ii, true); [v2, i2] = ribbon(pts, 0.22, pos2, idx2, v2, i2, true); }
   K.arrow.geometry.setDrawRange(0, ii); K.glow.geometry.setDrawRange(0, i2); h3dUp(pos, vi); h3dUp(idx, ii); h3dUp(pos2, v2); h3dUp(idx2, i2);
   const pu = 0.5 + 0.5*Math.sin(now*4.5); K.arrow.material.opacity = 0.35 + 0.15*pu; K.glow.material.opacity = 0.09 + 0.1*pu;   /* Dao 04:47Z: 50% more transparent */ K.arrow.visible = K.glow.visible = ii > 0; if (window.h3dDroneGoals) h3dDroneGoals(K, D, ribbon, now);
-  D.n = D.recs.size + D.parts.length; D.idle = !busy && !D.parts.length;
+  D.n = D.recs.size; D.idle = !busy;
 }
 function h3dDroneFire(R, Sc){   /* top attack: the charge fires straight down from over the target, a bright jet, the drone is spent */
   const apex = R.p.clone(), U = h3dUnit(Sc.target), T = h3dRec(Sc.target); if (!U || !T) return;
@@ -15247,8 +15301,8 @@ function h3dDroneFire(R, Sc){   /* top attack: the charge fires straight down fr
   else { const c = T.obj.position, a = Math.random()*6.283, r = 1.6 + Math.random()*1.6; b = new THREE.Vector3(c.x + Math.cos(a)*r, 0, c.z + Math.sin(a)*r); b.y = h3dGround(b.x, b.z); }
   h3dFlash(apex, [1, 0.85, 0.55], 1.8, 0.14, 5); h3dSparks(apex, 8, [1, 0.8, 0.4], 4, 0.35);
   h3dAdd({ kind:"droneJet", a:apex.clone(), b:b.clone(), dur:0.087 });
-  h3dRotorBreak(apex,tm);
-  h3dSmoke(apex, hi ? 4 : 2, 0.9, 1.6, 0.02, 0.25, 0.6, 0x625e58); h3dConfetti(apex, tm, hi ? 16 : 8, 0.6);
+  h3dDroneBreak(apex, tm, R.yaw);
+  h3dDronePuff(apex, tm === "B" ? 1.4 : 1.8);
   if (s){ h3dSparks(s.p,16,[1,0.85,0.5],9,0.45,0.05,s.n,1.14);
     h3dFlash(s.p,[1,0.75,0.4],1.62,0.105,3,0.05);
     h3dSmoke(s.p,hi ? 3 : 2,0.9,1.8,0.08,0.45,1.6);
@@ -15554,7 +15608,7 @@ Renderers.high3d = Object.assign({}, Base2D, {
     if (h3dLos(L, S)) this.kick();                        // LOS pulses animate while a line is shown
     if (L.scene.fog && L.scene.fog.isFog){ const d = L.cam.position.distanceTo(this.cam.target || L.sun.target.position); const vs = h3dFeat("vista"); L.scene.fog.near = Math.max(vs ? 90 : 150, d*(vs ? 0.85 : 1.25)); L.scene.fog.far = Math.max(vs ? 380 : 420, d*(vs ? 2.6 : 5)); }   // haze only past the board (phones in portrait sit far back)
     try { h3dDroneFrame(this, S, L); } catch (err){ console.error(err); }   /* drones hover, strike, burst */
-    const t = h3dNow(), fl = h3dFxFrame(L.scene, t);
+    const t = h3dNow(); h3dDebrisFrame(L.scene, t); const fl = h3dFxFrame(L.scene, t);
     for (const J of (H3D.jets || [])) h3dJetFrame(J, fl, t); H3D.jets = [];
     { const HP = H3D.headU.p.value, HD = H3D.headU.d.value; let hn = 0;                                /* headlights: live units, nearest the view first, night only */
       if (night && H3D.q === "max" && !window.CM_NO_HEADLIGHT){ const tg = this.cam.target, us = S.units.filter(u => !u.wreck && H3D.units.get(u.id)).map(u => H3D.units.get(u.id).obj).sort((a, b2) => a.position.distanceToSquared(tg) - b2.position.distanceToSquared(tg));

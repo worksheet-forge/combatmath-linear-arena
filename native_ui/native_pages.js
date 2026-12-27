@@ -258,7 +258,7 @@ const MISSILES = ["M2","MS1","MS2"], MISSILE_FREE = { jump:3, foot:5 };
 const missileMove = (code, act, moved) => MISSILES.includes(code) ? Math.max(0, (moved || 0) - (act === "jump" ? MISSILE_FREE.jump : MISSILE_FREE.foot)) : 0;
 // Dao 2026-12-24: a missile may be fired without line of sight at a target that a friend (suit, Mule or infantry, not a wreck) can see, at -1 ATK.
 // Range, arc, cover and movement penalties stay as they are. The engine finds the spotter and passes f.spotted.
-const MISSILE_SPOT = 1, isMissile = code => MISSILES.includes(code);
+const MISSILE_SPOT = 1, isMissile = code => MISSILES.includes(code) || !!(WEAPONS[code] && WEAPONS[code].indirect);
 function rangedParts(u, f){
   if (f.wreck) return [["base", BASE_TN], ["wreck", AUTO]];
   const parts = [["base", BASE_TN]];
@@ -434,6 +434,22 @@ const TER = {
   heavy: { c:[52,92,48],   extra:2, cover:2, losH:1, name:"heavy woods" },
   water: { c:[58,109,140], extra:1, cover:0, losH:0, name:"shallow water" },   // v0.44 (Dao): net +2 MP (+1 in, +1 climbing out), 1 level below the ground around it, legs in water = leg cover
 };
+
+// ---- engine/specials.js ----
+// ---- the three special SLABs and their 6 point back guns (Dao 2026-12-26: "focus laser, swarm, and mortar"; "These are \u201cspecials\u201d so can\u2019t be modified and the 6pt weapons should not be garage usable") ----
+// Live since v4.21 (Dao 2026-12-27: "playtest with all three came out as expected"). They stand in 4V12 (ui/native_menus.js); `special` keeps them out of every list of SLABs to pick from.
+// Numbers: units/sim/big_guns (three.json, slabs.json). bands start at 3: the dead zone. dmgB = damage by range. big = never in a turn with melee, and alone. mortar = sure damage to all in 7 hexes, friends too.
+// indirect = like missiles without line of sight if a friend sees the target. top = drawn as a missile event. The names are Claude's working names, Dao hasn't picked: they also stand in pinned/high3d.js (H3D_SAME) and shared/kitbake.js (HEAVY).
+Object.assign(CMRules.WEAPONS, {
+  S6: {"name":"Swarm", "wt":"heavy", "bands":[[3, 6], [7, 9], null], "dmg":1, "pellets":[7, 7], "strain":6, "big":true, "top":true, "indirect":true, "fx":"Missile 1"},
+  M4: {"name":"Mortar", "wt":"heavy", "bands":[[3, 7], [8, 9], null], "dmg":2, "pellets":[3, 3], "strain":6, "big":true, "mortar":1, "top":true, "indirect":true, "fx":"Missile 3"},
+  FX: {"name":"Focus Laser", "dmgB":[2, 2, 6], "pellets":[4, 4, 1], "wt":"heavy", "bands":[[3, 4], [5, 7], [8, 9]], "dmg":2, "strain":6, "big":true, "fx":"Large Laser"},
+});
+Object.assign(CMRules.CLASSES, {
+  Falconer: {"custom":true, "tier":3, "pts":20, "armorWeight":40, "mp":4, "jets":0, "cool":3, "gen":2, "bat":0, "mounts":{"la":"BL", "ra":"FL", "back":"S6"}, "boxes":{"head":1, "la":6, "ra":6, "leg":7, "eng":10, "pil":4}, "special":true},
+  Bombard: {"custom":true, "tier":3, "pts":20, "armorWeight":40, "mp":3, "jets":0, "cool":3, "gen":2, "bat":0, "mounts":{"la":"BL", "ra":"MG", "back":"M4"}, "boxes":{"head":1, "la":6, "ra":6, "leg":7, "eng":10, "pil":4}, "special":true},
+  Archimedes: {"custom":true, "tier":3, "pts":20, "armorWeight":40, "mp":4, "jets":0, "cool":3, "gen":2, "bat":0, "mounts":{"la":"BL", "ra":"SL", "back":"FX"}, "boxes":{"head":1, "la":6, "ra":6, "leg":7, "eng":10, "pil":4}, "special":true},
+});
 
 // ---- engine/board_state.js ----
 // =================== Camera / helpers ===================
@@ -875,7 +891,7 @@ function checkRun(u){
 // Dao 2026-12-24: the first friend who can see the target for a missile suit that can't (rules/core.js, MISSILE_SPOT), or null
 const spotterFor = (u, tgt) => units.find(x => x !== u && x !== tgt && x.team === u.team && !x.wreck && los(x, tgt).clear) || null;
 function weaponState(u, mount, tgt){
-  const wk = u.mounts[mount], W = CM_GRADE.w(u, mount, CMRules.pilotW(u, WFOR(WEAPONS[wk], tgt))), d = hexDist(u, tgt);   // v3.31: Long Master changes the ranges
+  const wk = u.mounts[mount]; let W = CM_GRADE.w(u, mount, CMRules.pilotW(u, WFOR(WEAPONS[wk], tgt))); const d = hexDist(u, tgt);   // v3.31: Long Master changes the ranges
   if (!W) return null;
   if ((mount==="la" || mount==="ra") && u.hp[mount] === 0) return { W, ok:false, why: TKC(u) ? "turret destroyed" : "arm destroyed" }; if (mount==="back" && TKC(u) && u.hp.la === 0) return { W, ok:false, why:"turret destroyed" };
   if (W.melee){   // Blade (arm only)
@@ -885,13 +901,15 @@ function weaponState(u, mount, tgt){
     const ms = CM_GRADE.melee(meleeState(u, tgt, true), u, [mount]); if (!ms.ok || u.meleed) return { W, ok:false, why: u.meleed ? "melee made" : ms.why==="not adjacent" ? "melee only" : ms.why };
     return { W, ok:true, band:0, tn:ms.tn, parts:ms.parts, melee:true };
   }
+  if (W.big && u.meleed) return { W, ok:false, why:"not in a melee turn" };
   if (W.ammo && (u.ammo[mount] ?? 0) <= 0) return { W, ok:false, why:"out of ammo" };   // v2.96: ammo per mount (light missiles on arms / both back slots)
-  const rb = CMRules.rangeBand(W, d); if (rb.why) return { W, ok:false, why: rb.why }; const band = rb.band;
+  const rb = CMRules.rangeBand(W, d); if (rb.why) return { W, ok:false, why: rb.why }; const band = rb.band; if (W.dmgB) W = Object.assign({}, W, { dmg:W.dmgB[band] });
   if (!inArc(u, mount, tgt)) return { W, ok:false, why:"out of arc" };   // v2.47: arms also cover their own rear-side hexside
   const L = los(u, tgt), spotter = !L.clear && CMRules.isMissile(wk) ? spotterFor(u, tgt) : null; if (!L.clear && !spotter) return { W, ok:false, why:"no line of sight" };
   const eu = tile(u.q,u.r).elev, et = tile(tgt.q,tgt.r).elev;
   const parts = CMRules.rangedParts(u, { code: wk, mount, moved: u.stepped, spotted: !!spotter, band, ev: evasionOf(tgt), punched: punchedOf(tgt), pev: CMRules.pilotEv(tgt, legs(tgt)), obscure: L.obscure, obscureName: coverName(tgt, L), hull: L.hull, higher: eu > et,
     lowPower: u.strainedAtStart, noHead: u.hp.head === 0 ? (u.max.head === 0 ? "none" : true) : false, wreck: tgt.wreck, highTarget: et - eu >= 2 });   // high target: Dao 2026-12-14 (was a mapgen_rules.js patch)
+  if (W.acc && !tgt.wreck) parts.push(["focused beam", -W.acc]);
   // v0.58 (Dao): TN capped at 12, so anything in range and LOS can be shot at (12 always hits)
   return { W, ok:true, tn: CMRules.tnOf(parts), parts, band, legCover: !!L.legCover, spotter: spotter ? spotter.id : null };
 }
@@ -911,6 +929,22 @@ function selOk(u, mounts){
   if (mounts.some(m => WEAPONS[u.mounts[m]]?.melee)) return false;   // Blades are used through the Melee button
   return u.meleed ? mounts.length === 1 : true;
 }
+// The Mortar: one shell for each unit within 1 hex of the middle, friends too; no roll to hit, a rolled location. Harm to a friend scores nothing.
+function mortarBlast(u, W, mount, mid){ const at = { q:mid.q, r:mid.r }, struck = units.filter(x => !x.wreck && !x.drone && hexDist(x, at) <= 1), shell = to => ({ type:"missile", from:u.id, to, weapon:W.fx || W.name, gun:W.name, mount, hit:true, burst:true, ...at });
+  if (!struck.length){ const e = shell(); delete e.to; cmRoll(e, "miss", 0); log(`${u.id} ${W.name} blast: nobody there.`); }
+  for (const x of struck) if (units.includes(x)){ const L = x.inf ? { loc:"pool", txt:"squad" } : locFor(hitSide(u, x), x), none = !x.inf && !x.hp[L.loc], shot = shell(x.id);
+    log(`${u.id} ${W.name} blast on ${x.id}: <span class="${none ? "miss" : "hit"}">${LOCN(x, L.loc)} ${none ? "is gone, no effect" : "for " + W.mortar}</span> (${L.txt})`);
+    if (none){ cmRoll(shot, "empty", 0); continue; } if (x.team === u.team) curAtk = null; damage(x, L.loc, W.mortar, "mortar", shot); curAtk = u.id; } }
+// Dao 2026-12-26: "The mortar should be able to fire at an \u201cunoccupied\u201d spot". Any hex in range and arc that the shooter or a friend can see; the two rolled shells hit nobody.
+function mortarHexOK(u, m, h){ const W = WEAPONS[u.mounts[m]]; if (!W || !W.mortar || u.fired || u.meleed || !tile(h.q, h.r) || CMRules.rangeBand(W, hexDist(u, h)).why || !inArc(u, m, h)) return false;
+  return los(u, h).clear || units.some(x => x !== u && x.team === u.team && !x.wreck && !x.drone && los(x, h).clear); }
+function mortarFire(u, h){ const m = u && ["back"].find(m => WEAPONS[u.mounts[m]]?.mortar); if (!m || winner || u.wreck || u.attacked || !mortarHexOK(u, m, h)) return; const W = WEAPONS[u.mounts[m]];
+  log(`${u.id} fires its ${W.name} at a hex.`); curAtk = u.id; mortarBlast(u, W, m, h);
+  for (let s = 0; s < NSHOTS(W, CMRules.rangeBand(W, hexDist(u, h)).band); s++) cmRoll({ type:"missile", from:u.id, weapon:W.fx || W.name, gun:W.name, mount:m, hit:false, q:h.q, r:h.r }, "miss", s);
+  curAtk = null; rolled(); target = null; fireSel.clear(); u.fired = 1; u.firedMounts = [m]; u.left = 0; u.attacked = true;
+  log(`${u.id} draws ${W.strain} energy (battery ${Math.max(0, capOf(u)-u.strain-W.strain)}/${capOf(u)}).`); addStrain(u, W.strain);
+  if (u.wreck && active === u && !winner){ log(`${u.id} wrecked itself: activation over.`); endActivation(); }
+  changed(); }
 function fire(){
   const u = active, tgt = target; if (!u || !tgt || u.wreck || !units.includes(u) || u.attacked || !fireLimit(u)) return;
   if (tgt.team === u.team && !tgt.wreck) return;   // v2.16 (QC M3): no fire at live friendly units
@@ -924,12 +958,13 @@ function fire(){
   for (const ws of volley){
     const shots = NSHOTS(ws.W, ws.band); strain += ws.W.strain;
     if (ws.W.ammo) u.ammo[ws.mount]--;
+    if (ws.W.mortar) mortarBlast(u, ws.W, ws.mount, tgt);
     let landed = 0;   // v3.31: hits of this weapon so far (Precision counts the first)
     for (let s=0; s<shots; s++){
       if (!units.includes(tgt)) break;
       const auto = !!tgt.wreck, tn = auto ? CMRules.AUTO : CMRules.shotTn(ws.W, ws.tn, s), r = auto ? null : atkRoll(u), hit = auto || hits(r, tn);   // Dao 2026-12-26: a wreck is always hit, no roll; also by the rest of the volley that wrecked it
-      const line = `${u.id} ${ws.W.name}${shots>1?` ${ws.W.pellets ? "pellet" : ws.W.flame ? "burst" : ws.W.tankGun ? "shot" : "missile"} ${s+1}`:""} vs ${tgt.id}: ${auto ? "always hits a wreck, " : `${atkTxt(r)} needs ${tn}+ `}`;
-      const shot = { cmIndex:s, type: ws.W.shots && !ws.W.pellets && !ws.W.flame && !ws.W.tankGun ? "missile" : "fire", from:u.id, to:tgt.id, weapon:ws.W.name, mount:ws.mount, hit, pellet: ws.W.pellets ? s : undefined, atk: r ? r.t : undefined, def: r ? tn : undefined }; if (!auto) statShot(u.id, hit);
+      const line = `${u.id} ${ws.W.name}${shots>1?` ${ws.W.big ? ws.W.dmgB ? "beam" : ws.W.mortar ? "shell" : "drone" : ws.W.pellets ? "pellet" : ws.W.flame ? "burst" : ws.W.tankGun ? "shot" : "missile"} ${s+1}`:""} vs ${tgt.id}: ${auto ? "always hits a wreck, " : `${atkTxt(r)} needs ${tn}+ `}`;
+      const shot = { cmIndex:s, type: ws.W.top && ws.W.big || ws.W.shots && !ws.W.pellets && !ws.W.flame && !ws.W.tankGun ? "missile" : "fire", from:u.id, to:tgt.id, weapon:ws.W.fx || ws.W.name, gun:ws.W.name, mount:ws.mount, hit, pellet: ws.W.pellets && !(ws.W.dmgB && shots === 1) ? s : undefined, atk: r ? r.t : undefined, def: r ? tn : undefined }; if (!auto) statShot(u.id, hit);
       if (!hit){ cmRoll(shot, "miss", s); log(line + `<span class="miss">miss</span>`); continue; }
       const pd = CMRules.pilotDmg(u, ws.W.dmg + CM_GRADE.first(u, ws.mount, ws.W, landed), landed++, (ws.W.shots || 1) > 1);
       if (!pd){ cmRoll(shot, auto ? "absorb" : "empty", s); log(line + `<span class="miss">glancing hit (Precision -1): no damage</span>`); continue; }
@@ -940,7 +975,7 @@ function fire(){
       damage(tgt, L.loc, tkDmg(tgt, side, pd, ws.W, L.loc), undefined, shot);
     }
   }
-  curAtk = null; rolled(); u.fired = volley.length; u.left = 0; u.attacked = !!u.meleed || volley.length > 1;
+  curAtk = null; rolled(); u.fired = volley.length; u.left = 0; u.attacked = !!u.meleed || volley.length > 1 || volley.some(ws => ws.W.big);
   if (strain) log(`${u.id} draws ${strain} energy (battery ${Math.max(0, capOf(u)-u.strain-strain)}/${capOf(u)}).`);
   addStrain(u, strain);
   if (u.wreck && active === u && !winner){ log(`${u.id} wrecked itself: activation over.`); endActivation(); }   // v0.57: no stuck turn after an overstrain kill
@@ -983,7 +1018,7 @@ function bladePairOK(u, m, t){
   return (W.strain || 0) <= capOf(u) - u.strain;
 }
 const meleeGuns = (u, tgt) => u.fired ? [] : selBlades(u).length ? ["la","ra"].filter(m => fireSel.has(m) && bladePairOK(u, m, tgt))
-  : ["la","ra","back","bk2"].filter(m => fireSel.has(m) && !WEAPONS[u.mounts[m]]?.melee && weaponState(u, m, tgt)?.ok);
+  : ["la","ra","back","bk2"].filter(m => fireSel.has(m) && !WEAPONS[u.mounts[m]]?.melee && !WEAPONS[u.mounts[m]]?.big && weaponState(u, m, tgt)?.ok);
 // v0.97 (Dao): arming Melee preselects the best combo. Blades if the suit has working Blades (initially; the player can
 // swap); otherwise the one weapon with the best expected damage that the battery can pay without overload damage (or none).
 function meleeSelect(u, tgt){
@@ -991,7 +1026,7 @@ function meleeSelect(u, tgt){
   const blades = ["la","ra"].filter(m => u.mounts[m]==="BL" && u.hp[m] > 0);
   if (blades.length){ fireSel = new Set(blades); return; }
   const charge = capOf(u) - u.strain; let best = null;
-  for (const m of ["la","ra","back","bk2"]){ const W = WEAPONS[u.mounts[m]]; if (!W || W.melee || (u.firedMounts||[]).includes(m)) continue;
+  for (const m of ["la","ra","back","bk2"]){ const W = WEAPONS[u.mounts[m]]; if (!W || W.melee || W.big || (u.firedMounts||[]).includes(m)) continue;
     const ws = weaponState(u, m, tgt); if (!ws || !ws.ok || (W.strain||0) > charge) continue;
     const v = CMRules.pilotP(u, ws.tn) * W.dmg * NSHOTS(W, ws.band); if (!best || v > best.v) best = { m, v }; }
   fireSel = new Set(best ? [best.m] : []);
@@ -1957,6 +1992,7 @@ const Engine = {
       case "move": moveTo(c.q, c.r, !!c.avoidZoc); break;
       case "step": stepUnit(c.dir); break;
       case "turn": turn(c.dir); break;
+      case "aimHex": mortarFire(active, { q:c.q, r:c.r }); break;      // aims and fires at once
       case "target": { const x = unitById(c.id); if (active && x){ if (!active.attacked && (x.team !== active.team || x.wreck)) setTarget(active, x); }
                        else if (selected && selected.inf){ target = x; infOrder.hex = null; } break; }
       // the native app's UI: an enemy with exactly these weapons switched on (no step to undo); and the whole activation taken back
@@ -3071,7 +3107,7 @@ window.CM_ADD_CLASSES = () => { const C = window.CM_MISSION_FIGHT && CM_MISSION_
 // Long guns = LL, M2, MS1, MS2. The 30mm is not one: its damage falls to 1 at long range, like the Scattergun.
 // shared/test_unit_role.cjs checks that all 18 stock suits come out with their hand-set roles.
 (function(root){
-  const PTS = { MG:1, FL:1, BL:1, SL:1, ML:2, SG:2, LL:3, M2:3, MS1:1, MS2:2, AC:3 }, LONG = new Set(["LL", "M2", "MS1", "MS2"]);
+  const PTS = { MG:1, FL:1, BL:1, SL:1, ML:2, SG:2, LL:3, M2:3, MS1:1, MS2:2, AC:3, S6:6, M4:6, FX:6 }, LONG = new Set(["S6", "M4", "FX", "LL", "M2", "MS1", "MS2"]);
   const HEAVY = 28;
   function armorOf(x){
     if (typeof x.armorWeight === "number" && isFinite(x.armorWeight)) return x.armorWeight;
@@ -3715,11 +3751,11 @@ if (typeof module !== "undefined" && module.exports) module.exports = API; else 
     { id: "missile",   name: "Missile Mastery",   pp: { 2: 4, 1: 2, "-1": -2, "-2": -4 }, text: weapon("Missile 1, 2 and 3") },
     { id: "melee",     name: "Melee Mastery",     pp: { 2: 2, 1: 1, "-1": -1, "-2": -2 }, text: weapon("melee and Blade") },
     { id: "evasion",   name: "Evasion Mastery",   pp: { 2: 8, 1: 4, "-1": -4, "-2": -8 }, text: v => `${s(v)} DEF against attacks while both legs work` },
-    { id: "jump",      name: "Jump Mastery",      pp: { 2: 4, 1: 2, "-1": -2, "-2": -4 }, text: v => `Jumps ${hexes(v)} ${v > 0 ? "farther" : "shorter"} (jump SLABs only)` },
+    { id: "jump",      name: "Jump Mastery",      pp: { 2: 8, 1: 4, "-1": -2, "-2": -4 }, text: v => `Jumps ${hexes(v)} ${v > 0 ? "farther" : "shorter"} (jump SLABs only)` },
     { id: "sprint",    name: "Sprint Mastery",    pp: { 2: 2, 1: 1, "-1": -1, "-2": -2 }, text: v => `Extra sprint MP ${s(v)}, walk and jump unchanged` },
     { id: "precision", name: "Precision",         pp: { 1: 8, "-1": -8 }, text: v => v > 0 ? "+1 damage on each weapon's first hit" : "\u22121 damage on each weapon's first hit, minimum 1; later hits of multi-hit weapons deal 0" },
-    { id: "range",     name: "Range",  named: { short: ["Short Master", 2, "+1 ATK at short range"], long: ["Long Master", 2, "Short reaches 1 hex farther; medium covers old medium and long plus 1 hex; no long range"] } },
-    { id: "dice",      name: "Dice",   named: { ace: ["Ace", 4, "Rolls 3d6, keeps the best two"], legend: ["Legend", 8, "Rolls 4d6, keeps the best two"], rookie: ["Rookie", -8, "Rolls 3d6, keeps the worst two"] } }
+    { id: "range",     name: "Range",  named: { short: ["Short Master", 4, "+1 ATK at short range"], long: ["Long Master", 2, "Short reaches 1 hex farther; medium covers old medium and long plus 1 hex; no long range"] } },
+    { id: "dice",      name: "Dice",   named: { ace: ["Ace", 8, "Rolls 3d6, keeps the best two"], legend: ["Legend", 12, "Rolls 4d6, keeps the best two"], rookie: ["Rookie", -8, "Rolls 3d6, keeps the worst two"] } }
   ];
   const TRAITS = {}, FAM = {};
   for (const f of FAMILIES){
@@ -3777,8 +3813,8 @@ if (typeof module !== "undefined" && module.exports) module.exports = API; else 
   const RANKS = {
     rookie: { name: "Rookie",  n: 1, dice: "rookie", bracket: [-10, -6] },
     vet:    { name: "Veteran", n: 2, dice: null,     bracket: [-2, 2] },
-    ace:    { name: "Ace",     n: 1, dice: "ace",    bracket: [2, 6] },
-    legend: { name: "Legend",  n: 0, dice: "legend", bracket: [6, 10] }
+    ace:    { name: "Ace",     n: 1, dice: "ace",    bracket: [6, 10] },
+    legend: { name: "Legend",  n: 0, dice: "legend", bracket: [10, 14] }
   };
   const SQUAD = ["ace", "vet", "rookie"];                           // listing order
   // Portrait set from the main repo, handoff/pilot-portraits (900 people, IDs in blocks: background, then men, then women).
@@ -3907,8 +3943,8 @@ York Zambesi Zealous Zebra Zephyr Zest `;
 //   CMStrength.squad([{ c: class, traits: [...]|null, n: name }]) -> real points of the whole squad
 (() => {
   const W = typeof window !== "undefined" ? window : globalThis;
-  const P = { SL: 1, ML: 2, LL: 3, M2: 3, BL: 1, MG: 1, SG: 2, FL: 1, MS1: 1, MS2: 2, AC: 3 }, DR = { SL: 1, ML: 2, LL: 3, M2: 3, BL: 0, MG: 0, SG: 2, FL: 2, MS1: 1, MS2: 2, AC: 2 };
-  const K = { SL: "en", ML: "en", LL: "en", M2: "ms", MS1: "ms", MS2: "ms", MG: "ba", SG: "ba", AC: "ba", FL: "fl", BL: "bl" }, sum = a => a.reduce((x, y) => x + y, 0);
+  const P = { SL: 1, ML: 2, LL: 3, M2: 3, BL: 1, MG: 1, SG: 2, FL: 1, MS1: 1, MS2: 2, AC: 3, S6: 6, M4: 6, FX: 6 }, DR = { SL: 1, ML: 2, LL: 3, M2: 3, BL: 0, MG: 0, SG: 2, FL: 2, MS1: 1, MS2: 2, AC: 2, S6: 6, M4: 6, FX: 6 };
+  const K = { SL: "en", ML: "en", LL: "en", M2: "ms", MS1: "ms", MS2: "ms", MG: "ba", SG: "ba", AC: "ba", FL: "fl", BL: "bl", S6: "ms", M4: "ms", FX: "en" }, sum = a => a.reduce((x, y) => x + y, 0);
   const UNITS = ["Mule", "Infantry", "Drones"], guns = c => Object.values(c.mounts).filter(Boolean);
   function parts(c, traits) {
     const ws = guns(c), n = k => sum(ws.filter(w => K[w] === k).map(w => P[w])), cnt = (...l) => ws.filter(w => l.includes(w)).length, g = sum(ws.map(w => P[w]));
@@ -3970,7 +4006,13 @@ York Zambesi Zealous Zebra Zephyr Zest `;
     // have a higher reward"): the second of the two offers can be a tank with two Mules, the first never is. My picks: which tank by wave (null: none), how often, and double pay.
     // 36 test fights each: with drones won 100 / 92 / 100% in waves 3 to 5 (normal fights 92 / 83 / 67%), with Mules or infantry 38 / 17 / 68% (75 / 74 / 55%). A tank leaves no arms to salvage.
     tank: { by: [null, null, "Defender", "Dreadnought", "Dreadnought"], with: ["Mule", "Mule"], odds: 2 / 3, pay: 2 },
+    // Endless (Dao 2026-12-27: "add an option to go into endless mode where the number of waves continues and the number of opponents also increases"): offered when the last wave is won. My picks:
+    // every wave 24 points more, as between waves 4 and 5; at most 12 SLABs in three squads of four and 4 groups of Mules or infantry (what the game's own largest battle has room for); Legends as pilots from wave 9; no tank hunts.
+    endless: { step: 24, suits: 12, groups: 4, legend: 9 },
     shelf: 8, reroll: 1,                                 // weapons in stock, price of a new stock
+    // The 6 point back guns (Dao 2026-12-26, "Allow for the fox hunt mode though", "As a buyable weapon", "With no 1 pt arm limit"): Swarm, Mortar, Focus Laser. My picks: the price (what they
+    // are worth in the special SLABs), from which wave on the store has one, and one in every stock. "Give them the upgrade options too" (Dao 2026-12-27): silver, gold and platinum like all other weapons, by the same odds and prices. They are not in the garage, so the build rules don't know them.
+    big: { guns: ["S6", "M4", "FX"], price: 6, from: 3, stock: 1 },
     odds: w => [6, 2 + w, w, Math.max(0, w - 1)] };      // how often each grade is in stock, by wave
   // Weapon grades (Dao 2026-12-23): base is the base game's weapon; "silver has +1 range on short, gold has that and +1 on damage, plat has gold and +1 ATK".
   // The fight applies them in src/grades.js. Not Dao's: the prices (add = on top of the weapon's build cost) and no silver Blade (it has no range).
@@ -3987,7 +4029,7 @@ York Zambesi Zealous Zebra Zephyr Zest `;
   const STARTER = { mp: 3, armorWeight: 16, mounts: { la: "FL", ra: "FL", back: "MG", bk2: null } };
   // Machine Guns and Flamers are free: any number, any time, so they never go to the rack or the store's shelf. My reading: a better grade of one still costs its grade.
   const FREE = ["MG", "FL"], free = x => FREE.includes(x);
-  const TIER = t => Object.keys(R.CLASSES).filter(n => R.CLASSES[n].tier === t && !R.CLASSES[n].retired && !N.LIST.includes(n));   // enemies: the game's own list, so a new roster needs no change here
+  const TIER = t => Object.keys(R.CLASSES).filter(n => R.CLASSES[n].tier === t && !R.CLASSES[n].retired && !R.CLASSES[n].special && !N.LIST.includes(n));   // enemies: the game's own list, so a new roster needs no change here
   const SUPPORT = { Drones: ["Drones"], Mule: ["Mule", "Mule", "Mule"], Infantry: Array(6).fill("Infantry") };   // 12 points each
   const MOUNTS = ["la", "back", "bk2", "ra"], copy = o => JSON.parse(JSON.stringify(o)), sum = a => a.reduce((x, y) => x + y, 0);
 
@@ -3999,7 +4041,7 @@ York Zambesi Zealous Zebra Zephyr Zest `;
   // linear buy to get to the highest trait". So each trait family is a track from its worst trait over "none" to its best one, bought one step at a time for good.
   // A step costs the difference in Pilot Points. My reading for Range, which has no bad side and two traits: none, Short Master, Long Master (which keeps Short's bonus here, build.py).
   const TRACKS = P.FAMILIES.map(f => { const t = [...f.traits].sort((a, b) => a.pp - b.pp).map(x => ({ id: x.id, pp: x.pp })), at = t.findIndex(x => x.pp > 0); t.splice(at, 0, { id: null, pp: 0 });
-    if (f.id === "range") t.at(-1).pp = 2 * t.at(-1).pp; return { id: f.id, name: f.name, steps: t }; }), track = f => TRACKS.find(t => t.id === f);
+    if (f.id === "range") { const [short, long] = ["short", "long"].map(x => t.find(y => y.id === x)); t.splice(1, 2, short, { ...long, pp: short.pp + long.pp }); } return { id: f.id, name: f.name, steps: t }; }), track = f => TRACKS.find(t => t.id === f);
   // The squad for the voice barks (Dao 2026-12-25): "always one white male (chatty male), one Hispanic male (laconic male), one white female (aggressive female), one Asian
   // female (gloomy female)". pilot.voice names the kind; another person on the first screen is of the same kind. Replacements (Dao 2026-12-26): "replacement pilots should use these voices,
   // White/Hispanic/East Asian random gen for now", "If more than 8 pilots needed, cycle through the available voices and match gender". So the voice decides man or woman. S.said counts how often
@@ -4022,12 +4064,13 @@ York Zambesi Zealous Zebra Zephyr Zest `;
   function redraw(S, i) { S.pilots[i] = recruit(S, S.pilots.filter((_, k) => k !== i), S.pilots[i].voice); }
 
   // ---- suits
+  const big = x => CFG.big.guns.includes(code(x)), bare = d => big(d.mounts.back) ? { ...d, mounts: { ...d.mounts, back: null } } : d;      // a suit as the build rules know it, without a big gun
   function suit(name) { const o = B.distro(STARTER.armorWeight), d = { ...B.fromClass("Starter", R.CLASSES["Yeoman I"]), ...copy(STARTER), name, jets: false, dualBack: false, upgrades: { battery: 0, generator: 0 } }; d.armor = { ...d.armor, ...o };
     return { base: "Starter", def: d, stock: { ...d.mounts }, grades: {}, east: {}, paid: { jump: 0, back2: 0 }, on: { jump: false, back2: false }, bought: 0 }; }
   const UPS = [["armor", "Armor"], ["speed", "Speed"], ["jump", "Jump"], ["back2", "2X back"], ["generator", "Generator"], ["battery", "Battery"]];
   // what one more step of an upgrade does: { cost, now, next } or { why }
   function upgrade(S, i, k) {
-    const s = S.suits[i], d = copy(s.def), RU = B.RULES, a = B.cost(d), ws = Object.keys(RU.distro).map(Number).sort((x, y) => x - y); let now, next, why = "";
+    const s = S.suits[i], d = copy(s.def), RU = B.RULES, a = B.cost(bare(d)), ws = Object.keys(RU.distro).map(Number).sort((x, y) => x - y); let now, next, why = "";
     if (k === "armor") { const w = ws[ws.indexOf(d.armorWeight) + 1]; now = `${d.armorWeight} boxes`; if (!w) why = "At the limit"; else { d.armorWeight = w; const o = B.distro(w); for (const l in o) d.armor[l] = o[l]; next = `${w} boxes`; } }
     if (k === "speed") { now = `MP ${d.mp}`; if (d.mp >= 7) why = "At the limit"; else { d.mp++; next = `MP ${d.mp}`; } }
     if (k in SWITCH) { const need = need_(s, k), owe = Math.max(0, need - s.paid[k]), text = SWITCH[k](d);
@@ -4036,13 +4079,13 @@ York Zambesi Zealous Zebra Zephyr Zest `;
     if (k === "generator") { const n = d.upgrades.generator; now = `+${RU.baseGen + n * 2} a round`; if (n >= RU.upgrades.generator.max) why = "At the limit"; else { d.upgrades.generator++; next = `+${RU.baseGen + n * 2 + 2} a round`; } }
     if (k === "battery") { const n = d.upgrades.battery; now = `${RU.baseBattery + n * 3} cells`; if (n >= RU.upgrades.battery.max) why = "At the limit"; else { d.upgrades.battery++; next = `${RU.baseBattery + n * 3 + 3} cells`; } }
     if (why) return { now, why };
-    const b = B.cost(d), cost = b.mp + b.armor + b.upgrades - (a.mp + a.armor + a.upgrades), dearer = k === "armor" && s.paid.jump ? Math.max(0, need_({ def: d }, "jump") - s.paid.jump) : 0;   // body points only
+    const b = B.cost(bare(d)), cost = b.mp + b.armor + b.upgrades - (a.mp + a.armor + a.upgrades), dearer = k === "armor" && s.paid.jump ? Math.max(0, need_({ def: d }, "jump") - s.paid.jump) : 0;   // body points only
     return { now, next, cost, def: d, note: dearer ? `Jump then needs ${plural(dearer)}` : "", why: cost > S.up ? `Needs ${cost - S.up} more` : "" }; }
   function buyUpgrade(S, i, k) { const u = upgrade(S, i, k), s = S.suits[i]; if (u.why || !u.cost) return false; if (k in SWITCH) s.paid[k] += u.cost; else s.def = u.def; sync(s); s.bought += u.cost; S.up -= u.cost; return true; }
   // Switches (Dao 2026-12-24, native bay): JUMP and 2X BACK are paid once ("have the upgrade cost button separate for JUMP and 2X BACK from the enable") and can then be turned on and off for free. "you could get in a situation where you upgrade armor",
   // "and have no longer paid enough points to use JUMP": jets cost more on a heavier suit, so an armor upgrade costs only its own point and JUMP stays off until the rest is
   // paid. What was paid stays paid. s.paid = points paid, s.on = the switch as the player left it, def.jets / def.dualBack = what works right now.
-  const plural = n => `${n} more point${n === 1 ? "" : "s"}`, need_ = (s, k) => k === "jump" ? B.cost({ ...s.def, jets: true, belly: null }).jets : B.RULES.dualBack.cost;
+  const plural = n => `${n} more point${n === 1 ? "" : "s"}`, need_ = (s, k) => k === "jump" ? B.cost({ ...bare(s.def), jets: true, belly: null }).jets : B.RULES.dualBack.cost;
   const SWITCH = { jump: d => ["None", `Jumps ${d.mp}, climbs ${Math.floor(d.mp / 2)}`], back2: () => ["One back mount", "Two light back weapons, or one heavy"] };
   const works = (s, k) => s.on[k] && s.paid[k] >= need_(s, k);
   function flip(S, i, k) { const s = S.suits[i]; if (!(k in SWITCH) || s.paid[k] < need_(s, k)) return false; s.on[k] = !s.on[k]; sync(s); if (k === "back2" && !s.on[k]) { off2(S, s); if (s.lost) delete s.lost.bk2; } return true; }
@@ -4062,7 +4105,7 @@ York Zambesi Zealous Zebra Zephyr Zest `;
   const heavy = x => !!x && R.WEAPONS[code(x)].wt === "heavy", sync = s => { s.def.jets = works(s, "jump"); if (s.def.jets) s.def.belly = null; s.def.dualBack = works(s, "back2") && !heavy(s.def.mounts.back); };
   const lock = (s, m) => m !== "bk2" ? "" : !works(s, "back2") ? "Needs 2X back" : heavy(s.def.mounts.back) ? "Filled by the heavy weapon" : "", open = s => MOUNTS.filter(m => !lock(s, m));
   const mounted = (s, m) => item(s.def.mounts[m], s.grades[m], s.east[m]);
-  const fitWhy = (S, i, m, x) => { if (!x) return ""; const s = S.suits[i], rear = m === "back" || m === "bk2"; if (lock(s, m)) return lock(s, m); const big = rear && heavy(x), o = B.mountOptions({ ...s.def, dualBack: works(s, "back2") && !big }, big ? "back" : m).find(o => o.code === code(x)); return !o ? "Unknown weapon" : o.ok ? "" : o.why; };
+  const fitWhy = (S, i, m, x) => { if (!x) return ""; const s = S.suits[i], rear = m === "back" || m === "bk2"; if (lock(s, m)) return lock(s, m); if (big(x)) return rear ? "" : "heavy weapon: back mount only"; const hvy = rear && heavy(x), o = B.mountOptions({ ...bare(s.def), dualBack: works(s, "back2") && !hvy }, hvy ? "back" : m).find(o => o.code === code(x)); return !o ? "Unknown weapon" : o.ok ? "" : o.why; };
   function fit(S, i, m, x) {   // the old weapon goes to the rack, the new one comes from it (free ones come from nowhere)
     const s = S.suits[i]; if (m === "bk2" && heavy(x) && !fitWhy(S, i, m, x)) m = "back"; const old = mounted(s, m); if ((x || null) === old || fitWhy(S, i, m, x)) return false;
     if (x && !free(x)) { const at = S.rack.indexOf(x); if (at < 0) return false; S.rack.splice(at, 1); } if (old && !free(old)) S.rack.push(old); s.def.mounts[m] = code(x); if (x && s.lost) delete s.lost[m]; s.grades[m] = grade(x); s.east[m] = east(x); if (m === "back" && heavy(x) && s.def.mounts.bk2) off2(S, s); if (heavy(x) && s.lost) delete s.lost.bk2; sync(s); return true; }
@@ -4071,25 +4114,32 @@ York Zambesi Zealous Zebra Zephyr Zest `;
   const armed = s => MOUNTS.some(m => s.def.mounts[m]);
 
   // ---- store
-  const price = x => (FREE.includes(code(x)) ? 0 : R.WCOST[code(x)]) + GRADES[grade(x)].add;
-  function restock(S) { const r = rnd(S), pool = Object.keys(R.WCOST), w = CFG.odds(S.wave), out = [];
-    while (out.length < CFG.shelf) { let t = r() * sum(w), g = 0; while ((t -= w[g]) >= 0) g++; const c = pool.splice(Math.floor(r() * pool.length), 1)[0]; out.push({ item: item(c, FREE.includes(c) && !g ? 1 : g), sold: false }); }
+  const price = x => (big(x) ? CFG.big.price : FREE.includes(code(x)) ? 0 : R.WCOST[code(x)]) + GRADES[grade(x)].add;
+  function restock(S) { const r = rnd(S), lot = () => { let t = r() * sum(w), g = 0; while ((t -= w[g]) >= 0) g++; return g; }, pool = Object.keys(R.WCOST), w = CFG.odds(S.wave), out = [], G = CFG.big, guns = S.wave < G.from ? [] : G.guns.filter(c => R.WEAPONS[c]);
+    if (guns.length && r() < G.stock) out.push({ item: item(pick(guns, r), lot()), sold: false });
+    while (out.length < CFG.shelf) { const g = lot(), c = pool.splice(Math.floor(r() * pool.length), 1)[0]; out.push({ item: item(c, FREE.includes(c) && !g ? 1 : g), sold: false }); }
     S.shelf = out.sort((a, b) => price(a.item) - price(b.item) || (a.item < b.item ? -1 : 1)); }
   function buy(S, i) { const x = S.shelf[i]; if (!x || x.sold || price(x.item) > S.sp) return false; x.sold = true; S.sp -= price(x.item); S.rack.push(x.item); return true; }
   function reroll(S) { if (S.sp < CFG.reroll) return false; S.sp -= CFG.reroll; restock(S); return true; }
 
   // ---- waves: enemies are stock suits whose points add up to the wave's number
   const isTank = n => !!(R.CLASSES[n] && R.CLASSES[n].tank), tankOf = o => o.foes.find(isTank) || null;
-  const foePilot = (wave, n) => { const k = n === "Mule" ? "rookie" : CFG.foe[wave - 1]; return k === "vet" || isTank(n) ? null : { rank: k, traits: [k] }; };
+  const at = (l, wave) => l[Math.min(wave, l.length) - 1], past = wave => Math.max(0, wave - CFG.waves.length), wavePts = wave => at(CFG.waves, wave) + CFG.endless.step * past(wave), foeRank = wave => past(wave) && wave >= CFG.endless.legend ? "legend" : at(CFG.foe, wave);
+  const foePilot = (wave, n) => { const k = n === "Mule" ? "rookie" : foeRank(wave); return k === "vet" || isTank(n) ? null : { rank: k, traits: [k] }; };
   const FILL = [["Mule", 3], ["Infantry", 6]];
+  // SLABs of the three tiers, n of them, worth pts together (12, 16 and 20 points each): in pairs, so that a wave stays readable and a phone has fewer models to load
+  function horde(pts, r) { const E = CFG.endless, need = Math.min(E.groups, Math.max(0, Math.ceil((pts - 20 * E.suits) / 12))), f = Math.min(E.groups, need + Math.floor(r() * 2)), P = Math.min(pts - 12 * f, 20 * E.suits), n = Math.min(E.suits, Math.ceil(P / 20) + Math.floor(r() * 3)), k = (P - 12 * n) / 4, lo = Math.max(0, k - n), c = lo + Math.floor(r() * (Math.floor(k / 2) - lo + 1)), b = k - 2 * c, out = [];
+    [n - b - c, b, c].forEach((m, t) => { let bag = []; for (let i = 0; i < m; i += 2) { if (!bag.length) bag = TIER(t + 1); const x = bag.splice(Math.floor(r() * bag.length), 1)[0]; out.push(...Array(Math.min(2, m - i)).fill(x)); } }); for (let i = out.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [out[i], out[j]] = [out[j], out[i]]; }
+    const first = Math.floor(r() * 2); for (let i = 0; i < f; i++) { const [m, q] = FILL[(first + i) % 2]; for (let j = 0; j < q; j++) out.push(m); } return out; }
   function enemies(pts, wave, r) {
     if (wave === 1) return [pick(CFG.open.suits, r), ...CFG.open.with.flatMap(([n, k]) => Array(k).fill(n))];
+    if (past(wave)) return horde(pts, r);
     const T = [1, 2, 3].map(TIER), sets = [], most = CFG.fill[wave - 1] || 0;
     for (let f = 0; f <= most; f++) for (let c = 0; c * 20 <= pts; c++) for (let b = 0; b * 16 + c * 20 <= pts; b++) { const a = (pts - f * 12 - b * 16 - c * 20) / 12, n = a + b + c; if (a < 0 || a % 1 || n < 1 || n > 8 || n + f < Math.min(4, wave + 1)) continue; if (b && wave < 2 || c && wave < 3) continue; sets.push([f, a, b, c]); }
     const [f, ...mix] = pick(sets, r), out = [], fill = [...FILL]; mix.forEach((n, t) => { let bag = []; for (let i = 0; i < n; i++) { if (!bag.length) bag = [...T[t]]; out.push(bag.splice(Math.floor(r() * bag.length), 1)[0]); } });
     for (let i = 0; i < f; i++) { const [n, k] = fill.splice(Math.floor(r() * fill.length), 1)[0]; for (let j = 0; j < k; j++) out.push(n); } return out; }
-  function plan(S) { const r = rnd(S), pts = CFG.waves[S.wave - 1], maps = Object.keys(MAPS), kinds = Object.keys(CFG.bonus), out = [];
-    for (let i = 0; i < 2; i++) { const map = maps.splice(Math.floor(r() * maps.length), 1)[0], bonus = kinds.splice(Math.floor(r() * kinds.length), 1)[0]; out.push({ map, bonus, pts, foes: enemies(pts, S.wave, r), seed: Math.floor(r() * 1e6) + 1 }); }
+  function plan(S) { const r = rnd(S), pts = wavePts(S.wave), maps = Object.keys(MAPS), kinds = Object.keys(CFG.bonus), out = [];
+    for (let i = 0; i < 2; i++) { const map = maps.splice(Math.floor(r() * maps.length), 1)[0], bonus = kinds.splice(Math.floor(r() * kinds.length), 1)[0]; const foes = enemies(pts, S.wave, r); out.push({ map, bonus, pts: past(S.wave) ? listPts(foes) : pts, foes, seed: Math.floor(r() * 1e6) + 1 }); }
     const T = CFG.tank, t = T.by[S.wave - 1]; if (t && r() < T.odds) { const o = out[1]; o.foes = [t, ...T.with]; o.pts = listPts(o.foes); o.bonus = "tank"; }
     S.offers = out; S.choice = 0; }
 
@@ -4099,15 +4149,15 @@ York Zambesi Zealous Zebra Zephyr Zest `;
   const theirs = (S, foes) => foes.map(n => unitOf(n, traitsOf(R.CLASSES[n].inf ? null : foePilot(S.wave, n))));
   const sign = S => JSON.stringify([S.wave, S.support, mine(S).slice(0, 4).map(u => [u.traits, u.c.pts, u.c.mounts, u.c.grades, u.c.mp, u.c.jets, u.c.boxes, u.c.gen, u.c.bat])]);
   // an enemy squad worth about `goal` real points, under the same limits as a normal wave: tiers by wave, at most 8 suits, 12-point groups of Mules or infantry
-  function matched(S, goal, r, low = 0) { const T = [1, 2, 3].map(TIER), top = Math.min(3, S.wave), most = CFG.fill[S.wave - 1] || 0, least = Math.min(4, S.wave + 1); let best = null;
-    for (let k = 0; k < 400; k++) { const out = [], fill = [...FILL], f = Math.floor(r() * (most + 1)), rest = []; for (let i = 0; i < f; i++) { const [n, c] = fill.splice(Math.floor(r() * fill.length), 1)[0]; for (let j = 0; j < c; j++) rest.push(n); }
-      const n = Math.max(1, least - f) + Math.floor(r() * (9 - Math.max(1, least - f))), used = {}; for (let i = 0; i < n; i++) { let x = pick(T[Math.floor(r() * top)], r); if (used[x]) x = pick(T[Math.floor(r() * top)], r); used[x] = 1; out.push(x); }
+  function matched(S, goal, r, low = 0) { const T = [1, 2, 3].map(TIER), top = Math.min(3, S.wave), end = past(S.wave), most = end ? CFG.endless.groups : CFG.fill[S.wave - 1] || 0, least = end ? Math.min(CFG.endless.suits, S.wave + 1) : Math.min(4, S.wave + 1), room = end ? CFG.endless.suits : 8; let best = null;
+    for (let k = 0; k < 400; k++) { const out = [], fill = [...FILL], f = Math.floor(r() * (most + 1)), rest = []; for (let i = 0; i < f; i++) { const [n, c] = end ? FILL[i % 2] : fill.splice(Math.floor(r() * fill.length), 1)[0]; for (let j = 0; j < c; j++) rest.push(n); }
+      const n = Math.max(1, least - f) + Math.floor(r() * (room + 1 - Math.max(1, least - f))), used = {}; for (let i = 0; i < n; i++) { let x = pick(T[Math.floor(r() * top)], r); if (used[x]) x = pick(T[Math.floor(r() * top)], r); used[x] = 1; out.push(x); }
       const foes = [...out, ...rest]; if (listPts(foes) < low) continue; const off = Math.abs(Math.log(W.CMStrength.squad(theirs(S, foes)) / goal)); if (!best || off < best.off) best = { off, foes }; if (off < .01 && k > 20) break; }
     return best && best.foes; }
   const listPts = foes => sum(foes.map(n => R.CLASSES[n].pts));
   // Never fewer enemies than normal mode: an offer keeps its normal squad (o.base) unless the matched one is stronger and has at least as many points.
   // sizes both offers. factor = what trial fights and earlier waves say on top of the estimate
-  function size(S, factor = 1) { if (!S.hard || S.wave < 2) return; const goal = W.CMStrength.foeFor(W.CMStrength.squad(mine(S)) * factor, CFG.hard.win[S.wave - 1]);
+  function size(S, factor = 1) { if (!S.hard || S.wave < 2) return; const goal = W.CMStrength.foeFor(W.CMStrength.squad(mine(S)) * factor, at(CFG.hard.win, S.wave));
     for (const o of S.offers) { if (tankOf(o)) continue; const b = o.base ||= { foes: o.foes, pts: o.pts }, up = goal > W.CMStrength.squad(theirs(S, b.foes)) && matched(S, goal, rnd({ rng: o.seed }), b.pts); o.fit = !!up; o.foes = up || b.foes; o.pts = up ? listPts(up) : b.pts; } S.sized = sign(S); }
   // one hidden trial fight: the squad as it stands against another enemy of the wanted size, on one of the two maps
   function trial(S, factor, k) { const r = rnd({ rng: S.seed * 31 + S.wave * 1009 + k * 7919 }), A = mine(S), a = W.CMStrength.squad(A), foes = matched(S, W.CMStrength.foeFor(a * factor, .5), r), keep = [S.offers, S.choice];
@@ -4124,11 +4174,12 @@ York Zambesi Zealous Zebra Zephyr Zest `;
   // An arm without a weapon is no arm at all (Dao 2026-12-23: "to show missing parts (ex no arms)"): the game's own rule for suits built without one. Hits meant for it miss.
   const built = s => { const omit = ["la", "ra"].filter(m => !s.def.mounts[m]), armor = { ...s.def.armor }; for (const m of omit) armor[m] = 0; return { ...s.def, omit, armor }; };
   const suitName = (S, i) => S.suits[i].def.name;   // every suit is its own class in the fight, so it needs its own name
+  const armed_ = (s, c) => big(s.def.mounts.back) ? { ...c, mounts: { ...c.mounts, back: s.def.mounts.back }, pts: c.pts + CFG.big.price } : c;      // the big gun back on, for the fight
   function request(S) {
     const o = S.offers[S.choice], A = [], pilots = [], classes = {};
-    S.suits.forEach((s, i) => { const n = suitName(S, i); classes[n] = { ...B.toClass(built(s)), base: "Lark", grades: { ...s.grades }, salv: { la: s.east.la ? 1 : 0, ra: s.east.ra ? 1 : 0, back: s.east.back ? 1 : 0, bk2: s.east.bk2 ? 1 : 0 } }; A.push(n); const p = S.pilots[i]; pilots.push({ ...p }); });   // base: whose doll stands in until its own is drawn
+    S.suits.forEach((s, i) => { const n = suitName(S, i); classes[n] = { ...armed_(s, B.toClass(built({ ...s, def: bare(s.def) }))), base: "Lark", grades: { ...s.grades }, salv: { la: s.east.la ? 1 : 0, ra: s.east.ra ? 1 : 0, back: s.east.back ? 1 : 0, bk2: s.east.bk2 ? 1 : 0 } }; A.push(n); const p = S.pilots[i]; pilots.push({ ...p }); });   // base: whose doll stands in until its own is drawn
     for (const n of SUPPORT[S.support]) { A.push(n); pilots.push(n === "Mule" ? { rank: "rookie", traits: ["rookie"] } : null); }
-    const big = o.foes.filter(n => !FILL.some(f => f[0] === n)).length, half = Math.ceil(big / 2), foes = big > 4 ? [half, o.foes.length - half] : [o.foes.length];   // two squads from five suits on
+    const many = o.foes.filter(n => !FILL.some(f => f[0] === n)).length, half = Math.ceil(many / 2), third = Math.ceil(many / 3), foes = many > 8 ? [third, third, o.foes.length - 2 * third] : many > 4 ? [half, o.foes.length - half] : [o.foes.length];   // two squads from five suits on, three from nine
     return { map: o.map, seed: o.seed, roster: { A, B: o.foes }, pilots: { A: pilots, B: o.foes.map(n => R.CLASSES[n].inf ? null : foePilot(S.wave, n)) }, squads: { you: A.length, ally: 0, foes }, classes }; }
   // What a suit lost in the fight: each arm at 0 boxes takes its weapon with it, the engine at 0 takes the back weapon. The same for a suit that exploded: arms that still had boxes are thrown clear.
   // My pick: a lost weapon that is free is fitted again right away; any other leaves its mount empty until the player fits a new one.
@@ -4151,13 +4202,39 @@ York Zambesi Zealous Zebra Zephyr Zest `;
     rep.kills = sum(q.sides.A.map(u => u.kills || 0));
     if (!won) { S.over = "lost"; S.history.push(rep); return rep; }
     S.pilots.forEach((p, i) => { const u = q.sides.A[i]; if (u.out && u.out.cause === "pilot") { const n = replacement(S); n.after = { wave: S.wave, p: { ...copy(p), after: null } }; rep.dead.push({ old: copy(p), next: copy(n), seat: i }); S.pilots[i] = n; } });
-    rep.lost = losses(S, q); S.history.push(rep); if (S.wave === CFG.waves.length) { S.over = "won"; return rep; } rep.salvage = salvage(S, q);
+    rep.lost = losses(S, q); S.history.push(rep); if (S.wave === CFG.waves.length) S.over = "won"; rep.salvage = salvage(S, q);
     const gain = k => pay(o)[k]; rep.gain = { trait: gain("trait"), upgrade: gain("upgrade"), store: gain("store") };
     const fresh = new Set(rep.dead.map(d => d.seat)); S.pilots.forEach((p, i) => { p.from = { ...p.lv }; if (fresh.has(i)) return; p.pts += rep.gain.trait; p.after = null; p.report = { wave: rep.wave, kills: q.sides.A[i].kills || 0, dealt: q.sides.A[i].dealt || 0, gain: rep.gain.trait }; });   // a replacement starts with the base points only
     S.up += rep.gain.upgrade; S.sp += rep.gain.store; S.wave++; restock(S); plan(S); return rep; }
 
-  const API = { CFG, VOICES, SPARE, GRADES, gradeText, code, grade, east, item, mounted, MAPS, SUPPORT, STARTER, MOUNTS, lock, open, heavy, flip, old, draft, waiting, accept, reset, UPS, start, recruit, redraw, rename, built, TRACKS, level, next, train, matters, swapSeats, suit, upgrade, buyUpgrade, FREE, free, fitWhy, fit, revert, armed, price, restock, buy, reroll, enemies, plan, isTank, tankOf, pay, size, sign, trial, met, mine, theirs, listPts, request, settle, suitName };
+  // the last wave is won: on into the endless waves, with what that win paid
+  const endless = S => { if (S.over !== "won" || S.wave <= CFG.waves.length) return false; S.over = null; S.endless = true; return true; };
+
+  const API = { CFG, endless, foeRank, wavePts, VOICES, SPARE, GRADES, gradeText, code, grade, east, item, mounted, MAPS, SUPPORT, STARTER, MOUNTS, big, lock, open, heavy, flip, old, draft, waiting, accept, reset, UPS, start, recruit, redraw, rename, built, TRACKS, level, next, train, matters, swapSeats, suit, upgrade, buyUpgrade, FREE, free, fitWhy, fit, revert, armed, price, restock, buy, reroll, enemies, plan, isTank, tankOf, pay, size, sign, trial, met, mine, theirs, listPts, request, settle, suitName };
   W.CMRun = API; if (typeof module !== "undefined" && module.exports) module.exports = API;
+})();
+
+;// The enemy's commander of a wave: a name and a way to play for the computer (SquadAI.opts.B.temper, settings from units/sim/temperament/commanders.json, put in by build.py).
+// A try-out in the test page only, not Dao's ruling. Picked from the run's seed and the wave alone, so the run itself (src/run.js, shared with the native app) stays as it is and a run repeats.
+window.CMCommanders = (() => {
+  const T = {"Butcher":{"nerve":2,"range":2,"tempo":2,"team":-1,"focus":0,"goal":-1},
+"GloryHound":{"nerve":1,"range":1,"tempo":2,"team":-2,"focus":-1,"goal":-1},
+"PackLeader":{"nerve":0,"range":1,"tempo":0,"team":2,"focus":2,"goal":0},
+"Warden":{"nerve":-1,"range":-1,"tempo":-1,"team":1,"focus":0,"goal":2},
+"Marksman":{"nerve":-1,"range":-2,"tempo":-1,"team":0,"focus":1,"goal":0},
+"Fox":{"nerve":-2,"range":0,"tempo":-2,"team":1,"focus":2,"goal":0},
+"FlagTaker":{"nerve":1,"range":0,"tempo":1,"team":0,"focus":0,"goal":2},
+"Rookie":{"nerve":-2,"range":-1,"tempo":-1,"team":-1,"focus":-2,"goal":-1}}, ALL = {
+    Rookie: ["The Rookie", "Careful. Spreads its fire."], Marksman: ["The Marksman", "Shoots from far away."], Butcher: ["The Butcher", "Fearless. Comes in close."],
+    GloryHound: ["The Glory Hound", "Rushes in and leaves its squad behind."], Fox: ["The Fox", "Waits, then gangs up on one target."], PackLeader: ["The Pack Leader", "Keeps its squad together and gangs up on one target."],
+    Warden: ["The Warden", "Holds back and lets you come."] };
+  const WAVES = [["Rookie", "Marksman"], ["Rookie", "Marksman"], ["Butcher", "GloryHound", "Fox"], ["Butcher", "GloryHound", "Fox"], ["PackLeader", "Warden"]];
+  const mix = n => { n = Math.imul(n ^ n >>> 16, 0x45d9f3b); n = Math.imul(n ^ n >>> 16, 0x45d9f3b); return (n ^ n >>> 16) >>> 0; };
+  function of(S) {      // waves 1 and 2, and 3 and 4, never have the same one
+    if (S.wave > WAVES.length) { const all = Object.keys(ALL).filter(k => k !== "Rookie"), key = all[(mix(S.seed | 0) + S.wave) % all.length]; return { key, name: ALL[key][0], says: ALL[key][1], temper: { ...T[key] } }; }      // endless waves: everyone but the Rookie, in turn
+    const pool = WAVES[Math.min(S.wave, WAVES.length) - 1], first = mix((S.seed | 0) + 7919 * WAVES.findIndex(w => w[0] === pool[0])), pair = S.wave === 2 || S.wave === 4;
+    const key = pool[(first + (pair ? 1 + (first >>> 8) % (pool.length - 1) : 0)) % pool.length]; return { key, name: ALL[key][0], says: ALL[key][1], temper: { ...T[key] } }; }
+  return { of, ALL, WAVES };
 })();
 
 ;// What the pages of the native app are drawn with. A page is a list of marks and a list of places to touch (see src/ui/pages.cpp), in points of a phone, 440 by 956.
@@ -4248,18 +4325,20 @@ globalThis.PAGE = (() => {
       for (const m of ["la", "ra", "back"]) if (at(C, m) !== at(c, m)) v += !at(C, m) !== !at(c, m) ? 3 : 1.4;
       if (!best || v < best.v) best = { n, v }; }
     return best.n; }
+  const PART = { M2:"MS", S6:"SW", M4:"MT", FX:"FX" }, BIG = ["SW", "MT", "FX"];      // the last three need a hull without what stands on its deck
   // The files of assets/parts that a suit is made of, a West one unless its style is East, whichever side it fights on. salv: the places whose weapon came from an East suit, which stand on red adaptors. The hull comes first (see loadParts in src/skirmish.cpp). A weapon of silver, gold or platinum has ~1, ~2 or ~3 after its file, which colors it.
   function parts(c, salv = c.salv || {}, grades = c.grades || {}) {
-    const g = m => grades[m] ? "~" + grades[m] : "", w = c.armorWeight, L = w >= 32 ? "H" : w >= 24 ? "M" : "L", tier = c.tier || (w >= 32 ? 3 : w >= 24 ? 2 : 1), at = m => { const g = (c.mounts || {})[m], x = g && (g.w || g); return x === "M2" ? "MS" : x || null; }, out = [`W_Body_${L}`, `W_Head${tier}_${L}`], omit = c.omit || [];
+    const g = m => grades[m] ? "~" + grades[m] : "", w = c.armorWeight, L = w >= 32 ? "H" : w >= 24 ? "M" : "L", tier = c.tier || (w >= 32 ? 3 : w >= 24 ? 2 : 1), at = m => { const g = (c.mounts || {})[m], x = g && (g.w || g); return PART[x] || x || null; }, out = [`W_Body_${L}`, `W_Head${tier}_${L}`], omit = c.omit || [];
     for (const [m, S] of [["la", "ArmL"], ["ra", "ArmR"]]) { const x = at(m); if (omit.includes(m)) out.push(`W_${S}_Shut`); else if (x && salv[m]) out.push(`S_${S}_${x}_${L}${g(m)}`, "A_" + S); else out.push(`W_${S}_${x || "MAN"}_${L}${x ? g(m) : ""}`); }
     const l = at("back"), r = at("bk2"), one = !(l && r), x = l || r;
+    if (BIG.includes(x)) out[0] += "6";
     if (!x) out.push("W_Back_None"); else if (one) out.push(...(salv[l ? "back" : "bk2"] ? ["S_Back_" + x + g(l ? "back" : "bk2"), "A_Collar"] : ["W_Back_" + x + g(l ? "back" : "bk2")]));
     else { out.push("W_TwinMount"); for (const [m, y, S] of [["back", l, "TwinL"], ["bk2", r, "TwinR"]]) out.push(...(salv[m] ? [`S_${S}_${y}${g(m)}`, `A_${S}_${y}`] : [`W_${S}_${y}${g(m)}`])); }
     if (c.jets) out.push("W_Jump"); return c.style === "east" ? out.filter(f => f[0] !== "A").map(f => "E" + f.slice(1)) : out; }
   // What the app needs for a battle: the rest of the call that begins it, as text (see begin in bridge.js), and what the stage has to know. art: which ready-made suit stands in for one of the player's own.
   function battle(q, more) {
     const art = {}, mounts = {}, made = {}; for (const [n, c] of Object.entries(q.classes || {})) art[n] = nearest(c), made[n] = parts(c), mounts[n] = Object.fromEntries(["la", "ra", "back", "bk2"].filter(m => c.mounts[m]).map(m => [m, c.mounts[m].w || c.mounts[m]]));
-    const who = l => (l || []).map(p => p ? { ...p, traits:p.traits || [], after:undefined, report:undefined } : null), rest = JSON.stringify({ pilots:{ A:who(q.pilots.A), B:who(q.pilots.B) }, classes:q.classes, squads:q.squads });
+    const who = l => (l || []).map(p => p ? { ...p, traits:p.traits || [], after:undefined, report:undefined } : null), rest = JSON.stringify({ pilots:{ A:who(q.pilots.A), B:who(q.pilots.B) }, classes:q.classes, squads:q.squads, temper:q.temper });
     return { map:q.map, seed:q.seed, luck:q.luck, A:q.roster.A, B:q.roster.B, names:[(q.pilots.A || []).map(p => String(p && (p.callsign || p.last) || "").toUpperCase()), (q.pilots.B || []).map(p => String(p && (p.callsign || p.last) || "").toUpperCase())], art, mounts, parts:made, more:rest.slice(1, -1), east:[false, true], computer:[false, true], ...more }; }
 
   const page = (id, draw, more = {}) => { ops = [], spots = [], alpha = 1; flat(!!more.white); if (more.white) push("G", PAPER); const v = { page:id, ...more }; delete v.white; const extra = draw(); return { ...v, ...(extra || {}), ops, spots }; };
@@ -4267,7 +4346,7 @@ globalThis.PAGE = (() => {
     set wide(w) { wide = w; } };
 })();
 
-;// Holdout on the phone: five waves with four pilots, four suits and a support unit. The rules are the web's (run.js); this is its screens after the approved designs:
+;// Holdout on the phone: five waves and then endless ones, with four pilots, four suits and a support unit. The rules are the web's (run.js); this is its screens after the approved designs:
 // MARKET, BAY and SLABS on painted metal, the others flat. What a tap does is in tap().
 globalThis.HOLDOUT = (() => {
   const { W, K, D, V, AMBER, RED, LABEL, KEYTEXT, skin, push, spot, width, box, frame, word, vfd, note, art, pic, icon, line, shape, soft, dim, face, plate, win, key, name, cell, capMid, chosen, mod, setKey, go:lit, cells, edge, sign, cut, rim, hex, bar, mid, corner, page, fit, battle, nearest } = PAGE;
@@ -4276,7 +4355,7 @@ globalThis.HOLDOUT = (() => {
   // what is open just now and not worth keeping: the pilot and suit shown, the mount whose weapons are listed, planned skills, a new name, the box in the hand
   let picked = null, who = 0, bay = 0, slot = null, shown = "sale", plan = null, said = null, naming = null, held = null, sure = false;
 
-  const CODE = { M2:"MS3" }, SYM = { SL:"\ue001", ML:"\ue002", LL:"\ue003", M2:"\ue004", BL:"\ue005", MG:"\ue006", SG:"\ue007", FL:"\ue008", MS1:"\ue00d", MS2:"\ue00e", AC:"\ue00f" };
+  const CODE = { M2:"MS3", S6:"SWM", M4:"MTR", FX:"FOC" }, SYM = { S6:"\ue010", M4:"\ue011", FX:"\ue012", SL:"\ue001", ML:"\ue002", LL:"\ue003", M2:"\ue004", BL:"\ue005", MG:"\ue006", SG:"\ue007", FL:"\ue008", MS1:"\ue00d", MS2:"\ue00e", AC:"\ue00f" };
   const code = x => { const c = R.code(x); return CODE[c] || c; }, sym = x => SYM[R.code(x)] || "", GR = [null, "SLVR", "GOLD", "PLAT"], GRC = [0, 0xdfe6ea, 0xffc940, 0x8fe4ff];
   const PLACE = { la:"LA", back:"LB", bk2:"RB", ra:"RA" }, LONG = { la:"LEFT ARM", back:"LEFT BACK", bk2:"RIGHT BACK", ra:"RIGHT ARM" }, call = p => p.callsign || p.last;
   const MAPICON = { skirmish:"hills", city:"city", desert:"desert", steppe:"steppe", crossing:"cross" }, ORDER = ["dice", "energy", "ballistic", "missile", "melee", "evasion", "sprint", "jump", "precision", "range"];
@@ -4299,7 +4378,7 @@ globalThis.HOLDOUT = (() => {
     sign("play", 59, y + h / 2, 30), vfd(90, y + h / 2, 25, t); if (small) vfd(396, y + h / 2 + 1, 17, small, { al:1, a:.72 }); }
   function wavebars(x, look) {
     if (look === "metal") win(x, 66, 68, 48);
-    for (let i = 0; i < 5; i++) { const h = look === "flat" ? 14.2 + 4.9 * i : 11.4 + 3.9 * i, w = look === "flat" ? 11 : 7.2, l = look === "flat" ? x + 15 * i : x + 10 + 10.2 * i, y = look === "flat" ? 107 - h : 104 - h, n = S.run.wave - 1;
+    for (let i = 0; i < 5; i++) { const h = look === "flat" ? 14.2 + 4.9 * i : 11.4 + 3.9 * i, w = look === "flat" ? 11 : 7.2, l = look === "flat" ? x + 15 * i : x + 10 + 10.2 * i, y = look === "flat" ? 107 - h : 104 - h, n = Math.min(S.run.wave, 5) - 1;      // endless: the last one stays lit
       if (look !== "flat") i < n ? cells(l, y, w, h, V, .5) : i === n ? cells(l, y, w, h, AMBER) : edge(l, y, w, h, 0x3f8f82); else if (i < n) box(l, y, w, h, D, .5); else if (i === n) box(l, y, w, h, W); else frame(l, y, w, h, 1.5, D); } }
   const grade = (x, y, g, look, lit) => {              // PLAT, GOLD, SLVR beside a weapon; y: its middle
     if (!g) return 0; const t = GR[g], big = look === "metal", s = big ? 11.5 : 11, w = width(t, s) + 8, h = big ? 18 : 16;
@@ -4312,7 +4391,7 @@ globalThis.HOLDOUT = (() => {
     const list = R.MOUNTS.filter(m => all || !(m === "bk2") || R.mounted(s, m)), W_ = look === "metal" ? (a, b, c, d) => vfd(a, b, c, d) : (a, b, c, d) => word(a, b, c, d);
     list.forEach((m, i) => { const at = R.mounted(s, m), l = y + step * i, gap = look === "metal" ? [0, 21, 41] : [0, 24, 46], shut = R.lock(s, m); dim(!at && m !== "la" && m !== "ra" ? .45 : 1, () => {
       W_(x, l, 15, PLACE[m]);
-      if (at) { W_(x + gap[1], l, look === "metal" ? 19 : 15, sym(at)), W_(x + gap[2], l, 15, code(at)); const e = x + gap[2] + width(code(at), 15) + 5; const g = grade(e, l, R.grade(at), look); if (R.east(at)) east(e + (g ? g + 3 : 0), l, look, look === "metal" ? V : W); }
+      if (at) { W_(x + gap[1], l, look === "metal" ? 19 : 15, sym(at)), W_(x + gap[2], l, 15, code(at)); const e = x + gap[2] + width(code(at), 15) + (look === "metal" ? 1 : 5); const g = grade(e, l, R.grade(at), look); if (R.east(at)) east(e + (g ? g + 3 : 0), l, look, look === "metal" ? V : W); }
       else if (m === "la" || m === "ra") look === "metal" ? vfd(x + gap[1], l, 14, "NO ARM", { c:0xff6a58 }) : (frame(x + gap[1], l - 10, 76, 20, 1.5, W), word(x + gap[1] + 5, l, 13, "NO ARM"));
       else W_(x + gap[1], l, 15, "-"); }); }); }
   const nip = (x, y, w, h, c, q = 10) => { const d = q * .577; for (const [a, b, i, j] of [[x, y, 1, 1], [x + w, y, -1, 1], [x, y + h, 1, -1], [x + w, y + h, -1, -1]]) shape(c, 1, a - i * .5, b - j * .5, a + i * q, b - j * .5, a + i * q, b, a, b + j * d, a - i * .5, b + j * d); };      // cuts the corners of a picture
@@ -4359,9 +4438,10 @@ globalThis.HOLDOUT = (() => {
       const r = S.run && !S.run.over ? S.run : null, on = r ? r.hard : S.hard; corner(24, "title", "back"), corner(368, "burger", "menu");
       word(24, 171, 78, "FOX HILL"); chart(232, r ? r.wave - 1 : 0, r ? r.wave - 1 : 0);
       [["one", "4 PILOTS"], ["suit", "4 SLABS"], ["call", "1 SUPPORT"], ["wall", "5 WAVES"]].forEach(([i, t], k) => { const x = 70.8 + 99.5 * k; icon(i, x, 570, 36), word(x, 605, 15, t, W, { al:.5 }); });
-      if (S.best) note(220, 652, 14, S.wins ? `Best: run completed ${S.wins === 1 ? "once" : S.wins + " times"}` : `Best: ${plural(S.best, "wave")} held`, D, { al:.5 });
-      const y = r ? 702 : 708; bar(24, y, 392, 64, r ? null : "hard", "skull", "HARD MODE"); rim(336, y + 16, 62, 32, 2, W); on ? hex(382, y + 32, 20, W) : hex(352, y + 32, 20, W, .55);
-      if (r) bar(24, 772, 392, 76, "continue", "play", "CONTINUE", { on:true, size:27, small:`WAVE ${r.wave} OF 5${S.fight ? ", IN BATTLE" : ""}` }), bar(24, 854, 392, 64, "new", "redo", sure ? "TAP AGAIN: DROPS THIS RUN" : "NEW RUN");
+      if (S.best) note(220, 652, 14, S.wins ? `Best: run completed ${S.wins === 1 ? "once" : S.wins + " times"}${S.best > 5 ? `, ${S.best} waves held` : ""}` : `Best: ${plural(S.best, "wave")} held`, D, { al:.5 });
+      const on_ = !r && goesOn(S.run), y = r || on_ ? 702 : 708; bar(24, y, 392, 64, r ? null : "hard", "skull", "HARD MODE"); rim(336, y + 16, 62, 32, 2, W); on ? hex(382, y + 32, 20, W) : hex(352, y + 32, 20, W, .55);
+      if (r) bar(24, 772, 392, 76, "continue", "play", "CONTINUE", { on:true, size:27, small:`${waveOf(r.wave, r)}${S.fight ? ", IN BATTLE" : ""}` }), bar(24, 854, 392, 64, "new", "redo", sure ? "TAP AGAIN: DROPS THIS RUN" : "NEW RUN");
+      else if (on_) bar(24, 772, 392, 76, "endless", "play", "ENDLESS WAVES", { on:true, size:27 }), bar(24, 854, 392, 64, "new", "redo", "NEW RUN");
       else bar(24, 778, 392, 76, "new", "play", "NEW RUN", { on:true, size:27 }), bar(24, 860, 392, 58, "title", "home", "HOME"); }),
     first: () => page("h-first", () => { corner(24, "go start", "back"), corner(368, "burger", "menu"), word(88, 90, 27, "YOUR PILOTS");
       people(122, S.run.pilots, { pick:"who", on:who, badge:(p, i) => planned(i).pts }), training(210);
@@ -4384,23 +4464,22 @@ globalThis.HOLDOUT = (() => {
       if (held && held.moved) { const x = held.x - held.dx, y = held.y - held.dy; soft(x, y + 12, 284, 145, 26, 0, .7), suitBox(held.i, x, y); }
       return { faces:faces(S.run.pilots) }; }),
     mission: () => page("h-mission", () => { const s = S.run; word(24, 90, 27, "MISSION"), wavebars(283, "flat"), corner(368, "burger", "menu");
-      const last = s.wave === R.CFG.waves.length;
       s.offers.forEach((o, i) => { const y = 128 + 227 * i, on = s.choice === i, c = on ? K : W, by = new Map(); for (const f of o.foes) by.set(f, (by.get(f) || 0) + 1);
         spot(24, y, 392, 217, "offer " + i), cut(24, y, 392, 217, on ? W : 0xffffff, on ? 1 : .07); icon(MAPICON[o.map], 65, y + 41, 54, c), word(106, y + 41, 27, R.MAPS[o.map], c, { room:R.tankOf(o) ? 180 : 250 });
         const tank = R.tankOf(o), more = tank ? ["trait", "upgrade", "store"].map(k => [k, R.pay(o)[k] - R.CFG[k]]) : [[o.bonus, R.CFG.bonus[o.bonus]]];
-        if (!last) more.forEach(([k, n], j) => { const x = 389 - 38 * (more.length - 1 - j); icon({ trait:"one", upgrade:"wrench", store:"crate" }[k], x, y + 29, 26, c), word(x, y + 56, 20, "+" + n, c, { al:.5 }); });
+        more.forEach(([k, n], j) => { const x = 389 - 38 * (more.length - 1 - j); icon({ trait:"one", upgrade:"wrench", store:"crate" }[k], x, y + 29, 26, c), word(x, y + 56, 20, "+" + n, c, { al:.5 }); });
         if (tank) { const [n, k] = [R.CFG.tank.with[0], R.CFG.tank.with.length]; for (const [f, t, x, w, z, h] of [[tank, `TANK: ${tank}`, 38, 270, 140, 98], [n, `${k} ${n}S`, 312, 90, 90, 88]]) cut(x, y + 80, w, 104, on ? K : 0xffffff, on ? 1 : .1, 9), art("u_E" + f, x + (w - z) / 2, y + 80 + (104 - h) / 2, z, h), word(x + w / 2, y + 198, 12, t.toUpperCase(), c, { al:.5, room:w }); return; }
         const list = [...by], two = list.length > 6, m = two ? Math.ceil(list.length / 2) : Math.max(4, list.length), w = (364 - 4 * (m - 1)) / m, tall = two ? 50 : 104;
         list.forEach(([f, k], j) => { const x = 38 + (w + 4) * (j % m), t = y + (two ? 74 + 67 * Math.floor(j / m) : 80); cut(x, t, w, tall, on ? K : 0xffffff, on ? 1 : .1, two ? 8 : 9); const z = Math.min(tall, w * 1.02); art("u_E" + f.replace(/ /g, ""), x + (w - z) / 2, t + (tall - z) / 2, z, z);
-          word(x + w / 2, t + tall + (two ? 8 : 14), two ? 11 : 12, k > 1 ? `${k} ${f === "Infantry" ? "INFANTRY" : f + "S"}` : f, c, { al:.5, room:w }); }); });
-      const o = s.offers[s.choice]; word(24, 594.5, 16, R.tankOf(o) ? "TANK HUNT" : s.offers.length > 1 && s.offers.every(x => x.pts === o.pts) ? `${o.pts} POINTS EACH` : `${o.pts} POINTS`, D), word(416, 594.5, 16, R.tankOf(o) ? last ? "LAST WAVE" : "DOUBLE PAY" : { rookie:"ROOKIE", vet:"VETERAN", ace:"ACE" }[R.CFG.foe[s.wave - 1]] + " PILOTS", D, { al:1 });
+          word(x + w / 2, t + tall + (two ? 8 : 14), two ? 11 : 12, k > 1 ? `${k} ${f === "Infantry" ? "INFANTRY" : f + "S"}` : f, c, { al:.5, room:w - 4 }); }); });
+      const o = s.offers[s.choice]; word(220, 594.5, 16, CMCommanders.of(s).name.toUpperCase(), W, { al:.5 }); word(24, 594.5, 16, R.tankOf(o) ? "TANK HUNT" : s.offers.length > 1 && s.offers.every(x => x.pts === o.pts) ? `${o.pts} POINTS EACH` : `${o.pts} POINTS`, D), word(416, 594.5, 16, R.tankOf(o) ? "DOUBLE PAY" : { rookie:"ROOKIE", vet:"VETERAN", ace:"ACE", legend:"LEGEND" }[R.foeRank(s.wave)] + " PILOTS", D, { al:1 });
       s.pilots.forEach((_, i) => face(i, 24 + 79.6 * i, 613.6, 73.6, 88)); box(342.4, 613.6, 73.6, 88, 0x0e0e0e), art("u_" + ({ Drones:"Drone" }[s.support] || s.support), 346, s.support === "Drones" ? 645 : 617, 66, s.support === "Drones" ? 27 : s.support === "Mule" ? 82 : 65, 0xffffff, 1, s.support === "Mule" ? [0, 0, 1, .76] : undefined);
       const warn = []; const gaps = s.suits.flatMap(u => ["la", "ra"].filter(m => !R.mounted(u, m)).map(m => `${u.def.name} HAS NO ${LONG[m]}`)); if (gaps.length) warn.push(gaps.length > 1 ? `${gaps.length} ARMS ARE MISSING` : gaps[0]);
       const left = [["TRAINING", spare.pilots(s)], ["MARKET", s.sp], ["UPGRADE", s.up]].filter(x => x[1]); if (left.length) warn.push(left.map(([t, n]) => `${n} ${t}`).join(", ") + " NOT SPENT");
       if (R.tankOf(o) && s.support !== "Drones") warn.unshift("DRONES HIT THROUGH A TANK'S ARMOR"), warn.length = Math.min(2, warn.length);
       if (warn.length) { rim(24, 716, 392, 68, 1.5, W), icon("warn", 55, 750, 38); warn.forEach((t, i) => word(92, 750 + (warn.length > 1 ? i * 20.3 - 10.8 : 0), 14, t, W, { room:316 })); }
       tabs("mission", "flat"), ready("flat", `START WAVE ${s.wave}`, "", "fight"); return { faces:faces(s.pilots) }; }),
-    report: () => page("h-report", () => { const r = S.rep, s = S.run, c = skin.ink; word(24, 83, 20, `WAVE ${r.wave} OF 5`, c), ops83(), corner(368, "burger", "menu");
+    report: () => page("h-report", () => { const r = S.rep, s = S.run, c = skin.ink; word(24, 83, 20, r.wave > 5 ? `WAVE ${r.wave}` : `WAVE ${r.wave} OF 5`, c), ops83(), corner(368, "burger", "menu");
       word(24, 203, 17, R.MAPS[r.map], c), word(219.3, 203, 17, plural(r.rounds, "ROUND"), c, { al:.5 }), word(416, 203, 17, plural(r.kills, "KILL"), c, { al:1 });
       [["one", r.gain.trait, "training, each pilot"], ["wrench", r.gain.upgrade, "upgrades"], ["crate", r.gain.store, "market"]].forEach(([i, n, t], k) => { const x = 24 + 132.65 * k; rim(x, 228, 126.7, 108.5, 1.5, c), icon(i, x + 63.3, 252, 26, c), word(x + 63.3, 287, 30, "+" + n, c, { al:.5 }), note(x + 63.3, 317, 13, t, c, { al:.5 }); });
       const dead = i => r.dead.find(d => d.seat === i); people(362, r.squad.map(u => u.p), { dead, under:(p, i) => dead(i) ? "KILLED" : call(p) });
@@ -4418,7 +4497,8 @@ globalThis.HOLDOUT = (() => {
       corner(368, "burger", "menu"); word(22, 165, fit(won ? "HELD" : "OVERRUN", 86, 340), won ? "HELD" : "OVERRUN", c);
       word(24, 231, 18, won ? "5 WAVES" : `WAVE ${r.wave}`, c), word(214, 231, 18, won ? `${plural(lost, "PILOT")} LOST` : `${plural(held_, "WAVE")} HELD`, c, { al:.5 }), word(416, 231, 18, plural(kills, "KILL"), c, { al:1 });
       chart(262, held_, won ? 5 : r.wave - 1); people(532, r.squad.map(u => u.p), { dead:i => !won, low:(p, i) => plural(p.kills + (won ? 0 : 0), "KILL") });
-      bar(24, 772, 392, 76, "new", "redo", "NEW RUN", { on:true, size:27 }), bar(24, 854, 392, 64, "title", "home", "HOME"); return { faces:faces(r.squad.map(u => u.p)) }; }, { white:won }); },
+      if (goesOn(s)) bar(24, 772, 392, 76, "endless", "play", "ENDLESS WAVES", { on:true, size:27 }), bar(24, 854, 193, 64, "new", "redo", "NEW RUN"), bar(223, 854, 193, 64, "title", "home", "HOME");
+      else bar(24, 772, 392, 76, "new", "redo", "NEW RUN", { on:true, size:27 }), bar(24, 854, 392, 64, "title", "home", "HOME"); return { faces:faces(r.squad.map(u => u.p)) }; }, { white:won }); },
 
     squad: () => page("h-squad", () => { push("B", "metal"), corner(cell(0, 0)[0], "go first", "back", true), corner(cell(7, 0)[0], "burger", "menu", true), name(cell(2, 0)[0], 68, 207, 44, "SLABS"); four(0, 8), helpers(16, 5); ready("metal", "START WAVE 1", "", "fight"); }, { sheet:"metal" }),
     suits: () => page("h-suits", () => { push("B", "metal"), wavebars(cell(0, 0)[0], "metal"), corner(cell(7, 0)[0], "burger", "menu", true), name(cell(2, 0)[0], 68, 207, 44, "SLABS"); four(0, 7), helpers(14, 5); tabs("suits", "metal"), ready("metal"); }, { sheet:"metal" }),
@@ -4450,12 +4530,13 @@ globalThis.HOLDOUT = (() => {
           if (!l.length) none("NOTHING BROKEN. 2 OF THE SAME WEAPON MAKE 1 SPARE"); else { const y = 390 + 92 * Math.ceil(l.length / 2); if (y < 760) art("case_b", 24, y, 392, 38), word(38, y + 19, 15, "2 OF THE SAME WEAPON MAKE 1 SPARE", 0xe9e7e0); } } }
       tabs("store", "bare"), ready("bare"); return list; }, { sheet:"market" }),
     bay: () => suitBay(false), fit: () => suitBay(true) };
+  const waveOf = (n, s) => s.endless ? `WAVE ${n}, ENDLESS` : `WAVE ${n} OF 5`, goesOn = s => !!s && s.over === "won" && s.wave > R.CFG.waves.length;      // won, and it can go on
   const ops83 = () => word(22, 145.5, 76, "CLEARED", skin.ink), ring = (x, y, r) => Array.from({ length:20 }, (_, i) => i % 2 ? y + r * Math.sin(i >> 1 ? (i >> 1) * .6283 : 0) : x + r * Math.cos((i >> 1) * .6283));
   // the best grade first, in it the dearer weapon; a part from the East has no grade
   const order = l => l.sort((a, b) => R.grade(b) - R.grade(a) || R.price(b) - R.price(a) || (a < b ? -1 : 1)), spares = s => order([...new Set(s.rack)]).map(x => [x, s.rack.filter(y => y === x).length]);
   function goods(x, l, t) {                           // a weapon in its case: name on tape, what it does, and its grade
     const c = R.code(x), g = R.grade(x), U = CM_GRADE.make(WP[c], g), hits = U.pellets ? U.pellets[0] : U.shots || 1, reach = U.bands ? U.bands.filter(Boolean) : null, own = "case_" + c + "_E"; art(R.east(x) ? own : "case_" + c, l, t, 194, 86), art("mk_" + code(x), l + 85, t + 9, ...mkSize(code(x)));
-    word(l + 89, t + 49, 11.5, c === "BL" ? ["2+2", "3+2", "4+2", "4+2"][g] + " DMG" : `${hits > 1 ? hits + "\u00d7" : ""}${U.dmg} DMG`, 0xe9e7e0), word(l + 89, t + 66, 11.5, `RANGE ${reach ? `${reach[0][0]}-${reach.at(-1)[1]}` : 1}`, 0xe9e7e0);
+    word(l + 89, t + 49, 11.5, c === "BL" ? ["2+2", "3+2", "4+2", "4+2"][g] + " DMG" : `${hits > 1 ? hits + "\u00d7" : ""}${U.dmg}${U.mortar ? "+" + U.mortar : ""} DMG`, 0xe9e7e0), word(l + 89, t + 66, 11.5, `RANGE ${reach ? `${reach[0][0]}-${reach.at(-1)[1]}` : 1}`, 0xe9e7e0);
     if (R.east(x)) return frame(l + 150, t + 13, 34, 19, 1.5, 0xe8e9ea, .85), word(l + 167, t + 22.5, 12, "E", 0xe8e9ea, { al:.5 });
     const [a, b, n] = [[0x85878b, 0x85878b, "BASE"], [0xeef2f5, 0x9aa2a9, "SLVR"], [0xffe28a, 0xb98a2a, "GOLD"], [0xf2feff, 0x93cfdd, "PLAT"]][g]; if (g === 3) soft(l + 148, t + 13, 36, 19, 7, 0x96f0ff, .5); push("t", l + 148, t + 13, 36, 19, a, 1, b, 1), box(l + 148, t + 13, 36, 1, 0xffffff, .6), word(l + 166, t + 22.5, 11, n, 0x14181c, { al:.5 }); }
   function tag(x, y, poor) { const cut = (c, q) => shape(c, 1, ...[24, 0, 76, 0, 100, 24, 100, 100, 0, 100, 0, 24].map((v, k) => k % 2 ? y + v * .36 + q : x + v * .36)); cut(0x8a6434, 1), cut(poor ? 0x8f7650 : 0xc79757, 0), shape(0x2b2118, 1, ...ring(x + 18, y + 6, 2.5)); }      // of cardboard
@@ -4481,7 +4562,7 @@ globalThis.HOLDOUT = (() => {
       if (!shut) { if (!at) { const arm = m === "la" || m === "ra"; vfd(mx, l0, arm ? 15 : 18, arm ? "NO ARM" : "NONE", { al:.5, c:arm ? 0xff6a58 : V }); } else { const g = R.grade(at), z = g ? 16 : 18, t = `${sym(at)} ${code(at)}`, w = width(t, z), all = w + (g ? 5 + width(GR[g], 11.5) + 8 : 0) + (R.east(at) ? 19 : 0), l = mx - all / 2; vfd(l, l0, z, t); grade(l + w + 5, l0, g, "metal"); if (R.east(at)) east(l + all - 15, l0, "metal", V); } } });
     alpha(u); const roll = list ? weapons(u) : upgrades(u); tabs("bay", "metal"), ready("metal"); return roll; }, { sheet:"metal", hall:{ look:nearest(u.def), parts:PAGE.parts(R.built(u), u.east, u.grades), high:328 } }); }
 
-  function alpha(u, y = 9) { const d = u.def, guns_ = R.MOUNTS.map(m => R.mounted(u, m)).filter(Boolean), U = B.RULES; panel(guns_.reduce((a, x) => a + (WP[R.code(x)].strain || 0), 0), guns_.reduce((a, x) => { const w = CM_GRADE.make(WP[R.code(x)], R.grade(x)); return w.melee ? a : a + w.dmg * (w.pellets ? w.pellets[0] : w.shots || 1) + (R.grade(x) > 1 && (w.pellets || w.shots > 1) ? 1 : 0); }, 0), U.baseBattery + 3 * d.upgrades.battery, U.baseGen + 2 * d.upgrades.generator, y); }
+  function alpha(u, y = 9) { const d = u.def, guns_ = R.MOUNTS.map(m => R.mounted(u, m)).filter(Boolean), U = B.RULES; panel(guns_.reduce((a, x) => a + (WP[R.code(x)].strain || 0), 0), guns_.reduce((a, x) => { const w = CM_GRADE.make(WP[R.code(x)], R.grade(x)); return w.melee ? a : a + w.dmg * (w.pellets ? w.pellets[0] : w.shots || 1) + (w.mortar || 0) + (R.grade(x) > 1 && (w.pellets || w.shots > 1) ? 1 : 0); }, 0), U.baseBattery + 3 * d.upgrades.battery, U.baseGen + 2 * d.upgrades.generator, y); }
   // all weapons at once: from a full battery, and from what the generator gives in a round. Solid: drawn; dim: left; yellow: the battery's last three; red: too much.
   function panel(D_, dmg, bat, gen, r) {
     mod(0, r, 8, 3); const [x, y, w, h] = cell(0, r, 8, 3), a = cell(2, r)[0], z = x + w - 12; win(x, y, w, h); vfd(x + 12, y + 16, 14, "ALPHA STRIKE"), vfd(220, y + 16, 14, `DRAWS ${D_}`, { al:.5 }), vfd(z, y + 16, 14, `${dmg} DMG`, { al:1 });
@@ -4512,7 +4593,7 @@ globalThis.HOLDOUT = (() => {
   const over = (x, y) => { const i = Math.floor((y - 123) / 155); return x > 100 && i >= 0 && i < 4 && y < 123 + 155 * i + 145 ? i : -1; };
   const matchUp = () => { const s = S.run; if (s && s.hard && s.wave > 1 && !s.over && s.sized !== R.sign(s)) R.size(s, CMStrength.correct(S.mine, .2)); };      // hard mode's enemies are as strong as the squad; without the web's hidden trial fights
   function go(step) { if (S.run) R.reset(S.run); plan = null, said = null, slot = null, held = null, sure = false, naming = null, shown = "sale"; if (step === "mission") matchUp(); S.step = step; }
-  function request() { matchUp(); return R.request(S.run); }
+  function request() { matchUp(); return { ...R.request(S.run), temper:CMCommanders.of(S.run).temper }; }
   const HITS = u => u.st;
   function settle(q) { S.fight = null; const s = S.run, o = s.offers[s.choice];
     if (s.hard && s.wave > 1 && !R.tankOf(o)) S.mine = [...S.mine, { x:R.met(s).x, w:q.winner === "A" ? 1 : q.winner === "tie" ? .5 : 0 }].slice(-20);
@@ -4523,6 +4604,7 @@ globalThis.HOLDOUT = (() => {
   function tap(id) { const s = S.run, [a, b] = [id.split(" ")[0], id.slice(id.indexOf(" ") + 1)]; if (a !== "new") sure = false; const was = picked; picked = null;
     if (a === "title") return go("start"), { act:"title" };
     if (a === "hard") S.hard = !S.hard;
+    if (a === "endless" && R.endless(s)) return S.at = null, who = bay = 0, go("store");
     if (a === "new") { if (s && !s.over && !sure && S.step === "start") { sure = true; return; } S.run = R.start(luck(), "Mule", undefined, S.hard), S.run.intro = true, S.rep = S.fight = null, who = bay = 0, go("first"); }
     if (a === "continue" && S.fight) return { act:"fight", fight:S.fight };
     if (a === "continue") go(s.intro ? "first" : S.rep && S.at === "report" ? "report" : "store");

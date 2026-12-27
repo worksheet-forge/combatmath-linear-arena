@@ -5263,7 +5263,7 @@ function actionMod(u){ return u.act==="hold" ? (u.inf ? 0 : -1) : u.act==="jump"
 const PILOT = { eye:null };
 const PILOT_RANKS = { rookie:"Rookie", vet:"Veteran", ace:"Ace", legend:"Legend" };
 const PILOT_DICE = { ace:1, legend:2, rookie:-1 };               // extra dice rolled: + keeps the best two, - keeps the worst two
-const PILOT_WT = { SL:"energy", ML:"energy", LL:"energy", MG:"ballistic", SG:"ballistic", AC:"ballistic", FL:"ballistic", MS1:"missile", MS2:"missile", M2:"missile" };
+const PILOT_WT = { SL:"energy", ML:"energy", LL:"energy", MG:"ballistic", SG:"ballistic", AC:"ballistic", FL:"ballistic", MS1:"missile", MS2:"missile", M2:"missile", S6:"missile", M4:"ballistic", FX:"energy" };   // Dao 2026-12-27: "Yes, use these types" for the special guns
 const PILOT_LEVELS = { energy:2, ballistic:2, missile:2, melee:2, evasion:2, jump:2, sprint:2, precision:1 };
 const NO_MODS = Object.freeze({ energy:0, ballistic:0, missile:0, melee:0, evasion:0, jump:0, sprint:0, precision:0, range:null, dice:0 });
 const pilotCache = new Map();

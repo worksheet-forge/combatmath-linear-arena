@@ -2007,9 +2007,11 @@ const Engine = {
       const u0 = unitById(o.id); if (!u0) return null;
       const saved = units, savedSel = fireSel, clone = units.map(plainUnit), u = clone.find(x => x.id === u0.id);
       let zoc = 0, ev = null;
+      // Before the clones take over: a clone of the mover would stand in its own line of sight, and the path could end in another facing than the real one.
+      const reach = o.moveTo && u0 === active ? reachable(u0, o.avoidZoc) : null;
       try {
         units = clone;
-        if (o.moveTo && u0 === active){ const reach = reachable(u0, o.avoidZoc), re = reach.get(key(o.moveTo.q, o.moveTo.r));
+        if (reach){ const re = reach.get(key(o.moveTo.q, o.moveTo.r));
           if (re){ const path = re.jump ? [re.st.prev, re.st] : pathTo(reach, o.moveTo), end = path[path.length-1];
             let steps = 0; for (let j=1;j<path.length;j++){ const a = path[j-1], b = path[j]; if (a.q===b.q && a.r===b.r) continue; steps++;
               if (!re.jump) zoc += units.filter(x => hexDist(a,x)===1 && hexDist(b,x)===1 && zocGun(x, u)).length; }
@@ -3999,9 +4001,15 @@ York Zambesi Zealous Zebra Zephyr Zest `;
   const TRACKS = P.FAMILIES.map(f => { const t = [...f.traits].sort((a, b) => a.pp - b.pp).map(x => ({ id: x.id, pp: x.pp })), at = t.findIndex(x => x.pp > 0); t.splice(at, 0, { id: null, pp: 0 });
     if (f.id === "range") t.at(-1).pp = 2 * t.at(-1).pp; return { id: f.id, name: f.name, steps: t }; }), track = f => TRACKS.find(t => t.id === f);
   // The squad for the voice barks (Dao 2026-12-25): "always one white male (chatty male), one Hispanic male (laconic male), one white female (aggressive female), one Asian
-  // female (gloomy female)". pilot.voice names the kind; a new pilot in a seat, also after a death, is always of the same kind (my reading of "always").
+  // female (gloomy female)". pilot.voice names the kind; another person on the first screen is of the same kind. Replacements (Dao 2026-12-26): "replacement pilots should use these voices,
+  // White/Hispanic/East Asian random gen for now", "If more than 8 pilots needed, cycle through the available voices and match gender". So the voice decides man or woman. S.said counts how often
+  // a run has used each voice; a replacement gets the one used least that nobody in the squad has (my reading, so that no two pilots sound the same), by lot if there are several.
   const VOICES = [{ id: "Chatty", sex: "M", ethnicity: "white" }, { id: "Laconic", sex: "M", ethnicity: "hispanic" }, { id: "Aggressive", sex: "F", ethnicity: "white" }, { id: "Gloomy", sex: "F", ethnicity: "asian" }];
-  function recruit(S, others, voice) { const v = VOICES.find(v => v.id === voice) || VOICES.find(v => !others.some(p => p.voice === v.id)) || VOICES[0], p = P.person("rookie", others, { sex: v.sex, ethnicity: v.ethnicity, rng: rnd(S) }); return dress({ ...p, voice: v.id, lv: Object.fromEntries(TRACKS.map(t => [t.id, 0])), pts: CFG.base, spent: 0, waves: 0, kills: 0 }); }
+  const SPARE = [{ id: "Shy", sex: "M" }, { id: "Confident", sex: "M" }, { id: "Cheerful", sex: "F" }, { id: "Cold", sex: "F" }], LOOKS = ["white", "hispanic", "asian"];
+  function recruit(S, others, voice) { return person(S, others, VOICES.find(v => v.id === voice) || VOICES.find(v => !others.some(p => p.voice === v.id)) || VOICES[0]); }
+  function person(S, others, v) { const p = P.person("rookie", others, { sex: v.sex, ethnicity: v.ethnicity, rng: rnd(S) }); return dress({ ...p, voice: v.id, lv: Object.fromEntries(TRACKS.map(t => [t.id, 0])), pts: CFG.base, spent: 0, waves: 0, kills: 0 }); }
+  function replacement(S) { const said = S.said ||= Object.fromEntries(VOICES.map(v => [v.id, 1])), n = v => said[v.id] || 0, free = [...VOICES, ...SPARE].filter(v => !S.pilots.some(p => p.voice === v.id)), low = Math.min(...free.map(n)), list = free.filter(v => n(v) === low), rng = rnd(S);
+    const v = list[Math.floor(rng() * list.length)], ethnicity = LOOKS[Math.floor(rng() * LOOKS.length)]; said[v.id] = n(v) + 1; return person(S, S.pilots, { ...v, ethnicity }); }
   const level = (p, f) => track(f).steps[p.lv[f]], next = (p, f) => { const n = track(f).steps[p.lv[f] + 1]; return n ? { ...n, cost: n.pp - level(p, f).pp } : null; };
   function dress(p) { p.traits = TRACKS.map(t => t.steps[p.lv[t.id]].id).filter(Boolean); p.rank = level(p, "dice").id || "vet"; return p; }   // the portrait and grade follow the dice track
   function train(S, i, f) { const p = S.pilots[i], n = next(p, f); if (!n || n.cost > p.pts) return false; p.pts -= n.cost; p.spent += n.cost; p.lv[f]++; dress(p); return true; }
@@ -4142,13 +4150,13 @@ York Zambesi Zealous Zebra Zephyr Zest `;
     S.pilots.forEach((p, i) => { const u = q.sides.A[i]; p.kills += u.kills || 0; if (won && !(u.out && u.out.cause === "pilot")) p.waves++; });
     rep.kills = sum(q.sides.A.map(u => u.kills || 0));
     if (!won) { S.over = "lost"; S.history.push(rep); return rep; }
-    S.pilots.forEach((p, i) => { const u = q.sides.A[i]; if (u.out && u.out.cause === "pilot") { const n = recruit(S, S.pilots, p.voice); n.after = { wave: S.wave, p: { ...copy(p), after: null } }; rep.dead.push({ old: copy(p), next: copy(n), seat: i }); S.pilots[i] = n; } });
+    S.pilots.forEach((p, i) => { const u = q.sides.A[i]; if (u.out && u.out.cause === "pilot") { const n = replacement(S); n.after = { wave: S.wave, p: { ...copy(p), after: null } }; rep.dead.push({ old: copy(p), next: copy(n), seat: i }); S.pilots[i] = n; } });
     rep.lost = losses(S, q); S.history.push(rep); if (S.wave === CFG.waves.length) { S.over = "won"; return rep; } rep.salvage = salvage(S, q);
     const gain = k => pay(o)[k]; rep.gain = { trait: gain("trait"), upgrade: gain("upgrade"), store: gain("store") };
     const fresh = new Set(rep.dead.map(d => d.seat)); S.pilots.forEach((p, i) => { p.from = { ...p.lv }; if (fresh.has(i)) return; p.pts += rep.gain.trait; p.after = null; p.report = { wave: rep.wave, kills: q.sides.A[i].kills || 0, dealt: q.sides.A[i].dealt || 0, gain: rep.gain.trait }; });   // a replacement starts with the base points only
     S.up += rep.gain.upgrade; S.sp += rep.gain.store; S.wave++; restock(S); plan(S); return rep; }
 
-  const API = { CFG, VOICES, GRADES, gradeText, code, grade, east, item, mounted, MAPS, SUPPORT, STARTER, MOUNTS, lock, open, heavy, flip, old, draft, waiting, accept, reset, UPS, start, recruit, redraw, rename, built, TRACKS, level, next, train, matters, swapSeats, suit, upgrade, buyUpgrade, FREE, free, fitWhy, fit, revert, armed, price, restock, buy, reroll, enemies, plan, isTank, tankOf, pay, size, sign, trial, met, mine, theirs, listPts, request, settle, suitName };
+  const API = { CFG, VOICES, SPARE, GRADES, gradeText, code, grade, east, item, mounted, MAPS, SUPPORT, STARTER, MOUNTS, lock, open, heavy, flip, old, draft, waiting, accept, reset, UPS, start, recruit, redraw, rename, built, TRACKS, level, next, train, matters, swapSeats, suit, upgrade, buyUpgrade, FREE, free, fitWhy, fit, revert, armed, price, restock, buy, reroll, enemies, plan, isTank, tankOf, pay, size, sign, trial, met, mine, theirs, listPts, request, settle, suitName };
   W.CMRun = API; if (typeof module !== "undefined" && module.exports) module.exports = API;
 })();
 
@@ -4647,11 +4655,11 @@ globalThis.GARAGE = (() => {
       if (!two.length) lay(1, 16, 6, 1, (x, y, w, h, m, my) => { win(x, y, w, h), vfd(m, my, 14, "NO SAVED SLABS YET", { al:.5, a:.7 }); }); two.forEach((d, i) => put(1 + 3 * i, 16, 3, 1, d.name.toUpperCase(), d.name, 14));
       mod(0, 17, 8, 4); MAPS.forEach(([m, t], i) => lay(i < 2 ? 4 * i : [0, 0, 0, 3, 5.5][i], i < 2 ? 17 : 19, i < 2 ? 4 : i === 2 ? 3 : 2.5, 2, (x, y, w, h, q, my) => word(q, my, 14, t, key(x, y, w, h, "map " + m, { on:T.map === m }), { al:.5, room:w - 14 })));
       go3(21, "dice", "RANDOM", "chance", B0 ? "START TRIAL" : "BOTH TEAMS NEED A SLAB", B0 ? "start" : null, "wrench", "GARAGE", "garage"); }, { sheet:"metal" }),
-    // of the custom match: blue or orange, ready-made or one's own
+    // of the custom match: blue or orange, standard, special or one's own
     pick: () => { const d = S.saved[sel], look = d ? nearest(d) : "Hoplite II"; return page("b-suit3", () => {
       push("t", -1600, 0, 3640, 60, 0x141614, .95, 0x141614, .4), push("t", -1600, 60, 3640, 50, 0x141614, .4, 0x141614, 0); push("M", 328), push("t", -1600, 318, 3640, 10, 0, 0, 0, .5), spot(0, 114, 440, 156, "hall", "hall");
       corner(cell(0, 0)[0], "ready-made", "back", true), corner(cell(7, 0)[0], "burger", "menu", true);
-      [["BLUE", 0x3f8cff], ["ORANGE", 0xff8a2b], ["READY-MADE"], ["MY SLABS"]].forEach(([t, dot], i) => { const [x,, w] = cell(2 * i, 0, 2, 1), on = i === 3 || i === pick.team, y = 303, c = key(x, y - 21, w, 42, i < 2 ? "team " + i : i === 2 ? "ready-made" : null, { on, quiet:i === 3 });      // under the suit, which stands free
+      [["BLUE", 0x3f8cff], ["ORANGE", 0xff8a2b], ["STANDARD"], ["SPECIALTY"], ["MY SLABS"]].forEach(([t, dot], i) => { const [x,, w] = dot ? [84 + 137.5 * i, 0, 134.5] : [24 + 132 * (i - 2), 0, 128], on = i === 4 || i === pick.team, y = dot ? 90 : 303, c = key(x, y - (dot ? 24 : 21), w, dot ? 48 : 42, i < 2 ? "team " + i : i === 2 ? "ready-made" : i === 3 ? "ready-made special" : null, { on, quiet:i === 4 });      // as on the pages of the other two; the suit stands free between them
         if (dot) shape(dot, on ? 1 : .45, ...Array.from({ length:32 }, (_, k) => k % 2 ? y + 6 * Math.sin((k >> 1) * .3927) : x + 19 + 6 * Math.cos((k >> 1) * .3927))); word(dot ? x + 32 : x + w / 2, y, 15, t, c, { al:dot ? 0 : .5, room:dot ? 58 : w - 14 }); });
       leaves(19, cards(6, 6.5)); go3(21, "wrench", "GARAGE", "to garage", "TAKE SLAB", list().length && d ? "take" : null, "turn", "TURN", "turn"); }, { sheet:"metal", hall:{ look, parts:d && PAGE.parts(d), east:pick.team, high:328, by:pick.turn } }); } };
 
@@ -4684,7 +4692,7 @@ globalThis.GARAGE = (() => {
     const [a, b] = ["A", "B"].map(t => T[t].filter(Boolean).map(name));
     return { act:"fight", fight:battle({ map:T.map, seed:1, luck:Math.floor(Math.random() * 1e6), roster:{ A:a, B:b }, pilots:{ A:a.map(() => null), B:b.map(() => null) }, classes }, { from:"garage", title:"TRIAL", computer:T.who.map(Boolean) }) }; }
   function tap(id) { const [a, b, e] = id.split(" "), Do = c => { G.do(c), done = ""; }; if (a !== "delete") sure = false;
-    if (a === "title") return { act:"title" }; if (a === "ready-made") return { act:"ready-made", team:pick.team }; if (a === "team") pick.team = +b; if (a === "turn") pick.turn = (pick.turn + 1) % 8;
+    if (a === "title") return { act:"title" }; if (a === "ready-made") return { act:"ready-made", team:pick.team, ...(b ? { shelf:1 } : {}) }; if (a === "team") pick.team = +b; if (a === "turn") pick.turn = (pick.turn + 1) % 8;
     if (a === "take") return { act:"take", team:pick.team, suit:S.saved[sel].name };
     if (a === "garage" || a === "to") step = "garage"; if (a === "armor" || a === "mine") step = a, leaf = 0;
     if (a === "plan") ai = PLANS[(PLANS.indexOf(ai) + 1) % PLANS.length], done = ""; if (a === "style") Do({ type:"style", style:b }); if (a === "target") Do({ type:"budget", pts:TARGETS[(TARGETS.indexOf(G.snapshot().budget) + 1) % 4] });
@@ -5030,7 +5038,7 @@ const MISSILES = ["M2","MS1","MS2"], MISSILE_FREE = { jump:3, foot:5 };
 const missileMove = (code, act, moved) => MISSILES.includes(code) ? Math.max(0, (moved || 0) - (act === "jump" ? MISSILE_FREE.jump : MISSILE_FREE.foot)) : 0;
 // Dao 2026-12-24: a missile may be fired without line of sight at a target that a friend (suit, Mule or infantry, not a wreck) can see, at -1 ATK.
 // Range, arc, cover and movement penalties stay as they are. The engine finds the spotter and passes f.spotted.
-const MISSILE_SPOT = 1, isMissile = code => MISSILES.includes(code);
+const MISSILE_SPOT = 1, isMissile = code => MISSILES.includes(code) || !!(WEAPONS[code] && WEAPONS[code].indirect);
 function rangedParts(u, f){
   if (f.wreck) return [["base", BASE_TN], ["wreck", AUTO]];
   const parts = [["base", BASE_TN]];
@@ -5132,7 +5140,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = CMRules;
 // Long guns = LL, M2, MS1, MS2. The 30mm is not one: its damage falls to 1 at long range, like the Scattergun.
 // shared/test_unit_role.cjs checks that all 18 stock suits come out with their hand-set roles.
 (function(root){
-  const PTS = { MG:1, FL:1, BL:1, SL:1, ML:2, SG:2, LL:3, M2:3, MS1:1, MS2:2, AC:3 }, LONG = new Set(["LL", "M2", "MS1", "MS2"]);
+  const PTS = { MG:1, FL:1, BL:1, SL:1, ML:2, SG:2, LL:3, M2:3, MS1:1, MS2:2, AC:3, S6:6, M4:6, FX:6 }, LONG = new Set(["S6", "M4", "FX", "LL", "M2", "MS1", "MS2"]);
   const HEAVY = 28;
   function armorOf(x){
     if (typeof x.armorWeight === "number" && isFinite(x.armorWeight)) return x.armorWeight;
@@ -5186,7 +5194,7 @@ for (const C of Object.values(CLASSES)) if (C.boxes && C.boxes.pil != null && !C
 // suit list at load, by name and by any tank/vehicle flag the core gives them, so the picker, sims and AI never see them.
 const ARENA_BANNED = ["Defender", "Dreadnought", "Desolator"];
 // QC3 L3: names ban only the core's own entries, so a saved custom suit called "Defender" stays; flags ban anything
-const arenaBanned = (n, C) => (!C.custom && ARENA_BANNED.includes(n)) || !!(C.tank || C.vehicle || C.kind === "tank");
+const arenaBanned = (n, C) => (!C.custom && ARENA_BANNED.includes(n)) || !!(C.tank || C.vehicle || C.kind === "tank" || C.special);   // special (game v4.21): the 4V12 enemies with 6 point back guns stay out of the Arena
 for (const [n, C] of Object.entries(CLASSES)) if (arenaBanned(n, C)) delete CLASSES[n];
 // (the Lark SL/SG override was dropped 2026-12-16: the game data now has it; rules_data.js re-extracted)
 const TURN_COST = 2;   // line rule (Dao): turning around costs 2 MP (board: 3 hexsides)

@@ -1050,6 +1050,90 @@
    "kind": "h3d",
    "name": "Yeoman III",
    "tier": "mobile"
+  },
+  "data/units/Laser-SLAB.desktop.js": {
+   "bytes": 1323307,
+   "md5": "52487caf864a8eac1c0baec74305a4ea",
+   "kind": "h3d",
+   "name": "Laser SLAB",
+   "tier": "desktop"
+  },
+  "data/units/Laser-SLAB.mobile.js": {
+   "bytes": 556755,
+   "md5": "61c8f2667b1d1fce04edf154cd53836a",
+   "kind": "h3d",
+   "name": "Laser SLAB",
+   "tier": "mobile"
+  },
+  "data/units/Mortar-SLAB.desktop.js": {
+   "bytes": 1278470,
+   "md5": "0f61233a8465134a2aabaa33c5e1f3c2",
+   "kind": "h3d",
+   "name": "Mortar SLAB",
+   "tier": "desktop"
+  },
+  "data/units/Mortar-SLAB.mobile.js": {
+   "bytes": 531386,
+   "md5": "be9ae386681a28d141381ab6fed7b930",
+   "kind": "h3d",
+   "name": "Mortar SLAB",
+   "tier": "mobile"
+  },
+  "data/units/P_Laser-SLAB.desktop.js": {
+   "bytes": 923499,
+   "md5": "3977cf5e48e3636ce15c2cac9973a179",
+   "kind": "h3d",
+   "name": "P_Laser SLAB",
+   "tier": "desktop"
+  },
+  "data/units/P_Laser-SLAB.mobile.js": {
+   "bytes": 459670,
+   "md5": "bb10e430ecfa70f91d232b02005d30fd",
+   "kind": "h3d",
+   "name": "P_Laser SLAB",
+   "tier": "mobile"
+  },
+  "data/units/P_Mortar-SLAB.desktop.js": {
+   "bytes": 895064,
+   "md5": "c016bd45ce6119a30a97fb78b3fe98e6",
+   "kind": "h3d",
+   "name": "P_Mortar SLAB",
+   "tier": "desktop"
+  },
+  "data/units/P_Mortar-SLAB.mobile.js": {
+   "bytes": 443230,
+   "md5": "77c06765d043005ab4aa04116ac8f5cb",
+   "kind": "h3d",
+   "name": "P_Mortar SLAB",
+   "tier": "mobile"
+  },
+  "data/units/P_Swarm-SLAB.desktop.js": {
+   "bytes": 832497,
+   "md5": "ca391348f77e25b062040980293ac726",
+   "kind": "h3d",
+   "name": "P_Swarm SLAB",
+   "tier": "desktop"
+  },
+  "data/units/P_Swarm-SLAB.mobile.js": {
+   "bytes": 460835,
+   "md5": "601a48698fd3cb1a1f9a3033a21f7d15",
+   "kind": "h3d",
+   "name": "P_Swarm SLAB",
+   "tier": "mobile"
+  },
+  "data/units/Swarm-SLAB.desktop.js": {
+   "bytes": 1228594,
+   "md5": "c1c460a8e441dd7a612172029a5a4d6d",
+   "kind": "h3d",
+   "name": "Swarm SLAB",
+   "tier": "desktop"
+  },
+  "data/units/Swarm-SLAB.mobile.js": {
+   "bytes": 520564,
+   "md5": "62d842964db0fc30d83b1de4ff798928",
+   "kind": "h3d",
+   "name": "Swarm SLAB",
+   "tier": "mobile"
   }
  }
 }

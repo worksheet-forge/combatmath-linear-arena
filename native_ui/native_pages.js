@@ -5615,7 +5615,7 @@ function applyBettingUnit(u, entry){
     u.armorWeight=arenaPips(u);
   }
   if (entry.damage) u.hp[entry.damage]=Math.max(1,Math.floor(u.max[entry.damage]/2));
-  if (entry.pilot) u.betPilot={...entry.pilot};
+  if (entry.pilot){ u.betPilot={...entry.pilot}; const rank=entry.pilot.rank||"vet"; u.pilot={ rank, traits: rank==="vet" ? [] : [rank] }; }   // rank = the board game's attack dice (CMRules.pilotRoll)
   if (entry.pilotDef) u.betPilotDef = entry.pilotDef;
   return u;
 }
@@ -5739,31 +5739,34 @@ function evasionOf(u){ return CMRules.evasionOf(u, legs(u)); }
 // ---- attacks
 // Only the Arena book supplies these traits. Resolve against the fitted mount.
 const betFamily={SL:"laser",ML:"laser",LL:"laser",ISL:"laser",M2:"missile",MS1:"missile",MS2:"missile",SG:"ballistic",MG:"ballistic",AC:"ballistic",FL:"ballistic",BL:"melee"};   // same groups as CMRules.PILOT_WT; Flamer = ballistic (Dao 2026-12-24)
-function pilotAttack(u,weapon){
-  const p=u.betPilot;if(!p)return 0;
+// Dao 2026-12-27 ("Use the board game's dice"): rank is dice, not ATK: Green rolls the worst two of 3, Veteran 2, Ace the best two of 3
+// (u.pilot, CMRules.pilotRoll). Mood and weapon skill are +/-1 ATK each and count before the stop at 12, like every other modifier.
+function pilotAttack(u,weapon,t,parts){
+  const p=u.betPilot;if(!p||t?.wreck)return;
   const family=betFamily[weapon];
-  return p.atk+(p.mood??0)+(family===p.strong?1:family===p.weak?-1:0);
+  if(p.mood)parts.push([p.mood>0?"pilot's good mood":"pilot's bad mood",-p.mood]);
+  if(family===p.strong)parts.push(["pilot's favorite weapon",-1]);
+  else if(family===p.weak)parts.push(["pilot's weak weapon",1]);
 }
 function pilotDefense(t,parts){
   if(t.wreck)return;
   if(t.betPilot?.injured)parts.push(["target injured",-1]);
   if(t.betPilot?.exhausted)parts.push(["target exhausted",-1]);
 }
-function pilotHits(r,state){
-  return hits(r,state.tn-(state.atk||0));
-}
+const attackRoll = u => CMRules.pilotRoll(u, d6);
 function weaponState(u, m, t, mem){
   const W = WFOR(WEAPONS[u.mounts[m]], t), hp = mem ? mem.hp : u.hp, d = dist(u, t);
   if (!W) return null;
   if (!u.inf && (m === "la" || m === "ra") && hp[m] === 0) return { W, ok:false, why:"arm destroyed" };
-  if (W.melee){ const ms = meleeState(u, t); return ms.ok ? { W, ok:true, band:0, tn:ms.tn, atk:ms.atk, parts:ms.parts, melee:true } : { W, ok:false, why:ms.why }; }
+  if (W.melee){ const ms = meleeState(u, t); return ms.ok ? { W, ok:true, band:0, tn:ms.tn, parts:ms.parts, melee:true } : { W, ok:false, why:ms.why }; }
   if (W.ammo && (u.ammo[m] ?? 0) <= 0) return { W, ok:false, why:"out of ammo" };
   const rb = CMRules.rangeBand(W, d); if (rb.why) return { W, ok:false, why: rb.why }; const band = rb.band;
   if (!inArc(u, m, t)) return { W, ok:false, why:"not in its firing arc" };
   const parts = CMRules.rangedParts(u, { code:u.mounts[m], moved:u.stepped,   /* missiles get harder to aim after a long move (Dao 2026-12-23) */ band, ev: evasionOf(t), lowPower: u.lowAtStart, noHead: !u.inf && hp.head === 0 ? ((mem ? mem.max : u.max).head === 0 ? "none" : true) : false,   /* QC2 L1: no head fitted = "no sensor head" */ higher: laneOf(u) > laneOf(t), wreck: t.wreck });
   pilotDefense(t,parts);
   if (u.betPilotDef && !t.wreck) parts.push(["pilot's skill", u.betPilotDef]);
-  return { W, ok:true, band, parts, atk:pilotAttack(u,u.mounts[m]), tn: CMRules.tnOf(parts, u.inf ? INF_TN_CAP : 12) };
+  pilotAttack(u, u.mounts[m], t, parts);
+  return { W, ok:true, band, parts, tn: CMRules.tnOf(parts, u.inf ? INF_TN_CAP : 12) };
 }
 function meleeState(u, t){
   if (u.inf) return { ok:false, why:"infantry can't melee" };
@@ -5776,7 +5779,8 @@ function meleeState(u, t){
   const parts = CMRules.meleeParts(u, { plain: !bladeCount(u), ev: evasionOf(t), wreck: t.wreck });   // plain: +2 ATK without a working Blade (Dao 2026-12-27)   // line: no high-ground melee mod (open QC L1)
   pilotDefense(t,parts);
   if (u.betPilotDef && !t.wreck) parts.push(["pilot's skill", u.betPilotDef]);
-  return { ok:true, atk:pilotAttack(u,"BL"), tn: CMRules.tnOf(parts), parts };   /* QC: capped at 12 like ranged fire (a 12 always hits, so outcomes are unchanged) */
+  pilotAttack(u, "BL", t, parts);
+  return { ok:true, tn: CMRules.tnOf(parts), parts };   /* QC: capped at 12 like ranged fire (a 12 always hits, so outcomes are unchanged) */
 }
 // stack members that fire, best-armed first (working weapons among the chosen mounts)
 function firingMembers(u, mounts){
@@ -5788,13 +5792,12 @@ const locFor = (side, tgt) => CMRules.locFor(side, tgt, d6);
 // Melee without Blades lands on the normal hit table (Dao 2026-12-25). Wrecks keep the old limb roll, infantry its pool.
 const meleeLoc = (side, tgt) => tgt.inf || tgt.wreck ? CMRules.meleeLoc(tgt, d6) : locFor(side, tgt);
 // Wording (Dao 2026-12-23, every app): the total is the roll needed ("needs 8+"); shared/callouts.js (CM_AD) names each modifier as ATK (the shooter's side, range
-// included) or DEF (the target's side). Math unchanged: hit = roll >= 6 + all modifiers, capped at 12; natural 2 misses, natural 12 hits. Betting adds the pilot's ATK
-// to the roll. Tests and the betting worker run without CM_AD and leave the reasons out.
-function atkDef(r, tn, parts, bonus=0){
+// included) or DEF (the target's side). Math unchanged: hit = roll >= 6 + all modifiers, capped at 12; natural 2 misses, natural 12 hits. In a bet the
+// pilot's mood and weapon skill are modifiers too, and Green and Ace pilots show all three dice after the roll needed. Tests and the betting worker run without CM_AD and leave the reasons out.
+function atkDef(r, tn, parts){
   if (CMRules.isAuto(tn)) return "always hits a wreck: ";   // Dao 2026-12-26: "Shots on wrecks should be auto hit"
-  const why = typeof CM_AD === "undefined" ? "" : CM_AD.line(parts), sg = n => (n > 0 ? "+" : "\u2212") + Math.abs(n);
-  const nat = r.t === 2 && r.t+bonus >= tn ? " (natural 2 always misses)" : r.t === 12 && r.t+bonus < tn ? " (natural 12 always hits)" : "";
-  return `rolls ${r.a}+${r.b}${bonus?sg(bonus):""}=${r.t+bonus} needs ${tn}+${why ? ` (${why})` : ""}${nat} `;
+  const why = typeof CM_AD === "undefined" ? "" : CM_AD.line(parts), dice = r.all ? ` (dice ${r.all.join(", ")})` : "", nat = r.t === 2 && tn <= 2 ? " (natural 2 always misses)" : "";
+  return `rolls ${r.a}+${r.b}=${r.t} needs ${tn}+${dice}${why ? ` (${why})` : ""}${nat} `;
 }
 function fire(u, tgt, mounts){
   if (!u || !tgt || u.attacked || u.fired || u.wreck || G.winner || !u.act || u.team !== G.side || tgt.team === u.team || !G.units.includes(tgt)) return;   /* QC: no dead, idle, out-of-turn or friendly-fire shooters */
@@ -5817,9 +5820,9 @@ function fire(u, tgt, mounts){
     for (let s = 0; s < shots; s++){
       if (!G.units.includes(tgt) || G.winner || (!wasWreck && tgt.wreck)) break;
       const tn = CMRules.shotTn(ws.W, ws.tn, s), far = tn > ws.tn;   // Scattergun (Dao 2026-12-23): pellet 1 at full ATK, the others at -1
-      const r = roll2(), hit = pilotHits(r, far ? { tn, atk: ws.atk } : ws);
+      const r = attackRoll(u), hit = hits(r, tn);
       if (G.bet && hit && tgt.team === "A" && tn < 10) G.bet.blueHitUnder10 = true;
-      const line = `${label(u, mem)} ${ws.W.name}${shots > 1 ? ` ${ws.W.pellets ? "pellet" : ws.W.flame ? "burst" : "missile"} ${s+1}` : ""} vs ${label(tgt)}: ${atkDef(r, tn, far ? [...ws.parts, ["pellets after the first", 1]] : ws.parts, ws.atk)}`;
+      const line = `${label(u, mem)} ${ws.W.name}${shots > 1 ? ` ${ws.W.pellets ? "pellet" : ws.W.flame ? "burst" : "missile"} ${s+1}` : ""} vs ${label(tgt)}: ${atkDef(r, tn, far ? [...ws.parts, ["pellets after the first", 1]] : ws.parts)}`;
       emit({ type: ws.W.shots && !ws.W.pellets && !ws.W.flame ? "missile" : "fire", from:u.id, to:tgt.id, ...(G.bet?{def:tn}:{}), weapon:u.mounts[m], wname:ws.W.name, mount:m, hit, pellet: ws.W.pellets ? s : undefined, mem: mem ? mem.n : null });
       const s0 = st(u.id); s0.shots++; if (hit) s0.hits++;
       if (!hit){ log(line + `<span class="miss">miss</span>`); continue; }
@@ -5847,13 +5850,13 @@ function melee(u, tgt, o = {}){
   let ms = meleeState(u, tgt); if (!ms.ok) return;
   const pair = !!(o.blades && o.gun && bladePairOK(u, o.gun, tgt));
   if (o.gun && (!o.blades || pair)){ fire(u, tgt, [o.gun]); if (!G.units.includes(tgt) || tgt.wreck || u.wreck || G.winner){ u.meleed = "melee"; u.attacked = true; return; } ms = meleeState(u, tgt); if (!ms.ok) return; }
-  const nb = pair ? 1 : o.blades && !u.fired ? bladeCount(u) : 0, dmg = CMRules.meleeDamage(nb), r = roll2(), hit = pilotHits(r, ms);
+  const nb = pair ? 1 : o.blades && !u.fired ? bladeCount(u) : 0, dmg = CMRules.meleeDamage(nb), r = attackRoll(u), hit = hits(r, ms.tn);
   if (!tgt.wreck) G.lastLiveAtk = G.round;
   if (G.bet && hit && tgt.team === "A" && ms.tn < 10) G.bet.blueHitUnder10 = true;
   G.atkRound[u.id] = G.round; G.lastAtk = G.round; G.sideAtk[u.team] = G.round;
   emit({ type:"melee", from:u.id, to:tgt.id, ...(G.bet?{def:ms.tn}:{}), hit, blades:nb, arms: nb ? ["la","ra"].filter(m => u.mounts[m] === "BL" && u.hp[m] > 0) : [] });   // step 3: renderers get the swinging arms
   const s0 = st(u.id); s0.shots++; if (hit) s0.hits++;
-  const line = `${u.id} Melee${nb ? ` + ${nb} Blade${nb > 1 ? "s" : ""}` : ""} vs ${label(tgt)}: ${atkDef(r, ms.tn, ms.parts, ms.atk)}`;
+  const line = `${u.id} Melee${nb ? ` + ${nb} Blade${nb > 1 ? "s" : ""}` : ""} vs ${label(tgt)}: ${atkDef(r, ms.tn, ms.parts)}`;
   const side = hitSide(u, tgt), from = (side === "F" ? "front" : "rear") + ", ";
   if (hit && nb && !tgt.inf && !tgt.wreck){
     // Dao 2026-12-25: a Blade hit is two hits, a limb and the body: one Blade 2 + 2, two Blades 3 + 3. On the line the body is the engine from
@@ -6090,6 +6093,9 @@ const LineAI = (() => {
     const asLine = archetypeOf(u.name).role === "support" && !longFire(u) ? { rng:[1,3], rngW:0.4, close:0 } : {};   // Support with no long fire plays Line
     return Object.assign({}, BASE, P0, heavy.has(u.id) ? (P0.vsHeavy || {}) : {}, asLine); };
   const P = tn => P2(Math.min(12, tn));
+  // the pilot's own dice (The Las V): as on the board, moves are planned with rescaled odds and the actual shot is chosen with true odds
+  let finalShot = false;
+  const Pu = (u, tn) => (finalShot ? CMRules.pilotP : CMRules.pilotPlanP)(u, Math.min(12, tn));
   const live = u => G.units.includes(u) && !u.wreck;
   const friendsOf = u => G.units.filter(x => x.team === u.team && x !== u && !x.wreck);
   const frail1 = (t, hp, max) => t.inf ? 1 - hp.pool/max.pool : 1 - Math.min(hp.eng/max.eng, hp.pil/max.pil);
@@ -6186,9 +6192,9 @@ const LineAI = (() => {
       const side = hitSide(u, t), opt = [];
       for (const m of MOUNTS){ const W0 = WEAPONS[u.mounts[m]]; if (!W0 || W0.melee) continue;
         let ev = 0, ok = false, W = null, lastTN = 12;
-        for (const mem of firingMembers(u, [m]).slice(0, u.members ? mountShare(u, m) : 99)){ const ws = weaponState(u, m, t, mem); if (!ws || !ws.ok) continue; ok = true; W = ws.W; lastTN = ws.tn - (ws.atk||0);
+        for (const mem of firingMembers(u, [m]).slice(0, u.members ? mountShare(u, m) : 99)){ const ws = weaponState(u, m, t, mem); if (!ws || !ws.ok) continue; ok = true; W = ws.W; lastTN = ws.tn;
           const hv = t.inf ? dmgOn(ws.W, t) : w.valScale*hitValue(t, side, dmgOn(ws.W, t), w) * (1 + (focus === t ? w.focus : 0) + (side === "R" ? 0.5*w.rear : 0));
-          const n = ns(ws.W, ws.band, t), hitsN = ws.W.extra ? P(lastTN) + (n - 1)*P(CMRules.shotTn(ws.W, ws.tn, 1) - (ws.atk||0)) : P(lastTN)*n;   // Scattergun: pellets after the first at -1 ATK
+          const n = ns(ws.W, ws.band, t), hitsN = ws.W.extra ? Pu(u, lastTN) + (n - 1)*Pu(u, CMRules.shotTn(ws.W, ws.tn, 1)) : Pu(u, lastTN)*n;   // Scattergun: pellets after the first at -1 ATK
           ev += hitsN*hv*(t.inf ? 1 + w.kill*frail(t) + (focus === t ? w.focus : 0) : 1); }
         if (ok) opt.push({ m, ev, draw: W.strain || 0, tn: lastTN }); }
       for (let mask = 1; mask < (1 << opt.length); mask++){
@@ -6200,7 +6206,7 @@ const LineAI = (() => {
       const mst = meleeState(u, t);
       if (mst.ok){ // (2026-12-18 outside review, Dao: blades-only) Blade suits get focus credit for melee too
         const fs = focus === t && !t.inf && bladeCount(u) ? 1 + w.focus : 1;
-        const p = P(mst.tn - (mst.atk||0)), mk = (1 + w.melee)*fs, base = p*plainValue(t, side, w)*mk;
+        const p = Pu(u, mst.tn), mk = (1 + w.melee)*fs, base = p*plainValue(t, side, w)*mk;
         const nb = bladeCount(u); let mb = { val:base, t, mounts:[], melee:true, draw:0 };
         if (nb){ const val = p*bladeValue(t, side, nb, w)*mk; if (val > mb.val) mb = { val, t, mounts:[], melee:true, blades:true, draw:0 }; }
         for (const o of opt){ if (o.draw > charge) continue; const val = base + o.ev - lowPen(o.draw);
@@ -6473,7 +6479,7 @@ const LineAI = (() => {
     activate(u, c.act);
     if (!u.wreck && (c.x !== u.x || (!u.inf && c.f !== u.f))){ const m = moves(u).find(m => m.x === c.x && (u.inf || m.f === c.f)); if (m) doMove(u, m); }
     if (!u.wreck && !G.winner){
-      const plan = planAttack(u, pick.ctx.focus, u.cap - u.strain);
+      let plan; finalShot = true; try { plan = planAttack(u, pick.ctx.focus, u.cap - u.strain); } finally { finalShot = false; }
       if (plan.droneDef) droneDefense(u);
       else if (plan.t){ if (plan.melee) melee(u, plan.t, { blades: !!plan.blades, gun: plan.mounts[0] }); else fire(u, plan.t, plan.mounts); }
       else if (idleHold) clearLane(u);
@@ -8104,66 +8110,66 @@ const LineBetBook = (() => {
   // Permanent cast in portrait order, generated once with CMNames. Experienced
   // records are grouped by the same public priors used by the qualifying runs.
   const roster=[
-    {"id":0,"name":"Michelle Newton","cs":"DECAF","sex":"F","ethnicity":"white","grade":"Green","atk":-1,"strong":"ballistic","weak":"missile","wl":[1,0]},
-    {"id":1,"name":"Mitchell Spears","cs":"GIGGLES","sex":"M","ethnicity":"black","grade":"Green","atk":-1,"strong":"missile","weak":"ballistic","wl":[0,2]},
-    {"id":2,"name":"Lee Burnett","cs":"LIFEBOAT","sex":"M","ethnicity":"white","grade":"Green","atk":-1,"strong":"ballistic","weak":"laser","wl":[2,1]},
-    {"id":3,"name":"Maria Bautista","cs":"LADLE","sex":"F","ethnicity":"hispanic","grade":"Green","atk":-1,"strong":"laser","weak":"melee","wl":[1,1]},
-    {"id":4,"name":"Yen Dinh","cs":"CUPCAKE","sex":"F","ethnicity":"asian","grade":"Green","atk":-1,"strong":"missile","weak":"melee","wl":[0,1]},
-    {"id":5,"name":"Kenneth Brown","cs":"QUANTUM TOAST","sex":"M","ethnicity":"white","grade":"Green","atk":-1,"strong":"ballistic","weak":"melee","wl":[1,2]},
-    {"id":6,"name":"Leila Mansour","cs":"KABOOM","sex":"F","ethnicity":"arab","grade":"Veteran","atk":0,"strong":"melee","weak":"ballistic","wl":[14,2]},
-    {"id":7,"name":"Andrew Adams","cs":"MELTDOWN","sex":"M","ethnicity":"white","grade":"Veteran","atk":0,"strong":"melee","weak":"missile","wl":[21,3]},
-    {"id":8,"name":"Marilyn Jones","cs":"OKRA","sex":"F","ethnicity":"white","grade":"Veteran","atk":0,"strong":"laser","weak":"ballistic","wl":[8,6]},
-    {"id":9,"name":"Wilfred Lindsey","cs":"U-TURN","sex":"M","ethnicity":"black","grade":"Veteran","atk":0,"strong":"melee","weak":"laser","wl":[10,7]},
-    {"id":10,"name":"Arjun Patel","cs":"THIMBLE","sex":"M","ethnicity":"south_asian","grade":"Veteran","atk":0,"strong":"laser","weak":"missile","wl":[7,6]},
-    {"id":11,"name":"Krista Walker","cs":"FURY","sex":"F","ethnicity":"white","grade":"Veteran","atk":0,"strong":"missile","weak":"laser","wl":[5,7]},
-    {"id":12,"name":"Christopher Burke","cs":"SPECTRE","sex":"M","ethnicity":"multiracial","grade":"Veteran","atk":0,"strong":"melee","weak":"missile","wl":[8,8]},
-    {"id":13,"name":"Ashley Rogers","cs":"EDGE","sex":"F","ethnicity":"white","grade":"Veteran","atk":0,"strong":"ballistic","weak":"melee","wl":[7,7]},
-    {"id":14,"name":"Milton Ortiz","cs":"WHIPLASH","sex":"M","ethnicity":"hispanic","grade":"Veteran","atk":0,"strong":"missile","weak":"ballistic","wl":[11,10]},
-    {"id":15,"name":"Candace Charley","cs":"SPIKE","sex":"F","ethnicity":"native","grade":"Veteran","atk":0,"strong":"missile","weak":"melee","wl":[11,6]},
-    {"id":16,"name":"Antonio Cohen","cs":"NAPALM","sex":"M","ethnicity":"white","grade":"Ace","atk":2,"strong":"laser","weak":"melee","wl":[17,5]},
-    {"id":17,"name":"Mariela Cuellar","cs":"COBRA","sex":"F","ethnicity":"hispanic","grade":"Ace","atk":2,"strong":"laser","weak":"ballistic","wl":[11,3]},
-    {"id":18,"name":"Mathew Kwon","cs":"BREAKER","sex":"M","ethnicity":"asian","grade":"Ace","atk":2,"strong":"missile","weak":"laser","wl":[22,3]},
-    {"id":19,"name":"Alexa Anderson","cs":"MAYO","sex":"F","ethnicity":"white","grade":"Ace","atk":2,"strong":"laser","weak":"missile","wl":[12,2]},
-    {"id":20,"name":"Derek Chow","cs":"STEEL JAW","sex":"M","ethnicity":"asian","grade":"Green","atk":-1,"strong":"ballistic","weak":"laser","wl":[1,0]},
-    {"id":21,"name":"Jaimie Harrison","cs":"ZUCCHINI","sex":"F","ethnicity":"white","grade":"Green","atk":-1,"strong":"melee","weak":"ballistic","wl":[0,2]},
-    {"id":22,"name":"Jessica Shelton","cs":"HUNTER","sex":"F","ethnicity":"white","grade":"Green","atk":-1,"strong":"melee","weak":"laser","wl":[2,1]},
-    {"id":23,"name":"Corey Morris","cs":"SECOND CHANCE","sex":"M","ethnicity":"white","grade":"Green","atk":-1,"strong":"ballistic","weak":"missile","wl":[1,1]},
-    {"id":24,"name":"Nikhil Sethi","cs":"PURPLE SEVEN","sex":"M","ethnicity":"south_asian","grade":"Green","atk":-1,"strong":"ballistic","weak":"melee","wl":[0,1]},
-    {"id":25,"name":"Etta Richards","cs":"SCORPION","sex":"F","ethnicity":"multiracial","grade":"Green","atk":-1,"strong":"ballistic","weak":"laser","wl":[1,2]},
-    {"id":26,"name":"Patrick Uribe","cs":"FROSTBITE","sex":"M","ethnicity":"hispanic","grade":"Veteran","atk":0,"strong":"ballistic","weak":"missile","wl":[20,2]},
-    {"id":27,"name":"Stephanie Griffith","cs":"SQUEEGEE","sex":"F","ethnicity":"white","grade":"Veteran","atk":0,"strong":"missile","weak":"ballistic","wl":[16,3]},
-    {"id":28,"name":"Jon Thomas","cs":"LLAMA","sex":"M","ethnicity":"native","grade":"Veteran","atk":0,"strong":"melee","weak":"missile","wl":[11,7]},
-    {"id":29,"name":"Cameron French","cs":"REAPER","sex":"M","ethnicity":"white","grade":"Veteran","atk":0,"strong":"laser","weak":"missile","wl":[7,6]},
-    {"id":30,"name":"Diana Arnold","cs":"KILL SWITCH","sex":"F","ethnicity":"black","grade":"Veteran","atk":0,"strong":"missile","weak":"melee","wl":[9,8]},
-    {"id":31,"name":"Ryan Larson","cs":"MULLET","sex":"M","ethnicity":"white","grade":"Veteran","atk":0,"strong":"missile","weak":"laser","wl":[7,6]},
-    {"id":32,"name":"Ibrahim Mikhail","cs":"RAMPAGE","sex":"M","ethnicity":"arab","grade":"Veteran","atk":0,"strong":"laser","weak":"ballistic","wl":[5,9]},
-    {"id":33,"name":"Maribel Rosas","cs":"CALAMARI","sex":"F","ethnicity":"hispanic","grade":"Veteran","atk":0,"strong":"melee","weak":"laser","wl":[8,8]},
-    {"id":34,"name":"Abby Johnston","cs":"TEMPEST","sex":"F","ethnicity":"white","grade":"Veteran","atk":0,"strong":"melee","weak":"ballistic","wl":[11,9]},
-    {"id":35,"name":"David Wang","cs":"GRIZZLY","sex":"M","ethnicity":"asian","grade":"Veteran","atk":0,"strong":"laser","weak":"melee","wl":[8,9]},
-    {"id":36,"name":"Krystal Rivers","cs":"LOBSTER CLOCK","sex":"F","ethnicity":"black","grade":"Ace","atk":2,"strong":"ballistic","weak":"missile","wl":[21,4]},
-    {"id":37,"name":"Matthew Taylor","cs":"PARALLEL PARK","sex":"M","ethnicity":"white","grade":"Ace","atk":2,"strong":"melee","weak":"laser","wl":[17,3]},
-    {"id":38,"name":"Janelle Watts","cs":"KILO","sex":"F","ethnicity":"white","grade":"Ace","atk":2,"strong":"melee","weak":"ballistic","wl":[17,2]},
-    {"id":39,"name":"Hugo Arroyo","cs":"MOLLUSK","sex":"M","ethnicity":"hispanic","grade":"Ace","atk":2,"strong":"ballistic","weak":"melee","wl":[19,2]},
-    {"id":40,"name":"Veronica Beltran","cs":"HOLDOUT","sex":"F","ethnicity":"hispanic","grade":"Green","atk":-1,"strong":"missile","weak":"ballistic","wl":[1,0]},
-    {"id":41,"name":"Steven Goodwin","cs":"OVERHEAT","sex":"M","ethnicity":"white","grade":"Green","atk":-1,"strong":"laser","weak":"ballistic","wl":[0,2]},
-    {"id":42,"name":"Mohamed Ahmed","cs":"SHRAPNEL","sex":"M","ethnicity":"arab","grade":"Green","atk":-1,"strong":"laser","weak":"melee","wl":[2,1]},
-    {"id":43,"name":"Melissa Wolfe","cs":"GECKO","sex":"F","ethnicity":"white","grade":"Green","atk":-1,"strong":"missile","weak":"laser","wl":[1,1]},
-    {"id":44,"name":"Ruby Greene","cs":"CLAM","sex":"F","ethnicity":"black","grade":"Green","atk":-1,"strong":"melee","weak":"missile","wl":[0,1]},
-    {"id":45,"name":"Henry Cox","cs":"HOPALONG","sex":"M","ethnicity":"white","grade":"Green","atk":-1,"strong":"missile","weak":"melee","wl":[1,2]},
-    {"id":46,"name":"Mai Hwang","cs":"VICTOR","sex":"F","ethnicity":"asian","grade":"Veteran","atk":0,"strong":"ballistic","weak":"laser","wl":[22,3]},
-    {"id":47,"name":"Michael Tucker","cs":"LAST STAND","sex":"M","ethnicity":"white","grade":"Veteran","atk":0,"strong":"laser","weak":"missile","wl":[15,3]},
-    {"id":48,"name":"Crystal Weaver","cs":"HYENA","sex":"F","ethnicity":"multiracial","grade":"Veteran","atk":0,"strong":"missile","weak":"ballistic","wl":[6,9]},
-    {"id":49,"name":"Jose Burgos","cs":"HELLFIRE","sex":"M","ethnicity":"hispanic","grade":"Veteran","atk":0,"strong":"missile","weak":"melee","wl":[9,10]},
-    {"id":50,"name":"Kirsten Fuller","cs":"BANSHEE","sex":"F","ethnicity":"white","grade":"Veteran","atk":0,"strong":"ballistic","weak":"melee","wl":[11,8]},
-    {"id":51,"name":"Dennis Bell","cs":"SLIPPERS","sex":"M","ethnicity":"white","grade":"Veteran","atk":0,"strong":"missile","weak":"laser","wl":[10,10]},
-    {"id":52,"name":"Shawn Pierre","cs":"BRAWLER","sex":"M","ethnicity":"black","grade":"Veteran","atk":0,"strong":"ballistic","weak":"laser","wl":[11,9]},
-    {"id":53,"name":"Jennifer Sullivan","cs":"ALPACA","sex":"F","ethnicity":"white","grade":"Veteran","atk":0,"strong":"melee","weak":"missile","wl":[6,8]},
-    {"id":54,"name":"Teddy Xiong","cs":"CABBAGE THEORY","sex":"M","ethnicity":"asian","grade":"Veteran","atk":0,"strong":"ballistic","weak":"missile","wl":[10,8]},
-    {"id":55,"name":"Wendy Peters","cs":"SINKHOLE","sex":"F","ethnicity":"white","grade":"Veteran","atk":0,"strong":"laser","weak":"ballistic","wl":[9,10]},
-    {"id":56,"name":"Felix Stevens","cs":"SIDEWAYS","sex":"M","ethnicity":"native","grade":"Ace","atk":2,"strong":"melee","weak":"laser","wl":[13,4]},
-    {"id":57,"name":"Vanya Singh","cs":"BLOWTORCH","sex":"F","ethnicity":"south_asian","grade":"Ace","atk":2,"strong":"melee","weak":"ballistic","wl":[14,4]},
-    {"id":58,"name":"Terrence Robinson","cs":"BRUTE","sex":"M","ethnicity":"white","grade":"Ace","atk":2,"strong":"laser","weak":"melee","wl":[14,4]},
-    {"id":59,"name":"Martha Sanchez","cs":"ROGUE","sex":"F","ethnicity":"hispanic","grade":"Ace","atk":2,"strong":"laser","weak":"missile","wl":[15,5]}
+    {"id":0,"name":"Michelle Newton","cs":"DECAF","sex":"F","ethnicity":"white","grade":"Green","strong":"ballistic","weak":"missile","wl":[1,0]},
+    {"id":1,"name":"Mitchell Spears","cs":"GIGGLES","sex":"M","ethnicity":"black","grade":"Green","strong":"missile","weak":"ballistic","wl":[0,2]},
+    {"id":2,"name":"Lee Burnett","cs":"LIFEBOAT","sex":"M","ethnicity":"white","grade":"Green","strong":"ballistic","weak":"laser","wl":[2,1]},
+    {"id":3,"name":"Maria Bautista","cs":"LADLE","sex":"F","ethnicity":"hispanic","grade":"Green","strong":"laser","weak":"melee","wl":[1,1]},
+    {"id":4,"name":"Yen Dinh","cs":"CUPCAKE","sex":"F","ethnicity":"asian","grade":"Green","strong":"missile","weak":"melee","wl":[0,1]},
+    {"id":5,"name":"Kenneth Brown","cs":"QUANTUM TOAST","sex":"M","ethnicity":"white","grade":"Green","strong":"ballistic","weak":"melee","wl":[1,2]},
+    {"id":6,"name":"Leila Mansour","cs":"KABOOM","sex":"F","ethnicity":"arab","grade":"Veteran","strong":"melee","weak":"ballistic","wl":[14,2]},
+    {"id":7,"name":"Andrew Adams","cs":"MELTDOWN","sex":"M","ethnicity":"white","grade":"Veteran","strong":"melee","weak":"missile","wl":[21,3]},
+    {"id":8,"name":"Marilyn Jones","cs":"OKRA","sex":"F","ethnicity":"white","grade":"Veteran","strong":"laser","weak":"ballistic","wl":[8,6]},
+    {"id":9,"name":"Wilfred Lindsey","cs":"U-TURN","sex":"M","ethnicity":"black","grade":"Veteran","strong":"melee","weak":"laser","wl":[10,7]},
+    {"id":10,"name":"Arjun Patel","cs":"THIMBLE","sex":"M","ethnicity":"south_asian","grade":"Veteran","strong":"laser","weak":"missile","wl":[7,6]},
+    {"id":11,"name":"Krista Walker","cs":"FURY","sex":"F","ethnicity":"white","grade":"Veteran","strong":"missile","weak":"laser","wl":[5,7]},
+    {"id":12,"name":"Christopher Burke","cs":"SPECTRE","sex":"M","ethnicity":"multiracial","grade":"Veteran","strong":"melee","weak":"missile","wl":[8,8]},
+    {"id":13,"name":"Ashley Rogers","cs":"EDGE","sex":"F","ethnicity":"white","grade":"Veteran","strong":"ballistic","weak":"melee","wl":[7,7]},
+    {"id":14,"name":"Milton Ortiz","cs":"WHIPLASH","sex":"M","ethnicity":"hispanic","grade":"Veteran","strong":"missile","weak":"ballistic","wl":[11,10]},
+    {"id":15,"name":"Candace Charley","cs":"SPIKE","sex":"F","ethnicity":"native","grade":"Veteran","strong":"missile","weak":"melee","wl":[11,6]},
+    {"id":16,"name":"Antonio Cohen","cs":"NAPALM","sex":"M","ethnicity":"white","grade":"Ace","strong":"laser","weak":"melee","wl":[17,5]},
+    {"id":17,"name":"Mariela Cuellar","cs":"COBRA","sex":"F","ethnicity":"hispanic","grade":"Ace","strong":"laser","weak":"ballistic","wl":[11,3]},
+    {"id":18,"name":"Mathew Kwon","cs":"BREAKER","sex":"M","ethnicity":"asian","grade":"Ace","strong":"missile","weak":"laser","wl":[22,3]},
+    {"id":19,"name":"Alexa Anderson","cs":"MAYO","sex":"F","ethnicity":"white","grade":"Ace","strong":"laser","weak":"missile","wl":[12,2]},
+    {"id":20,"name":"Derek Chow","cs":"STEEL JAW","sex":"M","ethnicity":"asian","grade":"Green","strong":"ballistic","weak":"laser","wl":[1,0]},
+    {"id":21,"name":"Jaimie Harrison","cs":"ZUCCHINI","sex":"F","ethnicity":"white","grade":"Green","strong":"melee","weak":"ballistic","wl":[0,2]},
+    {"id":22,"name":"Jessica Shelton","cs":"HUNTER","sex":"F","ethnicity":"white","grade":"Green","strong":"melee","weak":"laser","wl":[2,1]},
+    {"id":23,"name":"Corey Morris","cs":"SECOND CHANCE","sex":"M","ethnicity":"white","grade":"Green","strong":"ballistic","weak":"missile","wl":[1,1]},
+    {"id":24,"name":"Nikhil Sethi","cs":"PURPLE SEVEN","sex":"M","ethnicity":"south_asian","grade":"Green","strong":"ballistic","weak":"melee","wl":[0,1]},
+    {"id":25,"name":"Etta Richards","cs":"SCORPION","sex":"F","ethnicity":"multiracial","grade":"Green","strong":"ballistic","weak":"laser","wl":[1,2]},
+    {"id":26,"name":"Patrick Uribe","cs":"FROSTBITE","sex":"M","ethnicity":"hispanic","grade":"Veteran","strong":"ballistic","weak":"missile","wl":[20,2]},
+    {"id":27,"name":"Stephanie Griffith","cs":"SQUEEGEE","sex":"F","ethnicity":"white","grade":"Veteran","strong":"missile","weak":"ballistic","wl":[16,3]},
+    {"id":28,"name":"Jon Thomas","cs":"LLAMA","sex":"M","ethnicity":"native","grade":"Veteran","strong":"melee","weak":"missile","wl":[11,7]},
+    {"id":29,"name":"Cameron French","cs":"REAPER","sex":"M","ethnicity":"white","grade":"Veteran","strong":"laser","weak":"missile","wl":[7,6]},
+    {"id":30,"name":"Diana Arnold","cs":"KILL SWITCH","sex":"F","ethnicity":"black","grade":"Veteran","strong":"missile","weak":"melee","wl":[9,8]},
+    {"id":31,"name":"Ryan Larson","cs":"MULLET","sex":"M","ethnicity":"white","grade":"Veteran","strong":"missile","weak":"laser","wl":[7,6]},
+    {"id":32,"name":"Ibrahim Mikhail","cs":"RAMPAGE","sex":"M","ethnicity":"arab","grade":"Veteran","strong":"laser","weak":"ballistic","wl":[5,9]},
+    {"id":33,"name":"Maribel Rosas","cs":"CALAMARI","sex":"F","ethnicity":"hispanic","grade":"Veteran","strong":"melee","weak":"laser","wl":[8,8]},
+    {"id":34,"name":"Abby Johnston","cs":"TEMPEST","sex":"F","ethnicity":"white","grade":"Veteran","strong":"melee","weak":"ballistic","wl":[11,9]},
+    {"id":35,"name":"David Wang","cs":"GRIZZLY","sex":"M","ethnicity":"asian","grade":"Veteran","strong":"laser","weak":"melee","wl":[8,9]},
+    {"id":36,"name":"Krystal Rivers","cs":"LOBSTER CLOCK","sex":"F","ethnicity":"black","grade":"Ace","strong":"ballistic","weak":"missile","wl":[21,4]},
+    {"id":37,"name":"Matthew Taylor","cs":"PARALLEL PARK","sex":"M","ethnicity":"white","grade":"Ace","strong":"melee","weak":"laser","wl":[17,3]},
+    {"id":38,"name":"Janelle Watts","cs":"KILO","sex":"F","ethnicity":"white","grade":"Ace","strong":"melee","weak":"ballistic","wl":[17,2]},
+    {"id":39,"name":"Hugo Arroyo","cs":"MOLLUSK","sex":"M","ethnicity":"hispanic","grade":"Ace","strong":"ballistic","weak":"melee","wl":[19,2]},
+    {"id":40,"name":"Veronica Beltran","cs":"HOLDOUT","sex":"F","ethnicity":"hispanic","grade":"Green","strong":"missile","weak":"ballistic","wl":[1,0]},
+    {"id":41,"name":"Steven Goodwin","cs":"OVERHEAT","sex":"M","ethnicity":"white","grade":"Green","strong":"laser","weak":"ballistic","wl":[0,2]},
+    {"id":42,"name":"Mohamed Ahmed","cs":"SHRAPNEL","sex":"M","ethnicity":"arab","grade":"Green","strong":"laser","weak":"melee","wl":[2,1]},
+    {"id":43,"name":"Melissa Wolfe","cs":"GECKO","sex":"F","ethnicity":"white","grade":"Green","strong":"missile","weak":"laser","wl":[1,1]},
+    {"id":44,"name":"Ruby Greene","cs":"CLAM","sex":"F","ethnicity":"black","grade":"Green","strong":"melee","weak":"missile","wl":[0,1]},
+    {"id":45,"name":"Henry Cox","cs":"HOPALONG","sex":"M","ethnicity":"white","grade":"Green","strong":"missile","weak":"melee","wl":[1,2]},
+    {"id":46,"name":"Mai Hwang","cs":"VICTOR","sex":"F","ethnicity":"asian","grade":"Veteran","strong":"ballistic","weak":"laser","wl":[22,3]},
+    {"id":47,"name":"Michael Tucker","cs":"LAST STAND","sex":"M","ethnicity":"white","grade":"Veteran","strong":"laser","weak":"missile","wl":[15,3]},
+    {"id":48,"name":"Crystal Weaver","cs":"HYENA","sex":"F","ethnicity":"multiracial","grade":"Veteran","strong":"missile","weak":"ballistic","wl":[6,9]},
+    {"id":49,"name":"Jose Burgos","cs":"HELLFIRE","sex":"M","ethnicity":"hispanic","grade":"Veteran","strong":"missile","weak":"melee","wl":[9,10]},
+    {"id":50,"name":"Kirsten Fuller","cs":"BANSHEE","sex":"F","ethnicity":"white","grade":"Veteran","strong":"ballistic","weak":"melee","wl":[11,8]},
+    {"id":51,"name":"Dennis Bell","cs":"SLIPPERS","sex":"M","ethnicity":"white","grade":"Veteran","strong":"missile","weak":"laser","wl":[10,10]},
+    {"id":52,"name":"Shawn Pierre","cs":"BRAWLER","sex":"M","ethnicity":"black","grade":"Veteran","strong":"ballistic","weak":"laser","wl":[11,9]},
+    {"id":53,"name":"Jennifer Sullivan","cs":"ALPACA","sex":"F","ethnicity":"white","grade":"Veteran","strong":"melee","weak":"missile","wl":[6,8]},
+    {"id":54,"name":"Teddy Xiong","cs":"CABBAGE THEORY","sex":"M","ethnicity":"asian","grade":"Veteran","strong":"ballistic","weak":"missile","wl":[10,8]},
+    {"id":55,"name":"Wendy Peters","cs":"SINKHOLE","sex":"F","ethnicity":"white","grade":"Veteran","strong":"laser","weak":"ballistic","wl":[9,10]},
+    {"id":56,"name":"Felix Stevens","cs":"SIDEWAYS","sex":"M","ethnicity":"native","grade":"Ace","strong":"melee","weak":"laser","wl":[13,4]},
+    {"id":57,"name":"Vanya Singh","cs":"BLOWTORCH","sex":"F","ethnicity":"south_asian","grade":"Ace","strong":"melee","weak":"ballistic","wl":[14,4]},
+    {"id":58,"name":"Terrence Robinson","cs":"BRUTE","sex":"M","ethnicity":"white","grade":"Ace","strong":"laser","weak":"melee","wl":[14,4]},
+    {"id":59,"name":"Martha Sanchez","cs":"ROGUE","sex":"F","ethnicity":"hispanic","grade":"Ace","strong":"laser","weak":"missile","wl":[15,5]}
   ];
   function shuffled(list,rng){
     for(let j=list.length-1;j>0;j--){
@@ -8218,8 +8224,9 @@ const LineBetBook = (() => {
     const rng=lrng(keyOf(seed,index,0x4d4f4f44));
     return {A:rng()<.5?-1:1,B:rng()<.5?-1:1};
   }
+  const DICE={Green:"rookie",Veteran:"vet",Ace:"ace"};   // the board game's ranks and attack dice (Dao 2026-12-27)
   function loadout(p,m={},mood=0){
-    return {...m,pilot:{atk:p.atk,mood,strong:p.strong,weak:p.weak,injured:!!m.injured,exhausted:!!m.exhausted}};
+    return {...m,pilot:{rank:DICE[p.grade],mood,strong:p.strong,weak:p.weak,injured:!!m.injured,exhausted:!!m.exhausted}};
   }
   function guests(seed,i){
     return ArenaBettors.guests(lrng(keyOf(seed,i,0x44ab)));
@@ -8295,7 +8302,7 @@ const BETTORS = [
  }))
 ].map((b,i)=>({...b,...ArenaBettors.cast[i]}));
 
-const TICKET_RULES=40;   // 40: +2 ATK for melee without a working Blade (Dao 2026-12-27). 39: missiles have no ammo limit (Dao 2026-12-26). 38: no melee without legs (Dao 2026-12-26). 37: new Blade and melee rules (Dao 2026-12-25). 36: altered armor in steps of 4 (Dao 2026-12-25). 35: Lark II / III back Flamers; MS1, MS2, 30mm and Flamer join the pilots' weapon groups (Dao 2026-12-24). 34: softer missile move rule, 3 on a jump / 5 on foot (Dao 2026-12-23 20:29Z). 33: Scattergun pellets after the first at -1 ATK (Dao 2026-12-23). 32: I / II / III suits + missile move rule (Dao 2026-12-23). 31: two-Blade threat rating in line_ai.js (Dao 2026-12-23). 30: Rampart BL/ML/LL + Blade off-hand rule (Dao 2026-12-21)
+const TICKET_RULES=41;   // 41: pilots roll the board game's attack dice, mood and weapon skill count before the stop at 12 (Dao 2026-12-27). 40: +2 ATK for melee without a working Blade (Dao 2026-12-27). 39: missiles have no ammo limit (Dao 2026-12-26). 38: no melee without legs (Dao 2026-12-26). 37: new Blade and melee rules (Dao 2026-12-25). 36: altered armor in steps of 4 (Dao 2026-12-25). 35: Lark II / III back Flamers; MS1, MS2, 30mm and Flamer join the pilots' weapon groups (Dao 2026-12-24). 34: softer missile move rule, 3 on a jump / 5 on foot (Dao 2026-12-23 20:29Z). 33: Scattergun pellets after the first at -1 ATK (Dao 2026-12-23). 32: I / II / III suits + missile move rule (Dao 2026-12-23). 31: two-Blade threat rating in line_ai.js (Dao 2026-12-23). 30: Rampart BL/ML/LL + Blade off-hand rule (Dao 2026-12-21)
 return { newGame, makeUnit, applyBettingUnit, laneOf, weaponsLeft, alive, legs, evasionOf, dmgScore, WEAPONS, CLASSES, SPLIT, STACK, archetypeOf, arenaPips, arenaArmor, AI:LineAI, Book:LineBetBook, Bettors:BETTORS, Speak:ArenaBettors.speak, Pilots:PilotDialogue, HOUSE, RULES:TICKET_RULES, lrng, get G() { return G; }, set G(g) { G = g; } };
 })();
 

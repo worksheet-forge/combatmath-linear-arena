@@ -186,7 +186,7 @@ function actionMod(u){ return u.act==="hold" ? (u.inf ? 0 : -1) : u.act==="jump"
 const PILOT = { eye:null };
 const PILOT_RANKS = { rookie:"Rookie", vet:"Veteran", ace:"Ace", legend:"Legend" };
 const PILOT_DICE = { ace:1, legend:2, rookie:-1 };               // extra dice rolled: + keeps the best two, - keeps the worst two
-const PILOT_WT = { SL:"energy", ML:"energy", LL:"energy", MG:"ballistic", SG:"ballistic", AC:"ballistic", FL:"ballistic", MS1:"missile", MS2:"missile", M2:"missile" };
+const PILOT_WT = { SL:"energy", ML:"energy", LL:"energy", MG:"ballistic", SG:"ballistic", AC:"ballistic", FL:"ballistic", MS1:"missile", MS2:"missile", M2:"missile", S6:"missile", M4:"ballistic", FX:"energy" };   // Dao 2026-12-27: "Yes, use these types" for the special guns
 const PILOT_LEVELS = { energy:2, ballistic:2, missile:2, melee:2, evasion:2, jump:2, sprint:2, precision:1 };
 const NO_MODS = Object.freeze({ energy:0, ballistic:0, missile:0, melee:0, evasion:0, jump:0, sprint:0, precision:0, range:null, dice:0 });
 const pilotCache = new Map();
@@ -442,7 +442,7 @@ const TER = {
 // ---- engine/specials.js ----
 // ---- the three special SLABs and their 6 point back guns (Dao 2026-12-26: "focus laser, swarm, and mortar"; "These are \u201cspecials\u201d so can\u2019t be modified and the 6pt weapons should not be garage usable") ----
 // Live since v4.21 (Dao 2026-12-27: "playtest with all three came out as expected"). They stand in 4V12 (ui/native_menus.js); `special` keeps them out of every list of SLABs to pick from.
-// Numbers: units/sim/big_guns (three.json, slabs.json). bands start at 3: the dead zone. dmgB = damage by range. big = never in a turn with melee, and alone. mortar = sure damage to all in 7 hexes, friends too.
+// Numbers: units/sim/big_guns (three.json, slabs.json). bands start at 3: the dead zone. dmgB = damage by range. big = never in a turn with melee. mortar = sure damage to all in 7 hexes, friends too.
 // indirect = like missiles without line of sight if a friend sees the target. top = drawn as a missile event. The names are Claude's working names, Dao hasn't picked: they also stand in pinned/high3d.js (H3D_SAME) and shared/kitbake.js (HEAVY).
 Object.assign(CMRules.WEAPONS, {
   S6: {"name":"Swarm", "wt":"heavy", "bands":[[3, 6], [7, 9], null], "dmg":1, "pellets":[7, 7], "strain":6, "big":true, "top":true, "indirect":true, "fx":"Missile 1"},
@@ -947,7 +947,7 @@ function mortarFire(u, h){ const m = u && ["back"].find(m => WEAPONS[u.mounts[m]
   for (let s = 0; s < NSHOTS(W, CMRules.rangeBand(W, hexDist(u, h)).band); s++) cmRoll({ type:"missile", from:u.id, weapon:W.fx || W.name, gun:W.name, mount:m, hit:false, q:h.q, r:h.r }, "miss", s);
   curAtk = null; rolled(); target = null; fireSel.clear(); u.fired = 1; u.firedMounts = [m]; u.left = 0; u.attacked = true;
   log(`${u.id} draws ${W.strain} energy (battery ${Math.max(0, capOf(u)-u.strain-W.strain)}/${capOf(u)}).`); addStrain(u, W.strain);
-  if (u.wreck && active === u && !winner){ log(`${u.id} wrecked itself: activation over.`); endActivation(); }
+  if (u.wreck && active === u && !winner){ log(`${u.id} wrecked itself: activation over.`); endActivation(); rolled(); }
   changed(); }
 function fire(){
   const u = active, tgt = target; if (!u || !tgt || u.wreck || !units.includes(u) || u.attacked || !fireLimit(u)) return;
@@ -970,7 +970,7 @@ function fire(){
       const line = `${u.id} ${ws.W.name}${shots>1?` ${ws.W.big ? ws.W.dmgB ? "beam" : ws.W.mortar ? "shell" : "drone" : ws.W.pellets ? "pellet" : ws.W.flame ? "burst" : ws.W.tankGun ? "shot" : "missile"} ${s+1}`:""} vs ${tgt.id}: ${auto ? "always hits a wreck, " : `${atkTxt(r)} needs ${tn}+ `}`;
       const shot = { cmIndex:s, type: ws.W.top && ws.W.big || ws.W.shots && !ws.W.pellets && !ws.W.flame && !ws.W.tankGun ? "missile" : "fire", from:u.id, to:tgt.id, weapon:ws.W.fx || ws.W.name, gun:ws.W.name, mount:ws.mount, hit, pellet: ws.W.pellets && !(ws.W.dmgB && shots === 1) ? s : undefined, atk: r ? r.t : undefined, def: r ? tn : undefined }; if (!auto) statShot(u.id, hit);
       if (!hit){ cmRoll(shot, "miss", s); log(line + `<span class="miss">miss</span>`); continue; }
-      const pd = CMRules.pilotDmg(u, ws.W.dmg + CM_GRADE.first(u, ws.mount, ws.W, landed), landed++, (ws.W.shots || 1) > 1);
+      const pd = CMRules.pilotDmg(u, ws.W.dmg + CM_GRADE.first(u, ws.mount, ws.W, landed), landed++, shots > 1);
       if (!pd){ cmRoll(shot, auto ? "absorb" : "empty", s); log(line + `<span class="miss">glancing hit (Precision -1): no damage</span>`); continue; }
       const L = tgt.inf ? { loc:"pool", txt:"squad" } : ws.melee ? meleeLoc(side, tgt) : locFor(side, tgt);
       if (ws.legCover && !auto && !tgt.inf && (L.loc==="ll" || L.loc==="rl")){ cmRoll(shot, "cover", s); log(line + `<span class="miss">hit the ${LOCN(tgt, L.loc).toLowerCase()}, but the legs are behind cover (${L.txt}): miss</span>`); continue; }
@@ -982,7 +982,7 @@ function fire(){
   curAtk = null; rolled(); u.fired = volley.length; u.left = 0; u.attacked = !!u.meleed || volley.length > 1 || volley.some(ws => ws.W.big);
   if (strain) log(`${u.id} draws ${strain} energy (battery ${Math.max(0, capOf(u)-u.strain-strain)}/${capOf(u)}).`);
   addStrain(u, strain);
-  if (u.wreck && active === u && !winner){ log(`${u.id} wrecked itself: activation over.`); endActivation(); }   // v0.57: no stuck turn after an overstrain kill
+  if (u.wreck && active === u && !winner){ log(`${u.id} wrecked itself: activation over.`); endActivation(); rolled(); }   // v0.57: no stuck turn after an overstrain kill
   changed();
 }
 // v0.28 (Dao): Punch and Kick merged into one Melee attack: 2 damage, +1 per Blade carried.
@@ -1038,11 +1038,11 @@ function meleeSelect(u, tgt){
 function melee(){
   const u = active, tgt = target; if (!u || !tgt || u.wreck || !units.includes(u) || u.attacked || u.meleed) return;
   if (tgt.team === u.team && !tgt.wreck) return;   // v2.16 (QC M3)
-  const ms = meleeState(u, tgt); if (!ms.ok) return;
+  let ms = meleeState(u, tgt); if (!ms.ok) return;
   const guns = meleeGuns(u, tgt); if (guns.length > 1) return;
   const planned = u.fired ? [] : selBlades(u), pair = planned.length === 1 && guns.length === 1;   // v3.17: Blade + off-hand gun
   // v0.97 (Dao): the weapon fires first, then the melee roll (sounds follow the same order)
-  if (guns.length === 1){ fireSel = new Set(guns); fire(); if (!units.includes(tgt) || active !== u || (pair && (winner || tgt.wreck || u.wreck))){ u.meleed = "melee"; u.attacked = true; changed(); return; } }
+  if (guns.length === 1){ fireSel = new Set(guns); fire(); if (!units.includes(tgt) || active !== u || (pair && (winner || tgt.wreck || u.wreck))){ u.meleed = "melee"; u.attacked = true; changed(); return; } if (tgt.wreck) ms = meleeState(u, tgt, true); }   // the gun just wrecked it: melee always hits a wreck (Dao 2026-12-26)
   const side = hitSide(u, tgt), swing = pair ? planned : u.fired ? [] : selBlades(u), gb = CM_GRADE.hit(u, swing, ms), dmg = CMRules.pilotDmg(u, (pair ? CMRules.meleeDamage(1) : meleeDmg(u)) + gb.more, 0, false), r = atkRoll(u);
   const line = tgt.wreck ? `${u.id} Melee vs ${tgt.id}: always hits a wreck, ` : `${u.id} Melee vs ${tgt.id}: ${atkTxt(r)} needs ${gb.tn}+${swing.length && gb.tn !== gb.bodyTn ? ` for the limb, ${gb.bodyTn}+ for the body` : ""} `; const shot = { type:"melee", from:u.id, to:tgt.id, hit:hits(r, gb.tn), atk:r.t, def:gb.tn, blades: pair ? planned : u.fired ? [] : selBlades(u) };
   if (tgt.wreck) shot.atk = shot.def = undefined;   // Dao 2026-12-26: a wreck's DEF is CMRules.AUTO, so every roll hits and none is shown
@@ -3195,7 +3195,7 @@ const RULES = {
   // Dual back adaptor (Dao 2026-12-20): 1 pt + each weapon; two LIGHT weapons on the back (back + bk2).
   // Dao 20:01Z: the 16+ pt rule is for stock suits only; custom builds may fit it at any points value.
   dualBack: { cost:1 },
-  bladeBonus: 2, meleeBase: 2,                        // Melee 2 dmg, +2 per Blade (v1.17)
+  bladeBonus: 2, meleeBase: 2, plainAtk: 2,           // Melee 2 dmg, +2 per Blade (v1.17); +2 ATK without a working Blade (Dao 2026-12-27, MELEE_ATK in rules/core.js)
   // ARMOR (Dao 2026-12-14): pick an armor weight (16-40 boxes, 4 per pt); it comes with a pre-distribution from the
   // formula (Lark = floor): sensor 1, pilot 4 always (the 4th box is free, Dao 2026-12-16); arms 2+; legs = arms or arms + 1 (Dao dropped the limb vs engine rule).
   // Up to 28 the steps are the starters' own (Lark, Talon, Picket/Howler/Gunslinger, Bulwark); the engine goes past 6
@@ -3382,7 +3382,7 @@ function validate(d, budget){
   if (c.freeBoxes < 0) err(`${-c.freeBoxes} box${c.freeBoxes < -1 ? "es" : ""} over the armor weight of ${d.armorWeight}: take boxes off somewhere else.`, "armor");
   // Dao 2026-12-17: allowed but not recommended (a caution, never NO GO)
   if (omitted(d, "head")) warn("No sensor head: \u22122 ATK on its shots (as sensor loss). This is not recommended.", "head");
-  for (const l of ["la","ra"]) if (omitted(d, l)) warn(`No ${LOCNAME[l].toLowerCase()}: no weapon or Blade on that side, and melee hits meant for it pass to your other arm or your legs. This is not recommended.`, l);
+  for (const l of ["la","ra"]) if (omitted(d, l)) warn(`No ${LOCNAME[l].toLowerCase()}: no weapon or Blade on that side, and Blade hits meant for it pass to your other limbs. This is not recommended.`, l);
   if (c.draw > c.battery) warn(`Full volley draws ${c.draw} energy but the battery holds ${c.battery}.`, "energy");
   return { issues, valid:!issues.some(i => i.level === "error"), cost:c };
 }
@@ -3750,9 +3750,9 @@ if (typeof module !== "undefined" && module.exports) module.exports = API; else 
   // One family = one choice: a pilot holds at most one trait from each.
   const weapon = what => v => `${s(v)} ATK on its ${what} attacks`;
   const FAMILIES = [
-    { id: "energy",    name: "Energy Mastery",    pp: { 2: 4, 1: 2, "-1": -2, "-2": -4 }, text: weapon("SL, ML and LL") },
-    { id: "ballistic", name: "Ballistic Mastery", pp: { 2: 4, 1: 2, "-1": -2, "-2": -4 }, text: weapon("MG, SG, 30mm and Flamer") },
-    { id: "missile",   name: "Missile Mastery",   pp: { 2: 4, 1: 2, "-1": -2, "-2": -4 }, text: weapon("Missile 1, 2 and 3") },
+    { id: "energy",    name: "Energy Mastery",    pp: { 2: 4, 1: 2, "-1": -2, "-2": -4 }, text: weapon("SL, ML, LL and Focus Laser") },
+    { id: "ballistic", name: "Ballistic Mastery", pp: { 2: 4, 1: 2, "-1": -2, "-2": -4 }, text: weapon("MG, SG, 30mm, Flamer and Mortar") },
+    { id: "missile",   name: "Missile Mastery",   pp: { 2: 4, 1: 2, "-1": -2, "-2": -4 }, text: weapon("Missile 1, 2, 3 and Swarm") },
     { id: "melee",     name: "Melee Mastery",     pp: { 2: 2, 1: 1, "-1": -1, "-2": -2 }, text: weapon("melee and Blade") },
     { id: "evasion",   name: "Evasion Mastery",   pp: { 2: 8, 1: 4, "-1": -4, "-2": -8 }, text: v => `${s(v)} DEF against attacks while both legs work` },
     { id: "jump",      name: "Jump Mastery",      pp: { 2: 8, 1: 4, "-1": -2, "-2": -4 }, text: v => `Jumps ${hexes(v)} ${v > 0 ? "farther" : "shorter"} (jump SLABs only)` },
@@ -3962,8 +3962,8 @@ York Zambesi Zealous Zebra Zephyr Zest `;
       "slow*close": (mp <= 4 ? 1 : 0) * cnt("BL", "SG", "MG", "FL", "SL"), "fast*long": (1 - j) * (mp >= 6 ? 1 : 0) * Math.max(0, ms + 3 * cnt("LL") - 3), "one gun": ws.length === 1 ? 1 : 0, need: Math.max(0, draw - gen - bat / 3 + 1) });
     // weapon grades: silver range, gold damage, platinum ATK, each by the points of the weapon that has it
     const G = c.grades || {}, gr = t => sum(Object.keys(c.mounts).map(m => c.mounts[m] && (G[m] || 0) >= t ? 1 + .5 * (P[c.mounts[m]] - 1) : 0)); f.g_range = gr(1); f.g_dmg = gr(2); f.g_atk = gr(3);
-    // pilot: a weapon skill counts by the share of the suit's gun points that use it (the Flamer is ballistic for pilots, its own group for the weapon weights)
-    const PK = { ...K, FL: "ba" }, sh = k => sum(ws.filter(w => PK[w] === k).map(w => P[w])) / (g || 1), use = { energy: sh("en"), ballistic: sh("ba"), missile: sh("ms"), jump: j, melee: sh("bl") ? 1 : .4 };
+    // pilot: a weapon skill counts by the share of the suit's gun points that use it (the Flamer is ballistic for pilots, its own group for the weapon weights; so is the Mortar, Dao 2026-12-27: skills work on the special guns)
+    const PK = { ...K, FL: "ba", M4: "ba" }, sh = k => sum(ws.filter(w => PK[w] === k).map(w => P[w])) / (g || 1), use = { energy: sh("en"), ballistic: sh("ba"), missile: sh("ms"), jump: j, melee: sh("bl") ? 1 : .4 };
     for (const k of ["energy", "ballistic", "missile", "melee", "evasion", "jump", "sprint", "precision", "short", "long", "rookie", "ace", "legend"]) f["p_" + k] = 0;
     f.p_low = 0; f["p_ev-"] = 0; f["p_hit-"] = 0;
     for (const t of traits || []) { const m = /^([a-z]+)([+-]\d)$/.exec(t); if (!m) { f["p_" + t] = 1; continue; } const v = +m[2]; f["p_" + m[1]] = v * (m[1] in use ? use[m[1]] : 1); if (v < 0) f.p_low++; if (m[1] === "evasion" && v < 0) f["p_ev-"] = -v; if (/energy|ballistic|missile/.test(m[1]) && v < 0) f["p_hit-"] += -v * use[m[1]]; }
@@ -4063,7 +4063,7 @@ York Zambesi Zealous Zebra Zephyr Zest `;
   function train(S, i, f) { const p = S.pilots[i], n = next(p, f); if (!n || n.cost > p.pts) return false; p.pts -= n.cost; p.spent += n.cost; p.lv[f]++; dress(p); return true; }
   // does this family do anything in this suit?
   function matters(f, d) { const c = MOUNTS.map(m => d.mounts[m]).filter(Boolean), has = (...l) => l.some(w => c.includes(w));
-    return { energy: has("SL", "ML", "LL"), ballistic: has("MG", "SG", "AC", "FL"), missile: has("M2", "MS1", "MS2"), jump: d.jets, range: c.some(w => w !== "BL") }[f] !== false; }
+    return { energy: has("SL", "ML", "LL", "FX"), ballistic: has("MG", "SG", "AC", "FL", "M4"), missile: has("M2", "MS1", "MS2", "S6"), jump: d.jets, range: c.some(w => w !== "BL") }[f] !== false; }
   function swapSeats(S, a, b) { [S.pilots[a], S.pilots[b]] = [S.pilots[b], S.pilots[a]]; }
 
   // The first screen of a run (Dao 2026-12-23: "first run should select pilots"): another person for a seat, with the base points back
@@ -4431,11 +4431,11 @@ window.CMCommanders = (() => {
   "charge": 0.45
  }
 }, ALL = {
-    Rookie: ["Perceval", "careful, spreads its fire, runs when hurt"], Marksman: ["Tristan", "stands far off and shoots"], Butcher: ["Balin", "fearless, comes in to punch"],
+    Rookie: ["Perceval", "careful, spreads its fire, runs when hurt"], Marksman: ["Tristan", "stands far off and shoots"], Butcher: ["Balin", "fearless, comes in for melee"],
     GloryHound: ["Lancelot", "each SLAB picks its own rival and hunts it alone"], Fox: ["Mordred", "strikes from the side, then hides"], Wolf: ["Pellinore", "circles one target from all sides"],
     PackLeader: ["Gawain", "stays close together and goes for one target"], Warden: ["Green Knight", "digs in and lets you come"] };
   const full = n => n === "Green Knight" ? "the " + n : n;      // inside a sentence
-  const WORTH = { Rookie: 1.15, Warden: 1.15, Marksman: 1.1, Fox: 1.1, GloryHound: 1.1, Butcher: 1.05, PackLeader: 1.05, Wolf: 1.05 };      // enemy points for playing worse than the usual AI: 1.1 = a tenth more. From about 530 test fights, waves 4 to 9
+  const WORTH = { Rookie: 1.25, Warden: 1.25, Marksman: 1.2, Fox: 1.2, GloryHound: 1.2, Butcher: 1.15, PackLeader: 1.15, Wolf: 1.15 };      // enemy points for playing worse than the usual AI: 1.2 = a fifth more. From 590 test fights in waves 4 to 9 with the squads set up as in the app (test/commanders/)
   const WAVES = [["Rookie", "Marksman"], ["Rookie", "Marksman"], ["Butcher", "GloryHound", "Fox"], ["Butcher", "GloryHound", "Fox"], ["PackLeader", "Warden", "Wolf"]];
   const mix = n => { n = Math.imul(n ^ n >>> 16, 0x45d9f3b); n = Math.imul(n ^ n >>> 16, 0x45d9f3b); return (n ^ n >>> 16) >>> 0; };
   const order = seed => Object.keys(ALL).filter(k => k !== "Rookie").map((k, i) => [mix(seed + 101 * i), k]).sort((a, b) => a[0] - b[0]).map(x => x[1]);      // everyone but the Rookie, shuffled once per run
@@ -4633,7 +4633,7 @@ globalThis.HOLDOUT = (() => {
   function training(x0) {
     const p = S.run.pilots[who], q = planned(who), s = S.run.suits[who], intro = S.run.intro, l = plan || [];
     word(24, 280, 30, call(p), W, { room:290 });
-    note(24, 310.5, 14, intro ? `${p.first} ${p.last}, flies ${s.def.name}` : `${P.RANKS[p.rank].name}, ${p.waves ? `${plural(p.waves, "wave")}, ${plural(p.kills, "kill")}` : "new"}, flies ${s.def.name}`);
+    note(24, 310.5, 14, intro ? `${p.first} ${p.last}, crews ${s.def.name}` : `${P.RANKS[p.rank].name}, ${p.waves ? `${plural(p.waves, "wave")}, ${plural(p.kills, "kill")}` : "new"}, crews ${s.def.name}`);
     const w = width(q.pts, 40); word(416, 278.5, 40, q.pts, W, { al:1 }); if (q.pts !== p.pts) word(416 - w - 9, 285, 24, p.pts, D, { al:1 });
     note(416, 311, 13, "points to train", D, { al:1 });
     // A skill that the SLAB can't use now is as bright as the others (Dao 2026-12-25: "Don't gray out skills, looks like it means they can't be upgraded"); only a price out of reach is gray.
@@ -4698,7 +4698,7 @@ globalThis.HOLDOUT = (() => {
       word(24, 203, 17, R.MAPS[r.map], c), word(219.3, 203, 17, plural(r.rounds, "ROUND"), c, { al:.5 }), word(416, 203, 17, plural(r.kills, "KILL"), c, { al:1 });
       [["one", r.gain.trait, "training, each pilot"], ["wrench", r.gain.upgrade, "upgrades"], ["crate", r.gain.store, "market"]].forEach(([i, n, t], k) => { const x = 24 + 132.65 * k; rim(x, 228, 126.7, 108.5, 1.5, c), icon(i, x + 63.3, 252, 26, c), word(x + 63.3, 287, 30, "+" + n, c, { al:.5 }), note(x + 63.3, 317, 13, t, c, { al:.5 }); });
       const dead = i => r.dead.find(d => d.seat === i); people(362, r.squad.map(u => u.p), { dead, under:(p, i) => dead(i) ? "KILLED" : call(p) });
-      if (r.dead.length) { const n = r.dead.length, w = (392 - 6 * (n - 1)) / n; r.dead.forEach((d, i) => { const x = 24 + (w + 6) * i; cut(x, 490, w, 64, c), face(4 + i, x, 490, n > 2 ? 0 : 64, 64); const l = n > 2 ? x + 8 : x + 78; word(l, 510, 19, call(d.next), skin.ground, { room:x + w - l - 6 }), n > 1 ? note(l, 533.5, 11, `flies ${s.suits[d.seat].def.name}`, skin.ground, { a:.75 }) : note(l, 533.5, 13, `Rookie, takes over ${s.suits[d.seat].def.name} with ${R.CFG.base} points`, skin.ground, { a:.75 }); }); }
+      if (r.dead.length) { const n = r.dead.length, w = (392 - 6 * (n - 1)) / n; r.dead.forEach((d, i) => { const x = 24 + (w + 6) * i; cut(x, 490, w, 64, c), face(4 + i, x, 490, n > 2 ? 0 : 64, 64); const l = n > 2 ? x + 8 : x + 78; word(l, 510, 19, call(d.next), skin.ground, { room:x + w - l - 6 }), n > 1 ? note(l, 533.5, 11, `crews ${s.suits[d.seat].def.name}`, skin.ground, { a:.75 }) : note(l, 533.5, 13, `Rookie, takes over ${s.suits[d.seat].def.name} with ${R.CFG.base} points`, skin.ground, { a:.75 }); }); }
       else word(24, 522, 17, "ALL PILOTS ALIVE", c);
       box(18, 564, 404, 243, 0, .08), word(26, 582, 17, "SLAB STATUS", c), box(124, 581.5, 290, 1, c, .4);
       r.squad.forEach((u, i) => { const x = 71.8 + 98.8 * i, lost = (r.lost || []).filter(l => l.seat === i && !l.free); push("d", x - 38.9, 601.5, 66, u.boxes, c, c, c, 1); word(x, 679.5, 12.5, u.suit, c, { al:.5, room:94 });
@@ -6718,7 +6718,7 @@ If I wince, it\u2019s the ribs.
 That stitch pulls every time I reach left.
 Mind the shoulder when you close the hatch.
 My jaw\u2019s still sore from the last landing.
-They had to cut yesterday\u2019s flight suit off me.
+They had to cut yesterday\u2019s cooling vest off me.
 I\u2019m running out of places to stick these patches.
 The swelling\u2019s down enough to get the helmet on.
 Doc gave me two choices. I took the bandages.
@@ -7032,7 +7032,7 @@ The rack crew keeps a tally of my direct hits.
 I had a perfect run on the missile course last week.
 Give me a seeker and a second to work.
 I know a false lock the instant I hear it.
-I\u2019ve been winning with missiles since flight school.
+I\u2019ve been winning with missiles since basic training.
 I can slip a rocket past a raised guard.
 I get more out of a short rack than most full ones.
 I\u2019ll take the missile test blindfolded.
@@ -7231,7 +7231,7 @@ If I had to pick one discipline forever, I\u2019d pick #.
 I owe my place on this card to #.
 Put my name down for any contest involving #.
 I could write a field manual on #.
-I paid for flight school with winnings from #.
+I paid for pilot school with winnings from #.
 The first thing I ask about is #.
 My old squad still uses my notes on #.
 I\u2019d take on the whole pit crew at #.
@@ -7429,7 +7429,7 @@ const ArenaBettors=(()=>{
     ["Amanda Lawson","multiracial","Insider","Bay upgrades",10,900,10,85,76,90,12],
     ["Morgan Ward","white","Market","Long shots",25,450,8,73,null,100,16],
     ["Thomas Holt","black","Emotional","Speed fan",25,620,12,89,null,90,5],
-    ["Christopher Gibson","white","Pilot","Flight hours",40,800,6,89,83,88,2],
+    ["Christopher Gibson","white","Pilot","Crew hours",40,800,6,89,83,88,2],
     ["Neha Raza","south_asian","Pilot","Weapon fit",25,700,6,83,80,95,8],
     ["Jose Bustamante","hispanic","Technical","Engine survival",25,970,9,88,92,72,10],
     ["Jamie Fernandez","asian","Market","Follows big bets",25,960,8,78,null,55,17],
@@ -7556,7 +7556,7 @@ const ArenaBettors=(()=>{
      "Lunch money only.|A little goes far.|One hit buys dinner.|Save the change.|Small chip, big dream.|Maybe a new coat.|I can wait.|A seat by the exit, please.|Let's scare them.|Imagine the noise.|Just a taste.|No loans today.|It only takes one.|I'm due a story.|Keep the meter running.|Here goes pocket change."],
     ["I want quick feet.|Show me a blur.|I love a fast launch.|I race the express.|Speed makes me grin.|Watch the footwork.|Get those legs moving.|I like a flying start.|I clock the first step.|I bet on the sprint.|Give me acceleration.|I hate standing still.|I want to see sparks.|I live on the fast lane.|Kick up some dust.|Watch that stride.",
      "Floor it!|Miss my train for this.|Blink and it's over.|Clear the lane.|See you at the turn.|Cut the corner.|Leave a streak.|Lose the brakes.|Beat the camera.|Light the afterburners.|Catch me if you can.|Run it hot.|Trust the throttle.|Make it a chase.|Hit the green.|Don't slow down."],
-    ["Count the starts.|I read flight logs.|Give me time served.|Years buy reflexes.|I like a worn seat.|Check the old records.|I trust logged hours.|I look for old hands.|Every sortie teaches.|Count the landings.|I want miles on the clock.|Find me a steady hand.|Look for repeat entries.|I've seen raw talent fold.|I count losses too.|Experience earns my vote.",
+    ["Count the starts.|I read crew logs.|Give me time served.|Years buy reflexes.|I like a worn seat.|Check the old records.|I trust logged hours.|I look for old hands.|Every match teaches.|Count the rounds.|I want miles on the clock.|Find me a steady hand.|Look for repeat entries.|I've seen raw talent fold.|I count losses too.|Experience earns my vote.",
      "That buys nerve.|That's how you last.|No shortcuts here.|I've kept the receipts.|Go ask a veteran.|Takes time to learn.|Old lesson, that.|Trust the logbook.|I learned the hard way.|You remember the hits.|Patience pays.|Panic costs more.|Leave pride outside.|It's kept me fed.|Ask the old crew.|You'll see at the bell."],
     ["Range notes are in.|I kept the targets.|I watched drills.|Check the mounts.|I teach aim.|Look at the grip.|My scorebook says so.|I know that stance.|I filmed practice.|Check the pairing.|I saved the tapes.|I saw the trials.|I grade the gunner.|From the range desk.|I know that rig.|Look at the kit.",
      "Fit matters.|Small bet.|Watch the recoil.|Check my tape.|Hands tell you.|Mark the hits.|It's muscle memory.|Read the spread.|I like a match.|Count the misses.|Trust the drills.|Watch the timing.|Skill travels.|See for yourself.|Keep it modest.|Note the grouping."],
@@ -8485,7 +8485,7 @@ globalThis.LASV = (() => {
     step = "pay"; }
   function missed() {
     const out = [], crew = bout.crew, j = bout.slots; for (const [k, s] of j.entries()) { const m = bout.mod[s] || {}, a = bout.actual[s].pilot || {}, cs = title(crew[k].cs);
-      if (m.exhausted) out.push(`${cs} was exhausted.`); if (m.injured) out.push(`${cs} flew hurt.`);
+      if (m.exhausted) out.push(`${cs} was exhausted.`); if (m.injured) out.push(`${cs} fought hurt.`);
       if (m.mounts) { const [p, w] = Object.entries(m.mounts)[0], was = L.CLASSES[bout[s]].mounts[p], a = w => { const t = L.WEAPONS[w].name; return /^Missile/.test(t) ? t : (/^[aeiou]/i.test(t) ? "an " : "a ") + t.toLowerCase(); }; out.push(`${bout[s]} had ${a(w)} in place of ${was ? a(was) : "nothing"}.`); }
       if (m.armor) out.push(`${bout[s]} carried ${m.armor - 1} boxes of armor, not ${L.arenaPips(bout.publicUnits[s]) - 1}.`); if (m.damage) out.push(`${bout[s]} came with a bad ${PARTS[m.damage].toLowerCase()}.`); if (a.mood > 0 && out.length < 3) out.push(`${cs} was in a good mood.`); }
     if (!Object.values(bout.mod).some(m => m && (m.mounts || m.armor || m.damage))) out.push(bout.doubles ? "All four carried what they were registered with." : "Both carried what they were registered with.");
@@ -8521,7 +8521,7 @@ globalThis.LASV = (() => {
       button(true, 24, 850, 392, 62, "next", "Next"); const now = cast("civil", o.i), then = bout.orders[turn + 1] ? cast("civil", bout.orders[turn + 1].i) : pilot(turn % 2 ? 0 : 1); return { faces:turn % 2 ? [...then, ...now] : [...now, ...then] }; }, { sheet:"lasv", tick:200 }),
     pilots: () => page("v-pilots", () => { back(0x10031c, .62), top(), bar(); const o = turn * 2; person(0, -36, 130, 352, 0x6cbcff, 1), person(1, 124, 490, 352, 0xffa552, 1), rule(486);
       [0, 1].forEach(j => { const p = bout.crew[o + j], s = bout.slots[o + j], q = wrap(`\u201c${bout.lines[o + j]}\u201d`, 21, 236), r = !j, x = r ? 416 : 24, al = r ? 1 : 0, y = (r ? 454 : 818) - 26.5 * q.length;
-        q.forEach((l, i) => say(x, y + 26.5 * i, 21, l, INK, { al })), say(x, y - 27, 14, `${p.grade === "Green" ? "Rookie" : p.grade}, ${p.wl.join("\u2013")}, flies ${bout[s]}`, WHITE, { al }), sign(x, y - 83, 44, title(p.cs), INK, { al, room:280 }); });
+        q.forEach((l, i) => say(x, y + 26.5 * i, 21, l, INK, { al })), say(x, y - 27, 14, `${p.grade === "Green" ? "Rookie" : p.grade}, ${p.wl.join("\u2013")}, crews ${bout[s]}`, WHITE, { al }), sign(x, y - 83, 44, title(p.cs), INK, { al, room:280 }); });
       if (bout.doubles) say(24, 128, 15, turn ? "Top line" : "Bottom line", GOLD); button(true, 24, 850, 392, 62, "next", bout.doubles && !turn ? "The top line" : "Inspect the SLABs"); return { faces:[...pilot(o), ...pilot(o + 1)] }; }, { sheet:"lasv", tick:200 }),
     // One of the two stands on the terrace itself and can be turned; the other is a picture until it is touched.
     look: () => { const o = spy.lane * 2, s = bout.slots[o + spy.on], u = bout.realUnits[s], Y = [176, 508], y = Y[spy.on];

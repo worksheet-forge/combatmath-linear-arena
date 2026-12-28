@@ -185,7 +185,7 @@ function actionMod(u){ return u.act==="hold" ? (u.inf ? 0 : -1) : u.act==="jump"
 // Every modifier goes on DEF; ATK is always the roll. PILOT.eye = a team while its computer player is thinking: the other
 // side's traits then read as none, so the AI never uses what it couldn't know.
 // PILOT.tracks: a FOX HILL run, where a pilot stands on a step of every skill track (newGame's option `tracks`): up to ten traits, Long Master is the step above Short Master
-// and keeps its bonus, and a tank can have a crew.
+// and keeps its bonus.
 const PILOT = { eye:null, tracks:false };
 const PILOT_RANKS = { rookie:"Rookie", vet:"Veteran", ace:"Ace", legend:"Legend" };
 const PILOT_DICE = { ace:1, legend:2, rookie:-1 };               // extra dice rolled: + keeps the best two, - keeps the worst two
@@ -3971,7 +3971,7 @@ York Zambesi Zealous Zebra Zephyr Zest `;
     for (const k of ["bl", "ms", "ba"]) f["walk*" + k] = (1 - j) * (mp - 3) * n(k);
     Object.assign(f, { LL: cnt("LL"), M2: cnt("M2"), AC: cnt("AC"), SG: cnt("SG"), noarm: ["la", "ra"].filter(k => !c.mounts[k]).length, fire: Math.min(g, 9), fire2: Math.max(0, g - 6), "a*fire": (a - 7) * (g - 5),
       "fj*ms5": fj * Math.max(0, ms - 4), "fj*ba3": fj * Math.max(0, n("ba") - 2), "fj*en4": fj * Math.max(0, n("en") - 3), "fj*allms": fj * (ms === g ? 1 : 0), "fj*mix": fj * (ms > 0 && ms < g ? 1 : 0),
-      "slow*close": (mp <= 4 ? 1 : 0) * cnt("BL", "SG", "MG", "FL", "SL"), "fast*long": (1 - j) * (mp >= 6 ? 1 : 0) * Math.max(0, ms + 3 * cnt("LL") - 3), "one gun": ws.length === 1 ? 1 : 0, need: Math.max(0, draw - gen - bat / 3 + 1) });
+      "slow*close": (mp <= 4 ? 1 : 0) * cnt("BL", "SG", "MG", "FL", "SL"), "fast*long": (1 - j) * (mp >= 6 ? 1 : 0) * Math.max(0, ms + 3 * cnt("LL") - 3), "one gun": ws.length === 1 ? 1 : 0, need: Math.max(0, draw - gen - (bat + (c.dualBack ? 2 : 0)) / 3 + 1) });   // the dual back adaptor brings 2 cells; f.bat stays the bought upgrades, its weight also takes their price back out
     // weapon grades: silver range, gold damage, platinum ATK, each by the points of the weapon that has it
     const G = c.grades || {}, gr = t => sum(Object.keys(c.mounts).map(m => c.mounts[m] && (G[m] || 0) >= t ? 1 + .5 * (P[c.mounts[m]] - 1) : 0)); f.g_range = gr(1); f.g_dmg = gr(2); f.g_atk = gr(3);
     // pilot: a weapon skill counts by the share of the suit's gun points that use it (the Flamer is ballistic for pilots, its own group for the weapon weights; so is the Mortar, Dao 2026-12-27: skills work on the special guns)
@@ -4538,9 +4538,9 @@ globalThis.PAGE = (() => {
     dim(o.off ? .3 : 1, () => { if (o.on) cut(x, y, w, h, skin.ink); else cut(x, y, w, h, ...skin.box);
       const c = o.on ? skin.ground : skin.ink, s = o.size || 19, all = width(t, s) + (ic ? 29 : 0), at = x + (w - all) / 2; if (ic) icon(ic, at + 10, y + h / 2, 20, c); word(at + (ic ? 29 : 0), y + h / 2, s, t, c); }); }
   function corner(x, id, ic, metal) {                 // the keys in the upper corners
-    if (metal === "bare") { spot(x, 66, 48, 48, id); return icon(ic, x + 24, 90, 24, 0xdfe1e4); }
+    if (metal === "bare") { spot(x, 66, 48, 48, id); return ic === "back" ? word(x + 24, 90, 38, "\u2039", 0xdfe1e4, { al:.5 }) : icon(ic, x + 24, 90, 24, 0xdfe1e4); }
     const c = metal ? key(x, 66, 48, 48, id) : (spot(x, 66, 48, 48, id), hexKey(x + 24, 90, 48, null, false, 1.5, .55));
-    if (ic === "back") word(x + 24, 90, 25, "\u2039", c, { al:.5 }); else icon(ic, x + 24, 90, 24, c); }
+    if (ic === "back") word(x + 24, 90, 38, "\u2039", c, { al:.5 }); else icon(ic, x + 24, 90, 24, c); }
 
   // The ready-made suit that looks most like this one, until the parts of the suits can be put together one by one. c: a def of the garage or a class of the rules.
   function nearest(c) {
@@ -4601,6 +4601,7 @@ globalThis.HOLDOUT = (() => {
     if (look === "metal") { const [x, Y, w, H] = cell(0, 21, 8, 2); mod(0, 21, 8, 2); const [, [dx,, dw,,, dy]] = setKey("go8", x, Y, id); sign("play", dx + 24, dy, 26), vfd(dx + 48, dy, 24, t); if (small) vfd(dx + dw - 14, dy, 17, small, { al:1, a:.72 }); return; }
     spot(24, y, 392, h, id); if (look === "metal") box(26, y + 2, 388, h - 4, 0x020a0a), win(24, y, 392, h);
     sign("play", 59, y + h / 2, 30), vfd(90, y + h / 2, 25, t); if (small) vfd(396, y + h / 2 + 1, 17, small, { al:1, a:.72 }); }
+  const home = look => corner(look === true ? cell(0, 0)[0] : 24, "leave", "back", look);      // between waves: to the start page, where CONTINUE comes back to this one (Dao 2026-12-28: "Missing return to Home Screen / back button")
   function wavebars(x, look) {
     if (look === "metal") win(x, 66, 68, 48);
     for (let i = 0; i < 5; i++) { const h = look === "flat" ? 14.2 + 4.9 * i : 11.4 + 3.9 * i, w = look === "flat" ? 11 : 7.2, l = look === "flat" ? x + 15 * i : x + 10 + 10.2 * i, y = look === "flat" ? 107 - h : 104 - h, n = Math.min(S.run.wave, 5) - 1;      // endless: the last one stays lit
@@ -4673,13 +4674,13 @@ globalThis.HOLDOUT = (() => {
       if (change()) word(24, 802, 14, said ? stepText(...said) : ""), word(24, 821, 14, "NOT ACCEPTED YET", D), bar(223, 778, 193, 64, "accept", "tick", "ACCEPT SKILLS", { on:true, size:19 });
       else bar(24, 778, 193, 64, "redraw", "redo", "NEW PILOT"), bar(223, 778, 193, 64, "crew", "two", "NEW FOUR");
       bar(24, 848, 392, 70, "go squad", "suit", "SLABS AND SUPPORT", { on:!change(), size:25 }); return { faces:faces(S.run.pilots) }; }),
-    pilots: () => page("h-pilots", () => { word(24, 90, 27, "PILOTS"), wavebars(283, "flat"), corner(368, "burger", "menu");
+    pilots: () => page("h-pilots", () => { home(), word(88, 90, 27, "PILOTS"), wavebars(283, "flat"), corner(368, "burger", "menu");
       people(122, S.run.pilots, { pick:"who", on:who, badge:(p, i) => planned(i).pts, fresh:p => p.after }), training(201);
       const p = S.run.pilots[who];
       if (change()) word(24, 755.5, 14, said ? stepText(...said) : "", W, { room:190 }), word(24, 774.5, 14, "NOT ACCEPTED YET", D), mid(222, 744, 194, 44, "accept", "tick", "ACCEPT SKILLS", { on:true });
       else { if (p.after) word(24, 755.5, 14, "TAKES OVER FOR", D), word(24, 774.5, 14, call(p.after.p), W, { room:190 }); else if (p.report) word(24, 755.5, 14, "LAST WAVE", D), word(24, 774.5, 14, `${plural(p.report.kills, "KILL")}, ${p.report.dealt} DAMAGE, +${p.report.gain}`, W, { room:190 }); mid(222, 744, 194, 44, "go swap", "swap", "ASSIGN SLABS", { on:true }); }
       tabs("pilots", "flat"), ready("flat"); return { faces:faces(S.run.pilots) }; }),
-    swap: () => page("h-swap", () => { word(24, 89.5, 25, "ASSIGN SLABS"), wavebars(283, "flat"), corner(368, "burger", "menu");
+    swap: () => page("h-swap", () => { home(), word(88, 89.5, 25, "ASSIGN SLABS", W, { room:184 }), wavebars(283, "flat"), corner(368, "burger", "menu");
       const row = held && held.moved ? over(held.x, held.y) : -1;
       const suitBox = (i, x, y) => { const s = S.run.suits[i]; cut(x, y, 284, 145, 0x1e2123, .96), rim(x, y, 284, 145, 2, W), word(x + 12, y + 36, 20, s.def.name, W, { room:114 }); guns(s, x + 12, y + 64, R.mounted(s, "bk2") ? 20 : 23.5, "flat"); push("d", x + 131, y + 26.5, 92, boxes(s), W, W, W, 1); for (const a of [0, 1]) for (const b of [0, 1, 2]) box(x + 256 + 11 * a, y + 59 + 11 * b, 5, 5, D); };
       S.run.pilots.forEach((p, i) => { const y = 123 + 155 * i; face(i, 24, y + 5, 96, 116), word(72, y + 132.5, 14, call(p), W, { al:.5, room:100 });
@@ -4688,7 +4689,7 @@ globalThis.HOLDOUT = (() => {
       mid(222, 744, 194, 44, "go pilots", "one", "ASSIGN SKILLS", { on:true }), tabs("pilots", "flat"), ready("flat");
       if (held && held.moved) { const x = held.x - held.dx, y = held.y - held.dy; soft(x, y + 12, 284, 145, 26, 0, .7), suitBox(held.i, x, y); }
       return { faces:faces(S.run.pilots) }; }),
-    mission: () => page("h-mission", () => { const s = S.run; word(24, 90, 27, "MISSION"), wavebars(283, "flat"), corner(368, "burger", "menu");
+    mission: () => page("h-mission", () => { const s = S.run; home(), word(88, 90, 27, "MISSION"), wavebars(283, "flat"), corner(368, "burger", "menu");
       s.offers.forEach((o, i) => { const y = 128 + 227 * i, on = s.choice === i, c = on ? K : W, by = new Map(); for (const f of o.foes) by.set(f, (by.get(f) || 0) + 1);
         spot(24, y, 392, 217, "offer " + i), cut(24, y, 392, 217, on ? W : 0xffffff, on ? 1 : .07); icon(MAPICON[o.map], 65, y + 41, 54, c), word(106, y + 41, 27, R.MAPS[o.map], c, { room:R.tankOf(o) ? 180 : 250 });
         const tank = R.tankOf(o), more = tank ? ["trait", "upgrade", "store"].map(k => [k, R.pay(o)[k] - R.CFG[k]]) : [[o.bonus, R.CFG.bonus[o.bonus]]];
@@ -4706,7 +4707,7 @@ globalThis.HOLDOUT = (() => {
       if (R.tankOf(o) && s.support !== "Drones") warn.unshift("DRONES HIT THROUGH A TANK'S ARMOR"), warn.length = Math.min(2, warn.length);
       if (warn.length) { rim(24, 716, 392, 68, 1.5, W), icon("warn", 55, 750, 38); warn.forEach((t, i) => word(92, 750 + (warn.length > 1 ? i * 20.3 - 10.8 : 0), 14, t, W, { room:316 })); }
       tabs("mission", "flat"), ready("flat", `START WAVE ${s.wave}`, "", "fight"); return { faces:faces(s.pilots) }; }),
-    report: () => page("h-report", () => { const r = S.rep, s = S.run, c = skin.ink; word(24, 83, 20, r.wave > 5 ? `WAVE ${r.wave}` : `WAVE ${r.wave} OF 5`, c), ops83(), corner(368, "burger", "menu");
+    report: () => page("h-report", () => { const r = S.rep, s = S.run, c = skin.ink; home(), word(88, 90, 20, r.wave > 5 ? `WAVE ${r.wave}` : `WAVE ${r.wave} OF 5`, c), ops83(), corner(368, "burger", "menu");
       word(24, 203, 17, R.MAPS[r.map], c), word(219.3, 203, 17, plural(r.rounds, "ROUND"), c, { al:.5 }), word(416, 203, 17, plural(r.kills, "KILL"), c, { al:1 });
       [["one", r.gain.trait, "training, each pilot"], ["wrench", r.gain.upgrade, "upgrades"], ["crate", r.gain.store, "market"]].forEach(([i, n, t], k) => { const x = 24 + 132.65 * k; rim(x, 228, 126.7, 108.5, 1.5, c), icon(i, x + 63.3, 252, 26, c), word(x + 63.3, 287, 30, "+" + n, c, { al:.5 }), note(x + 63.3, 317, 13, t, c, { al:.5 }); });
       const dead = i => r.dead.find(d => d.seat === i); people(362, r.squad.map(u => u.p), { dead, under:(p, i) => dead(i) ? "KILLED" : call(p) });
@@ -4728,15 +4729,15 @@ globalThis.HOLDOUT = (() => {
       else bar(24, 772, 392, 76, "new", "redo", "NEW RUN", { on:true, size:27 }), bar(24, 854, 392, 64, "title", "home", "HOME"); return { faces:faces(r.squad.map(u => u.p)) }; }, { white:won }); },
 
     squad: () => page("h-squad", () => { push("B", "metal"), corner(cell(0, 0)[0], "go first", "back", true), corner(cell(7, 0)[0], "burger", "menu", true), name(cell(2, 0)[0], 68, 207, 44, "SLABS"); four(0, 8), helpers(16, 5); ready("metal", "START WAVE 1", "", "fight"); }, { sheet:"metal" }),
-    suits: () => page("h-suits", () => { push("B", "metal"), wavebars(cell(0, 0)[0], "metal"), corner(cell(7, 0)[0], "burger", "menu", true), name(cell(2, 0)[0], 68, 207, 44, "SLABS"); four(0, 7), helpers(14, 5); tabs("suits", "metal"), ready("metal"); }, { sheet:"metal" }),
+    suits: () => page("h-suits", () => { push("B", "metal"), home(true), name(cell(2, 0)[0], 68, 128, 44, "SLABS", 25), wavebars(300, "metal"), corner(cell(7, 0)[0], "burger", "menu", true); four(0, 7), helpers(14, 5); tabs("suits", "metal"), ready("metal"); }, { sheet:"metal" }),
     name: () => page("h-name", () => { push("B", "metal"), corner(cell(0, 0)[0], "unname", "back", true), corner(cell(7, 0)[0], "burger", "menu", true), name(cell(2, 0)[0], 68, 207, 44, "NAME");
       mod(0, 1, 8, 4), win(...cell(0, 1, 8, 4)); const bad = nameBad();
       vfd(220, 178, 15, `NEW NAME FOR ${S.run.suits[naming.i].def.name}`, { al:.5, room:350 }); const s = fit(naming.t || " ", 42, 320), w = width(naming.t, s); vfd(216, 223, s, naming.t, { al:.5 }), cells(220 + w / 2, 205, 3, 38, V);
       vfd(220, 270, 15, bad || "SAME SLAB, NEW NAME", { al:.5, c:bad ? AMBER : V });
       const k = (q, id, i, t) => { const [x, y, w, h] = cell(q, 5, 2, 2); mod(q, 5, 2, 2); const c = key(...cell(q, 5, 2, 2), id); icon(i, x + w / 2, y + 24, 24, c), word(x + w / 2, y + 47, 13, t, c, { al:.5 }); }; k(0, "random", "dice", "RANDOM"), k(6, "unname", "x", "CANCEL");
       mod(2, 5, 4, 2), lit(2, 5, 4, "RENAME", bad || !naming.t ? null : "rename"); }, { sheet:"metal", input:1 }),
-    store: () => page("h-store", () => { const s = S.run; push("B", "market"); wavebars(24, "bare"), corner(368, "burger", "menu", "bare");
-      icon("skull", 168.8, 90, 26, 0xc9cbcf); word(190.8, 89, 25, "MARKET", 0, { a:.8, bold:1 }), word(190.8, 90, 25, "MARKET", 0xc9cbcf, { bold:1 });
+    store: () => page("h-store", () => { const s = S.run; push("B", "market"); home("bare"), wavebars(284, "bare"), corner(368, "burger", "menu", "bare");      // the plate, the display and the keys are in the picture (tools/market_head.py)
+      icon("skull", 126.8, 90, 26, 0xc9cbcf); word(148.8, 89, 25, "MARKET", 0, { a:.8, bold:1 }), word(148.8, 90, 25, "MARKET", 0xc9cbcf, { bold:1 });
       let list; const count = Object.keys(s.broken).filter(x => s.broken[x]).length;
       const lit = t => shown === t ? 0xffffff : 0xa6a6a6; art("case_a", 24, 336, 392, 48);
       art("mk_FORSALE", 34.8, 344, 91, 28, lit("sale")), art("mk_SPARES", 166.6, 344, 74, 28, lit("spares")), word(246, 359.5, 17, s.rack.length, 0xe9e7e0, { a:shown === "spares" ? 1 : .6 }), art("mk_BROKEN", 307.3, 344, 80, 28, lit("broken")), word(393, 359.5, 17, count, 0xe9e7e0, { a:shown === "broken" ? 1 : .6 });
@@ -4758,7 +4759,7 @@ globalThis.HOLDOUT = (() => {
       tabs("store", "bare"), ready("bare"); return list; }, { sheet:"market" }),
     bay: () => suitBay(false), fit: () => suitBay(true) };
   const waveOf = (n, s) => s.endless ? `WAVE ${n}, ENDLESS` : `WAVE ${n} OF 5`, goesOn = s => !!s && s.over === "won" && s.wave > R.CFG.waves.length;      // won, and it can go on
-  const ops83 = () => word(22, 145.5, 76, "CLEARED", skin.ink), ring = (x, y, r) => Array.from({ length:20 }, (_, i) => i % 2 ? y + r * Math.sin(i >> 1 ? (i >> 1) * .6283 : 0) : x + r * Math.cos((i >> 1) * .6283));
+  const ops83 = () => word(22, 152, 76, "CLEARED", skin.ink), ring = (x, y, r) => Array.from({ length:20 }, (_, i) => i % 2 ? y + r * Math.sin(i >> 1 ? (i >> 1) * .6283 : 0) : x + r * Math.cos((i >> 1) * .6283));
   // the best grade first, in it the dearer weapon; a part from the East has no grade
   const order = l => l.sort((a, b) => R.grade(b) - R.grade(a) || R.price(b) - R.price(a) || (a < b ? -1 : 1)), spares = s => order([...new Set(s.rack)]).map(x => [x, s.rack.filter(y => y === x).length]);
   function goods(x, l, t) {                           // a weapon in its case: name on tape, what it does, and its grade
@@ -4781,7 +4782,7 @@ globalThis.HOLDOUT = (() => {
   function suitBay(list) { const s = S.run, u = s.suits[bay], d = u.def, U = B.RULES; return page("h-bay", () => {
     push("t", -1600, 0, 3640, 60, 0x141614, .95, 0x141614, .4), push("t", -1600, 60, 3640, 50, 0x141614, .4, 0x141614, 0);
     push("M", 328), push("t", -1600, 318, 3640, 10, 0, 0, 0, .5);
-    spot(0, 114, 440, 217, "hall", "hall"); name(cell(0, 0)[0], 68, 128, 44, "BAY", 25), wavebars(300, "metal"), corner(cell(7, 0)[0], "burger", "menu", true);
+    spot(0, 114, 440, 217, "hall", "hall"); home(true), name(cell(2, 0)[0], 68, 128, 44, "BAY", 25), wavebars(300, "metal"), corner(cell(7, 0)[0], "burger", "menu", true);
     mod(0, 6, 8, 3); s.suits.forEach((x, i) => { const [X, Y, w, H] = cell(2 * i, 6, 2, 1), c = key(X, Y, w, H, "bay " + i, { on:i === bay }); word(X + w / 2, capMid(Y, H), 14, x.def.name, c, { al:.5, room:74 }); });
     R.MOUNTS.forEach((m, i) => { const [x, y, w, H] = cell(2 * i, 7, 2, 2), at = R.mounted(u, m), shut = R.lock(u, m), mx = x + w / 2, l0 = y + 43, open_ = list && !shut && slot === m; if (open_) soft(x, y, w, H, 10, 0xa0ffeb, .5); win(x, y, w, H, shut ? .7 : 1); dim(shut ? .5 : 1, () => vfd(mx, y + 18, 12.5, LONG[m], { al:.5, a:.8 }));
       if (shut) vfd(mx, l0, 15, "-", { al:.5, a:.5 }); else spot(x, y, w, H, "mount " + m);
@@ -4828,6 +4829,7 @@ globalThis.HOLDOUT = (() => {
     const squad = s.suits.map((x, i) => { const u = q.sides.A[i], b = u.boxes || {}, left = {}; const full = boxes(x); for (const k of ["head", "eng", "pil", "la", "ra"]) left[k] = b[k] ? b[k][0] : full[k] ? 0 : undefined; if (full.la === 0) left.la = 0; if (full.ra === 0) left.ra = 0; left.leg = Math.max((b.ll || [0])[0], (b.rl || [0])[0]); 
       return { p:copy(s.pilots[i]), suit:x.def.name, boxes:left, state:u.out ? u.out.cause === "pilot" ? "PILOT DEAD" : u.out.blast ? "EXPLODED" : "WRECKED" : Object.values(b).some(v => v[0] < v[1]) ? "HIT" : "UNTOUCHED", kills:u.kills || 0, dealt:u.dealt || 0 }; });
     const r = R.settle(s, q); s.intro = false; r.squad = squad.map((u, i) => ({ ...u, p:{ ...u.p, kills:u.p.kills + u.kills } })); S.rep = r; S.best = Math.max(S.best, r.won ? r.wave : r.wave - 1); if (s.over === "won") S.wins++; S.step = s.over ? "over" : "report"; }
+  const AGAIN = ["pilots", "swap", "suits", "bay", "mission"], leave = () => { if (S.step !== "start") S.at = S.step === "fit" ? "bay" : S.step; go("start"); };
   const luck = () => Math.floor(Date.now() % 1e9) + 1;
   function tap(id) { const s = S.run, [a, b] = [id.split(" ")[0], id.slice(id.indexOf(" ") + 1)]; if (a !== "new") sure = false; const was = picked; picked = null;
     if (a === "title") return go("start"), { act:"title" };
@@ -4835,7 +4837,7 @@ globalThis.HOLDOUT = (() => {
     if (a === "endless" && R.endless(s)) return S.at = null, who = bay = 0, go("store");
     if (a === "new") { if (s && !s.over && !sure && S.step === "start") { sure = true; return; } S.run = R.start(luck(), "Mule", undefined, S.hard), S.run.intro = true, S.rep = S.fight = null, who = bay = 0, go("first"); }
     if (a === "continue" && S.fight) return { act:"fight", fight:S.fight };
-    if (a === "continue") go(s.intro ? "first" : S.rep && S.at === "report" ? "report" : "store");
+    if (a === "continue") go(s.intro ? "first" : S.at === "report" ? S.rep ? "report" : "store" : AGAIN.includes(S.at) ? S.at : "store"); if (a === "leave") leave();
     if (a === "go") go(b); if (a === "ready") go("mission"); if (a === "prepare") S.at = null, go("store");
     if (a === "who" && who !== +b) who = +b, plan = null, said = null;
     if (a === "redraw") R.redraw(s, who), plan = null; if (a === "crew") { plan = null; for (let i = 0; i < 4; i++) R.redraw(s, i); }
@@ -4853,7 +4855,7 @@ globalThis.HOLDOUT = (() => {
     // The battle is kept with the run until its result comes: CONTINUE goes back into it, and the app plays again what was done in it (src/app/kept_battle.h).
     if (a === "fight") return { act:"fight", fight:S.fight = battle({ ...request(), luck:luck() }, { from:"holdout", title:`WAVE ${s.wave}` }) }; }
   const API = { tap, view: () => (V_[S.step] || V_.start)(), settle,
-    open() { S.at = S.step; go("start"); }, back() { const to = { start:"title", first:"start", squad:"first", swap:"pilots", fit:"bay", name:naming && naming.from }[S.step]; if (to === "title") return tap("title"); if (S.step === "name") return void tap("unname"); go(to || "start"); if (S.step === "start") S.at = "store"; },
+    open() { leave(); }, back() { const to = { start:"title", first:"start", squad:"first", swap:"pilots", fit:"bay", name:naming && naming.from }[S.step]; if (to === "title") return tap("title"); if (S.step === "name") return void tap("unname"); to ? go(to) : leave(); },
     grab(id, x, y) { const i = +id.split(" ")[1]; held = { i, x, y, dx:x - 132, dy:y - (123 + 155 * i), moved:false }; }, drag(x, y) { if (held) held.x = x, held.y = y, held.moved = true; },
     drop(x, y) { if (!held) return; const t = held.moved ? over(x, y) : -1, i = held.i; held = null; if (t >= 0 && t !== i) { const l = S.run.suits; [l[i], l[t]] = [l[t], l[i]]; delete S.run.draft; } },
     type(t) { if (!naming) return; if (t === "\b") naming.t = naming.t.slice(0, -1); else if (t === "\n") tap("rename"); else naming.t = (naming.t + t.toUpperCase().replace(/[^A-Z0-9 '-]/g, "")).slice(0, 14); },

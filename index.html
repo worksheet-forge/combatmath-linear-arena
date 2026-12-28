@@ -823,7 +823,7 @@ body:has(#battle.casinoFight:not(.hidden)) #bgc{display:none}
         <button class="btn hidden" id="betCashOut">CASH OUT DEBTS</button>
         <div class="betCardControls"><button class="btn hidden" id="betNextNight"></button><label>Format <select class="btn" id="betFormat"><option value="1">1v1 · Singles</option><option value="2">2v2 · Doubles</option></select></label><button class="btn" id="betSeason">Start season</button><button class="btn" id="betNewCard">New card</button><label>Replay card code <input id="betCodeInput" maxlength="5" autocomplete="off"></label><button class="btn" id="betLoadCode">Load</button></div><div id="betCodeError" role="alert"></div>
         <details><summary>Casino regulars · Records</summary><div id="betStandings"></div></details>
-        <p class="betFootnote">Arena game v4.30 · render 62fb71b5 · <span id="betRev"></span> · Fictional credits · Season starts at 250 cr. <span id="betTerms"></span> Loading a code starts a new card in the selected format.</p></div>
+        <p class="betFootnote">Arena game v4.32 · render 43d5c246 · <span id="betRev"></span> · Fictional credits · Season starts at 250 cr. <span id="betTerms"></span> Loading a code starts a new card in the selected format.</p></div>
     </section>
     <section data-sheet="bettor" class="betSheet hidden"><div class="betPanel betBettor" id="betBettor"></div><div id="betDots" class="betDots"></div></section>
     <section data-sheet="pilots" class="betSheet hidden"><div class="betTwo" id="betPilots"></div></section>
@@ -854,7 +854,7 @@ body:has(#battle.casinoFight:not(.hidden)) #bgc{display:none}
   <div id="banner" class="panel hidden"></div>
 </div>
 <!--GAME3D-->
-<script>window.CM_RENDER_VERSION = "62fb71b5";</script>
+<script>window.CM_RENDER_VERSION = "43d5c246";</script>
 <script>
 // =================== CombatMath hex geometry (module split step 3, 2026-12-16) ===================
 // Hex grid math and the 2D view constants, shared by the board engine, the renderers (low2d, lowflat, lit2d, high3d),
@@ -11038,6 +11038,7 @@ function h3dStreetPaint(map, night){
   }
   const half = c => { if (H3D.q === "max") return c; const d = mk(c.width/2); d.getContext("2d").drawImage(c, 0, 0, d.width, d.height); return d; };   /* Mobile: half-size street canvases (GPU memory) */
   const tm = new THREE.CanvasTexture(half(cm)), ts = new THREE.CanvasTexture(half(ch)); for (const t of [tm, ts]){ t.colorSpace = THREE.NoColorSpace; t.anisotropy = H3D.q === "max" ? 8 : 2; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; }
+  if (H3D.q !== "max"){ for (const c of [cm, cs, ch]) c.width = c.height = 0; h3dLetGo(tm); h3dLetGo(ts); }      /* the full-size paintings: h3dStreetU keeps functions of this scope, which would hold them */
   U.map.value = tm; U.shade.value = ts; U.b.value.set(x0, z0, w, w);
 }
 function h3dPaintOff(){ H3D.paint = null; if (!H3D.paintBlack){ const t = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); t.needsUpdate = true; H3D.paintBlack = t; } (H3D.paintU || (H3D.paintU = { value: null })).value = H3D.paintBlack; }
@@ -11279,6 +11280,10 @@ function h3dBuildings(map, night){
    shops, garages, warehouses and plaster blocks. One facade bay per hex edge (3.8 m), picked from an atlas: 4 styles x 8 bays, each cell
    3.8 m wide and 7.68 m tall (ground storey 0-4 m, low upper storey 4-6 m, coping above). ---- */
 let H3D_FAC2 = null;
+/* Phones: a painted canvas goes back to the phone as soon as the graphics chip has the picture (a city's walls and streets: about 190 MB in the page, FOX HILL on Dao's iPhone 2026-12-28).
+   What needs the painting again is told: `again` runs when the texture is thrown away, h3dRepaint when the browser has lost the graphics and brings them back. */
+function h3dLetGo(t, again){ if (H3D.q === "max") return t; const c = t.image; t.onUpdate = () => { t.onUpdate = null; c.width = c.height = 0; }; if (again) t.addEventListener("dispose", again); return t; }
+function h3dRepaint(){ H3D_FAC2 = null; H3D.streetPre = null; H3D.mapRef = null; H3D.key = ""; }
 const H3D_BAYS = [["shop", "door", "shut", "blank", "shop", "door", "shop", "pipe"],        /* 0 brick shops */
                   ["roll", "rollopen", "blank", "door", "vent", "roll", "strip", "blank"],  /* 1 garages / workshops */
                   ["blank", "dock", "strip", "blank", "door", "fan", "dock", "strip"],      /* 2 corrugated warehouses */
@@ -11385,7 +11390,8 @@ function h3dFacadeAtlas(){
   ge.restore();
   const t = new THREE.CanvasTexture(c), te = new THREE.CanvasTexture(e), tm = new THREE.CanvasTexture(m2);
   for (const x of [t, te]){ x.colorSpace = THREE.SRGBColorSpace; x.anisotropy = 8; } tm.colorSpace = THREE.NoColorSpace; tm.anisotropy = 8;
-  return (H3D_FAC2 = { t, te, tm });
+  const F = H3D_FAC2 = { t, te, tm }; for (const x of [t, te, tm]) h3dLetGo(x, () => { if (H3D_FAC2 === F) H3D_FAC2 = null; });
+  return F;
 }
 // Independent of the engine dice. Shared render consumers only import geometry and rendering.
 function ncArtRng(seed){ return function(){ seed |= 0; seed = seed + 0x6D2B79F5 | 0;
@@ -14752,7 +14758,7 @@ Renderers.high3d = Object.assign({}, Base2D, {
       const sun = new THREE.DirectionalLight(0xfff0dc, 2.6); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.04;
       scene.add(sun); scene.add(sun.target);
       const pts = []; for (let i = 0; i < 6; i++){ const L = new THREE.PointLight(0xffffff, 0, 10, 1.6); scene.add(L); pts.push(L); }   // pooled effect lights (fixed count keeps shaders stable)
-      H3D.gl = { c, r, scene, cam, hemi, sun, pts, world: null, units: new THREE.Group(), rings: new THREE.Group(), over: null };
+      c.addEventListener("webglcontextrestored", () => { h3dRepaint(); this.kick && this.kick(); }); H3D.gl = { c, r, scene, cam, hemi, sun, pts, world: null, units: new THREE.Group(), rings: new THREE.Group(), over: null };
       scene.add(H3D.gl.units); scene.add(H3D.gl.rings);
     }
     this.attach(); this.resize();

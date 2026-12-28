@@ -117,7 +117,8 @@ const capOf = u => u.cap || MAX_STRAIN;
 const WCOST = { SG:2, SL:1, ML:2, BL:1, LL:3, M2:3, MG:1, FL:1, MS1:1, MS2:2, AC:3 };
 // v2.96 (Dao 2026-12-20): dual back adaptor = a second back slot "bk2" (back arc). 1 pt plus each weapon; holds TWO LIGHT weapons
 // (back and bk2 both light, no Blades); stock suits need 16+ pts, custom builds any value (Dao 20:01Z). Unit defs: mounts.bk2.
-const DUAL_BACK = { pts:1, minPts:16 };
+const DUAL_BACK = { pts:1, minPts:16, bat:2 };   // bat: it brings 2 battery cells for the same point (Dao 2026-12-28)
+const batteryOf = C => MAX_STRAIN + (C.bat || 0) + (C.dualBack ? DUAL_BACK.bat : 0);   // a class's battery cells: the base, bought upgrades, the adaptor's
 const MOUNT_TYPE = { la:"light", ra:"light", back:"heavy", bk2:"light" };
 for (const [n, C] of Object.entries(CLASSES)) for (const m of ["la","ra","back","bk2"]){ const W = WEAPONS[C.mounts[m]]; if (!W) continue;
   if (MOUNT_TYPE[m]==="light" && W.wt==="heavy") console.error(`${n}: ${W.name} is heavy and needs the heavy (back) mount`);
@@ -183,15 +184,17 @@ function actionMod(u){ return u.act==="hold" ? (u.inf ? 0 : -1) : u.act==="jump"
 // u.pilot = { rank:"rookie|vet|ace|legend", traits:[ids], ...name }. No pilot (or no traits) = a plain Veteran: 2d6, no changes.
 // Every modifier goes on DEF; ATK is always the roll. PILOT.eye = a team while its computer player is thinking: the other
 // side's traits then read as none, so the AI never uses what it couldn't know.
-const PILOT = { eye:null };
+// PILOT.tracks: a FOX HILL run, where a pilot stands on a step of every skill track (newGame's option `tracks`): up to ten traits, Long Master is the step above Short Master
+// and keeps its bonus, and a tank can have a crew.
+const PILOT = { eye:null, tracks:false };
 const PILOT_RANKS = { rookie:"Rookie", vet:"Veteran", ace:"Ace", legend:"Legend" };
 const PILOT_DICE = { ace:1, legend:2, rookie:-1 };               // extra dice rolled: + keeps the best two, - keeps the worst two
-const PILOT_WT = { SL:"energy", ML:"energy", LL:"energy", MG:"ballistic", SG:"ballistic", AC:"ballistic", FL:"ballistic", MS1:"missile", MS2:"missile", M2:"missile", S6:"missile", M4:"ballistic", FX:"energy" };   // Dao 2026-12-27: "Yes, use these types" for the special guns
+const PILOT_WT = { SL:"energy", ML:"energy", LL:"energy", MG:"ballistic", SG:"ballistic", AC:"ballistic", FL:"ballistic", MS1:"missile", MS2:"missile", M2:"missile", S6:"missile", M4:"ballistic", FX:"energy", TG4:"ballistic", TG6:"ballistic", TG8:"ballistic" };   // Dao 2026-12-27: "Yes, use these types" for the special guns; 2026-12-28: "Tanks are ballistic", "For guns"
 const PILOT_LEVELS = { energy:2, ballistic:2, missile:2, melee:2, evasion:2, jump:2, sprint:2, precision:1 };
 const NO_MODS = Object.freeze({ energy:0, ballistic:0, missile:0, melee:0, evasion:0, jump:0, sprint:0, precision:0, range:null, dice:0 });
 const pilotCache = new Map();
 function pilotParse(traits){   // trait ids -> modifiers; null when a trait is unknown or two come from one family
-  if (!Array.isArray(traits) || traits.length > 10) return null; const m = { ...NO_MODS }, seen = new Set();
+  if (!Array.isArray(traits) || traits.length > (PILOT.tracks ? 10 : 4)) return null; const m = { ...NO_MODS }, seen = new Set();
   for (const id of traits){ let fam, k = /^([a-z]+)([+-][12])$/.exec(id);
     if (k && Object.hasOwn(PILOT_LEVELS, k[1]) && Math.abs(+k[2]) <= PILOT_LEVELS[k[1]]) m[fam = k[1]] = +k[2];
     else if (id === "short" || id === "long") m[fam = "range"] = id;
@@ -222,7 +225,7 @@ function pilotW(u, W){
 function pilotGunParts(u, code, band){
   const m = pilotMods(u), out = []; if (m === NO_MODS) return out; const t = PILOT_WT[code];
   if (t && m[t]) out.push([`pilot's ${t} ${m[t] > 0 ? "mastery" : "weakness"}`, -m[t]]);
-  if (m.range && band === 0) out.push(["Short Master", -1]);
+  if ((m.range === "short" || PILOT.tracks && m.range === "long") && band === 0) out.push(["Short Master", -1]);
   return out;
 }
 // Precision: +1 damage on each weapon's first hit; -1 = first hit at -1 (never below 1), later hits of a multi-hit weapon do 0
@@ -338,7 +341,10 @@ function drawEnergy(u, n){ u.strain += n; const CAP = capOf(u); if (u.strain > C
 function holdRecharge(u){ const before = u.strain; u.strain = Math.max(0, u.strain - HOLD_VENT); return before; }
 function roundRecharge(u){ if (!u.wreck) u.strain = Math.max(0, u.strain - u.cool); }
 
-return { WEAPONS, WFOR, LOCS, LOCNAME, CLASSES, MAX_STRAIN, capOf, WCOST, DUAL_BACK, MOUNT_TYPE, HIT, SIDENAME,
+// Changed SLABs of a run: { name: class }, a class may carry grades = { la, ra, back, bk2 } (grades.js)
+const addClasses = list => { Object.assign(CLASSES, list || {}); };
+
+return { addClasses, WEAPONS, WFOR, LOCS, LOCNAME, CLASSES, MAX_STRAIN, capOf, batteryOf, WCOST, DUAL_BACK, MOUNT_TYPE, HIT, SIDENAME,
   MOUNT_ARCS, BASE_TN, TN_CAP, RUN_TN, JUMP_EV, JUMP_STRAIN, HOLD_VENT, BLADE_BONUS, MELEE_DMG, LIMB_BONUS, LOW_POWER, LIMBS, OPP, DOWN,
   AUTO, isAuto, P2, roll2, hits, tnOf, shotTn, NSHOTS, SHOTDMG, rangeBand, bladeCount, meleeDamage, PUNCH_EV, MELEE_ATK, evasionFor, evasionOf, actionMod,
   antiDrone, PILOT, PILOT_RANKS, pilotParse, pilotOK, pilotMods, pilotEv, pilotMp, pilotRun, pilotW, pilotDmg, pilotRoll, pilotP, pilotPlanP, diceOdds,
@@ -346,6 +352,42 @@ return { WEAPONS, WFOR, LOCS, LOCNAME, CLASSES, MAX_STRAIN, capOf, WCOST, DUAL_B
 })();
 if (typeof window !== "undefined") window.CMRules = CMRules;
 if (typeof module !== "undefined" && module.exports) module.exports = CMRules;
+
+// ---- rules/grades.js ----
+// Weapon grades: silver, gold, platinum. Part of the shared rules, right after core.js: the board game, FOX HILL and the native app read this one file. A class without grades
+// (every stock SLAB) plays exactly as before. (Dao 2026-12-23): "silver has +1 range on short, gold has that and +1 on damage, plat has gold and +1 ATK". A changed suit is a class of its
+// own, so its grades sit on the class: CLASSES[name].grades = { la, ra, back, bk2 }, 1 silver, 2 gold, 3 platinum. The engine's shots,
+// zone-of-control, melee and panels ask here. Read-ins, not Dao's words: short reaches 1 hex farther and medium starts 1 later (the longest range stays); the +1
+// damage goes on the first hit of a multi-shot weapon, as Precision does; +1 ATK is written as DEF -1, where the game keeps every modifier.
+// Blades (Dao 2026-12-25 18:50Z, replaces the extra swings): "Use it as a swing modifier, add in silver. Silver is +1 dmg on one swing (so single silver goes to 3+2, double w/ 1
+// silver to 4+3), double silver goes to 4+4. gold adds +2 on one swing, plat adds +1ATK to one swing". A swing here is one of the two numbers of a Blade hit, limb + body. Read-ins,
+// not Dao's words: platinum keeps gold's +2; the better Blade's bonus goes on the limb, the other one's on the body; it stays one 2d6 roll, so a miss by 1 still lands the part
+// with +1 ATK; against infantry, tanks and wrecks it is one hit with everything added up, at +1 ATK if a platinum Blade swings.
+window.CM_GRADE = (() => {
+  const T = [null, { name: "Silver", l: "S", col: "#cfd8e0", dmg: 0, atk: 0 }, { name: "Gold", l: "G", col: "#ffd45e", dmg: 1, atk: 0 }, { name: "Platinum", l: "P", col: "#9ff0ff", dmg: 1, atk: 1 }];
+  const of = (u, m) => { const C = u && CMRules.CLASSES[u.name]; return C && C.grades && T[C.grades[m] || 0] || null; };
+  const many = W => !!(W.pellets || (W.shots || 1) > 1), memo = new WeakMap();
+  const ADD = [0, 1, 2, 2], PLAT = ["platinum weapon", -1], grade = (u, list) => list.map(m => { const C = CMRules.CLASSES[u.name]; return C && C.grades && C.grades[m] || 0; }).sort((a, b) => b - a);
+  const plain = parts => parts.filter(p => p[0] !== PLAT[0]), need = ms => ({ ...ms, tn: CMRules.tnOf(ms.parts) });
+  // the weapon as this mount fires it; make() = the same from a grade number, for the store
+  const w = (u, m, W) => graded(W, W && of(u, m)), make = (W, n) => graded(W, T[n]);
+  function graded(W, g) {
+    if (!W || !g || W.melee || !W.bands) return W; let by = memo.get(W); if (!by) memo.set(W, by = {}); if (by[g.l]) return by[g.l];
+    const [s, ...rest] = W.bands, end = s[1] + 1, cut = b => !b || b[0] > end ? b : b[1] > end ? [end + 1, b[1]] : null;
+    return by[g.l] = { ...W, bands: [[s[0], end], ...rest.map(cut)], dmg: W.dmg + (many(W) ? 0 : g.dmg) }; }
+  return { T, of, w, make,
+    parts: (u, m) => { const g = of(u, m); return g && g.atk ? [[`${g.name.toLowerCase()} weapon`, -g.atk]] : []; },
+    first: (u, m, W, hitNo) => { const g = of(u, m); return g && many(W) && hitNo === 0 ? g.dmg : 0; },   // single-shot weapons carry it in w() already
+    // Blade grades. list = the Blades that swing. bonus: added damage [limb, body]; hit: what a swing at t does, { limb, body, all, tn, bodyTn } with ms = meleeState's answer
+    bonus: (u, list) => { const g = grade(u, list); return [ADD[g[0] || 0], ADD[g[1] || 0]]; },
+    hit(u, list, ms) { const n = CMRules.bladeHit(list.length), [a, b] = this.bonus(u, list), base = plain(ms.parts), g = grade(u, list), tn = k => CMRules.tnOf(k === 3 && list.length ? [...base, PLAT] : base);
+      return { limb: n + a, body: n + b, more: a + b, tn: tn(g[0]), bodyTn: tn(g[1]) }; },
+    // the need of a melee with these Blades, or of one Blade's own row; plain: without them
+    melee: (ms, u, list) => !ms.ok || grade(u, list)[0] !== 3 ? ms : need({ ...ms, parts: [...plain(ms.parts), PLAT] }), plain: ms => ms.ok ? need({ ...ms, parts: plain(ms.parts) }) : ms,
+    says(u, list, t, was) { const [a, b] = this.bonus(u, list); if (!a) return was; const n = list.length; return t && (t.inf || t.wreck || CMRules.CLASSES[t.name]?.tank) ? String(CMRules.meleeDamage(n) + a + b) : `${CMRules.bladeHit(n) + a}+${CMRules.bladeHit(n) + b}`; },
+    working: u => ["la", "ra"].filter(m => u.mounts[m] === "BL" && u.hp[m] > 0),
+    tag: (u, m) => { const g = of(u, m); return g ? `<i title="${g.name}" style="font:700 .8em/1 CMSmall,Inter,sans-serif;font-style:normal;margin-right:3px;padding:1px 3px;border-radius:3px;background:${g.col};color:#14181c">${g.l}</i>` : ""; } };
+})();
 
 // ---- shared/hexgeo.js ----
 // =================== CombatMath hex geometry (module split step 3, 2026-12-16) ===================
@@ -416,7 +458,7 @@ function cmUnitLabels(ctx, L, first){
   for (const { e, short } of on.reverse()) cmUnitLabel(ctx, short ? { ...e.u, tag:{ ...e.u.tag, rank:null, role:null } } : e.u, e.x, e.y, e.px);
 }
 
-// ---- engine/rules_data.js ----
+// ---- rules_data.js ----
 // Rules data and rule functions live in rules/core.js (CMRules), shared with the Linear Arena and the Unit Creator.
 // Module split step 2 (2026-12-16): edit weapons, suits, hit tables and rule numbers there, not here.
 const { WEAPONS, WFOR, LOCS, LOCNAME, CLASSES, MAX_STRAIN, capOf, WCOST, MOUNT_TYPE, HIT, SIDENAME,
@@ -439,7 +481,7 @@ const TER = {
   water: { c:[58,109,140], extra:1, cover:0, losH:0, name:"shallow water" },   // v0.44 (Dao): net +2 MP (+1 in, +1 climbing out), 1 level below the ground around it, legs in water = leg cover
 };
 
-// ---- engine/specials.js ----
+// ---- specials.js ----
 // ---- the three special SLABs and their 6 point back guns (Dao 2026-12-26: "focus laser, swarm, and mortar"; "These are \u201cspecials\u201d so can\u2019t be modified and the 6pt weapons should not be garage usable") ----
 // Live since v4.21 (Dao 2026-12-27: "playtest with all three came out as expected"). They stand in 4V12 (ui/native_menus.js); `special` keeps them out of every list of SLABs to pick from.
 // Numbers: units/sim/big_guns (three.json, slabs.json). bands start at 3: the dead zone. dmgB = damage by range. big = never in a turn with melee. mortar = sure damage to all in 7 hexes, friends too.
@@ -455,7 +497,7 @@ Object.assign(CMRules.CLASSES, {
   Archimedes: {"custom":true, "tier":3, "pts":20, "armorWeight":40, "mp":4, "jets":0, "cool":3, "gen":2, "bat":0, "mounts":{"la":"BL", "ra":"SL", "back":"FX"}, "boxes":{"head":1, "la":6, "ra":6, "leg":7, "eng":10, "pil":4}, "special":true},
 });
 
-// ---- engine/board_state.js ----
+// ---- board_state.js ----
 // =================== Camera / helpers ===================
 // HEX, SQUASH, LEVEL_PX, rng, DIRS, key, offsetToAxial, hexDist, cubeRound, wxy: shared/hexgeo.js (module split step 3)
 // v0.85 (Dao): seeded games. All dice come from the game's seed, so the same game code + the same commands replay exactly.
@@ -485,7 +527,6 @@ function placeRoster(place0){
   // v2.58: a Drones pick deploys its 24 drones at its slot instead of a unit (every map builder goes through here)
   const place = (team, idx, name, col, row) => CLASSES[name]?.drone && droneDeployOn ? droneDeploy(team, idx, nearestTile(col, row, null, true)) : place0(team, idx, name, col, row);
   if (squadOrder) return squadOrder.deploy(place);
-  if (window.CM_SQ) return CM_SQ.deploy(place);
   const mid = (ROWS-1)/2;
   // v1.63: each group of up to 6 infantry squads takes one slot and deploys as a small cluster around it (ids stay in list order)
   const CL = [[0,0],[-1.5,0],[1.5,0],[-0.75,1.2],[0.75,1.2],[0,-1.4]];
@@ -542,7 +583,7 @@ function makeSuit(team, idx, name, t, f){
     max:{pool:b.pool}, hp:{pool:b.pool}, strain:0, evasion:0, evDrop:0, ammo:{back:null}, acted:false, wreck:false, fell:0 };
   const max = { head:b.head, la:b.la ?? b.arm, ra:b.ra ?? b.arm, ll:b.ll ?? b.leg, rl:b.rl ?? b.leg, eng:b.eng, pil:b.pil };   // v2.19 (Dao): per-leg boxes for uneven custom builds   // v0.35: per-arm override
   return { id:team+idx, team, name, q:t.q, r:t.r, f, mp:C.mp, jets:C.jets, belly: C.belly || null, style: C.style === "east" ? "east" : null, pts: C.pts ?? null, armorWeight: C.armorWeight ?? null, stock: !C.custom && !C.bake, ...(C.dualBack === true ? {dualBack:true} : {}), headKind: (C.omit || []).includes("head") || C.head === null ? null : (C.head || "std"),   /* v2.35: looks only, for the kit bake of custom suits (shared/kitbake.js), as in the Arena */   /* v2.28: belly bay pack, "treads" (looks only, 0 pts, off by default) or null; jets = jump pack */ cool:C.cool + (C.gen||0), mounts:{...C.mounts},
-    max, hp:{...max}, strain:0, evasion:0, evDrop:0, cap: MAX_STRAIN + (C.bat||0), ammo:{ back: WEAPONS[C.mounts.back]?.ammo ?? null, bk2: WEAPONS[C.mounts.bk2]?.ammo ?? null, la: WEAPONS[C.mounts.la]?.ammo ?? null, ra: WEAPONS[C.mounts.ra]?.ammo ?? null },
+    max, hp:{...max}, strain:0, evasion:0, evDrop:0, cap: CMRules.batteryOf(C), ammo:{ back: WEAPONS[C.mounts.back]?.ammo ?? null, bk2: WEAPONS[C.mounts.bk2]?.ammo ?? null, la: WEAPONS[C.mounts.la]?.ammo ?? null, ra: WEAPONS[C.mounts.ra]?.ammo ?? null },
     acted:false, wreck:false, fell:0 };
 }
 function buildUnits(){
@@ -568,7 +609,7 @@ const unitName = u => typeof CM_CALL === "function" && CM_CALL(u.id) || (typeof 
 // v1.37: shots per attack; the Scattergun fires 3/2/1 pellets at short/medium/long (band 0/1/2)
 function log(s){ logLines.unshift(s); if (logLines.length > 60) logLines.pop(); }
 
-// ---- engine/board_los.js ----
+// ---- board_los.js ----
 // =================== Arcs and sides ===================
 function inFront(u, t){   // front half: on or in front of the line through u's hex parallel to its faced hexside
   if (t.q===u.q && t.r===u.r) return false;
@@ -662,7 +703,7 @@ function los(a,b){
   return losTrace(a,b);
 }
 
-// ---- engine/board_move.js ----
+// ---- board_move.js ----
 // =================== Movement ===================
 function stepCost(from, to){
   if (!to || noEntry(to)) return null; if (window.__tkMove && (to.ter==="light" || to.ter==="heavy" || to.ter==="bldg")) return null;   // v2.68: tanks stay out of woods and buildings
@@ -789,7 +830,7 @@ const dmgScore = t => Object.entries(stats).filter(([id]) => id[0] === t).reduce
 const st = id => stats[id] || (stats[id] = { shots:0, hits:0, dealt:0, taken:0, kills:0 });
 function statShot(id, hit){ const s0 = st(id); s0.shots++; if (hit) s0.hits++; }
 
-// ---- engine/tanks.js ----
+// ---- tanks.js ----
 // =================== Tanks (v2.68, Dao 2026-12-18; design/tanks/HANDOFF.md, sim patch units/sim/tanks/tankpatch.js) ===================
 // Tank Hunt mode. 5 parts on the suit location keys: ll/rl = left/right tread (either gone = immobile, Evasion -2), pil = front
 // (crew; gone = wreck), eng = rear (engine; gone = wreck), la = turret (main gun + .50 MG; gone = no weapons). head: 1 box, never hit.
@@ -821,7 +862,7 @@ const TK_LOCNAME = { la:"Turret", ll:"Left tread", rl:"Right tread", pil:"Front"
 const LOCN = (u, loc) => TKC(u) ? (TK_LOCNAME[loc] || loc) : LOCNAME[loc];
 let tankTeams = { A:false, B:false };   // set in newGameCore: which sides started with a tank
 
-// ---- engine/board_combat.js ----
+// ---- board_combat.js ----
 // =================== Damage ===================
 let cmShotSerial = 0;
 function cmRoll(e, outcome, index = 0){
@@ -1066,7 +1107,7 @@ function melee(){
   changed();
 }
 
-// ---- engine/infantry_ai.js ----
+// ---- infantry_ai.js ----
 // =================== Infantry squad AI (v0.48, Dao) ===================
 // The player (or bot) picks a target and presses ATTACK: every squad of that side that hasn't acted forms a crescent line,
 // squads 2 hexes apart so the gap hexes are covered by two zones of control, wings bent toward the target, advancing
@@ -1135,7 +1176,7 @@ function infantryPass(team){
 }
 let infOrder = { mode:"attack", hex:null };
 
-// ---- engine/board_turns.js ----
+// ---- board_turns.js ----
 // =================== Undo (v0.39, Dao): one step back for accidents ===================
 // Covers action choice, moves, turns, target picks and End activation. Attacks roll dice, so they can't be undone
 // and clear the undo; so does a new round (initiative is rolled). Only one step: after an undo you can't undo again.
@@ -1220,7 +1261,7 @@ function passTurn(infLeft){
     }
     round++; startRound(); undoSnap = null;
   }
-  selected = (infLeft ? ready(side).find(x => x.inf) : window.CM_SQ ? CM_SQ.first(side) : ready(side)[0]) || null; changed();
+  selected = (infLeft ? ready(side).find(x => x.inf) : ready(side)[0]) || null; changed();
 }
 // v0.84 (UI split): moves resolve at once; the UI animates them from the "move"/"jump" event.
 function moveAlong(u, path, jump){
@@ -1280,7 +1321,7 @@ function zocCheck(u, path){
       for (let s2=0; s2<shots; s2++){ const r = atkRoll(x), tnS = CMRules.shotTn(best.W, tn, s2);
         const line = `${x.id} zone-of-control ${best.W.name} vs ${u.id}: ${atkTxt(r)} needs ${tnS}+ `;
         statShot(x.id, hits(r, tnS));
-        if (window.CM_SHOW) emit({ type:"zoc", from:x.id, to:u.id, mount:best.mount, weapon:best.code, hit:hits(r, tnS), atk:r.t, def:tnS, step:j });
+        if (window.CM_SHOW) emit({ type:"zoc", from:x.id, to:u.id, mount:best.mount, weapon:best.code, hit:hits(r, tnS), atk:r.t, def:tnS, step:j });   // for the native app, which plays the walk afterwards
         if (!hits(r, tnS)){ log(line+"miss"); continue; }
         const pd = CMRules.pilotDmg(x, best.W.dmg + CM_GRADE.first(x, best.mount, best.W, landed), landed++, (best.W.shots || 1) > 1); if (!pd){ log(line+"glancing hit (Precision -1): no damage"); continue; }
         const L = u.inf ? {loc:"pool",txt:"squad"} : locFor(side, Object.assign({}, u, {f:b.f}));
@@ -1309,7 +1350,7 @@ function turnInner(u, dir){
   u.left -= 1; checkRun(u); rot();
 }
 
-// ---- engine/drones.js ----
+// ---- drones.js ----
 // =================== Drone swarms (v2.58, Dao 2026-12-18) ===================
 // Dao: "8 drones in 4 point chunks, add 3 chunks as an opponent type in the main game. should do the same combat options as
 // the infantry". Rules: design/drones/HANDOFF.md + design doc (artifact 9YV56i3WHrdcmw3VHfrweg); the balance sims
@@ -1332,6 +1373,7 @@ function turnInner(u, dir){
 const DRONE = { per: 24, move: 6, reach: 7, dmg: 3, hitOn: 3 };
 let droneActed = { A:false, B:false };   // this round's drone activation is used
 const droneReady = t => !droneActed[t] && drones.some(d => d.team === t);
+const droneTurn = t => droneReady(t) && (!squadOrder || squadOrder.drones(t));   // with an allied squad: the drones are the player's, so they wait while the ally is up
 let drones = [], droneOrd = { A:{ mode:"auto", id:null }, B:{ mode:"auto", id:null } }, droneGroups = { A:0, B:0 };
 const droneOther = t => t === "A" ? "B" : "A";
 const droneArmGuns = u => TKC(u) ? [] : ["la","ra"].filter(m => {
@@ -1455,7 +1497,7 @@ function droneIntercept(t, q, r){
   if (!droneInterceptRun(t, pool)) return false;
   return droneFinish(t);
 }
-const droneMayAct = t => !winner && (t === "A" || t === "B") && side === t && !active && !anim && droneReady(t);
+const droneMayAct = t => !winner && (t === "A" || t === "B") && side === t && !active && !anim && droneTurn(t);
 // the player's (or computer's) go: every drone of side t strikes, locks on or moves now, on its standing order
 function droneGo(t){
   if (!droneMayAct(t)) return false;
@@ -1488,11 +1530,13 @@ function droneDefense(f){
   const hf = f != null && u.act === "hold" ? f : u.f;
   const plan = droneDefensePlan(u, hf); if (!plan.n) return false;
   u.f = hf;
-  rolled(); let draw = 0, killed = 0;
-  for (const m of Object.keys(plan.mounts)){ const ids = plan.mounts[m].filter(id => drones.some(s => s.id === id)); if (!ids.length) continue;
-    const W = WEAPONS[u.mounts[m]], r = d6(), k = 1 + ((r - 1) % 3); draw += W.strain || 0;
-    const kill = ids.slice(0, k);
-    for (const id of kill){ const s = drones.find(d => d.id === id); fx({ type:"droneShot", id:u.id, mount:m, drone:id, q:s.q, r:s.r }); }
+  rolled(); let draw = 0, killed = 0; const guns = [], gone = new Set();
+  for (const m of Object.keys(plan.mounts)){ const ids = plan.mounts[m].filter(id => !gone.has(id)); if (!ids.length) continue;
+    const W = WEAPONS[u.mounts[m]], r = d6(), k = 1 + ((r - 1) % 3), kill = ids.slice(0, k); draw += W.strain || 0; for (const id of kill) gone.add(id); guns.push({ m, W, k, kill }); }
+  // each shot names all of them and the facing, so the 3D view can turn the body once for the whole volley (Dao 2026-12-28)
+  const volley = guns.flatMap(g => g.kill.map(id => { const s = drones.find(d => d.id === id); return { mount:g.m, drone:id, q:s.q, r:s.r }; }));
+  for (const { m, W, k, kill } of guns){
+    for (const v of volley) if (v.mount === m) fx({ type:"droneShot", id:u.id, ...v, f:u.f, volley });
     drones = drones.filter(s => !kill.includes(s.id)); killed += kill.length; st(u.id).droneKills = (st(u.id).droneKills || 0) + kill.length;
     log(`${u.id} ${W.name} drone defense: 1d3 = ${k}, <span class="hit">${kill.length} drone${kill.length === 1 ? "" : "s"} shot down</span>.`); }
   u.fired = 1; u.attacked = true; u.firedMounts = Object.keys(plan.mounts); u.left = 0; addStrain(u, draw);
@@ -1507,7 +1551,7 @@ function droneDefenseBest(t){
     for (const m of g) k += Math.min(2, threats.filter(s => droneReachF(u, m, s, p.f)).length);
     const tot = threats.filter(s => g.some(m => droneReachF(u, m, s, p.f))).length; u.q = q0; u.r = r0; return 1.5*Math.min(k, tot); };
   let best = null;
-  for (const u of ready(t)){ if (u.inf || window.CM_SQ && !CM_SQ.may(u)) continue; const g = droneArmGuns(u); if (!g.length) continue;   // several enemy squads in the mission and the native app: only the squad whose turn it is
+  for (const u of ready(t)){ if (u.inf) continue; const g = droneArmGuns(u); if (!g.length) continue;
     for (let f = 0; f < 6; f++){ const v = valAt(u, g, { q:u.q, r:u.r, f }); if (v >= 2.5 && (!best || v > best.v)) best = { id:u.id, f, v, hold:true }; }
     if (legs(u) > 0){
       const sv = { act:u.act, budget:u.budget, left:u.left, walk:u.walk, running:u.running, stepped:u.stepped, freeTurn:u.freeTurn, freeFacing:u.freeFacing, attacked:u.attacked, fired:u.fired, meleed:u.meleed };
@@ -1527,7 +1571,7 @@ function droneOrder(t, mode, id, q, r){
   return true;   // v3.38: only sets the order; droneGo carries it out
 }
 
-// ---- engine/objectives.js ----
+// ---- objectives.js ----
 // =================== Objectives (v2.76, Dao 2026-12-18: objective cluster spec, https://claude.ai/artifact/Rp9347Wxqk8PTyxHWa9g7A) ===================
 // An objective is a 7-hex cluster: a blocked centre (2 levels up, can't be entered or jumped onto, blocks LOS), five control
 // hexes around it and one "function" hex (blocked, or a spawn point / repair bay / power tap / uplink). In the End phase,
@@ -1650,7 +1694,7 @@ function objSpawn(){
   const ms = meleeState; meleeState = function(u, tgt, fb){ const r = ms(u, tgt, fb); return r && u && u.summoned === round ? { ...r, ok:false, why:"just arrived" } : r; };
   const cd = canDroneDefend; canDroneDefend = function(u){ return !(u && u.summoned === round) && cd(u); }; }
 
-// ---- engine/mules.js ----
+// ---- mules.js ----
 // =================== One order for all Mules of a side (from the native app, native/repro/rules/mules.js; first in mission/src/mule_group.js) ===================
 //   attack an enemy or a hex: each Mule takes its own hex around it and closes in.   control: a line two hexes apart.
 //   drones: spread out around a unit or a hex and shoot down the drones that come near.   auto: drones if any threaten a suit, else the nearest enemy.
@@ -1750,6 +1794,7 @@ function* muleOrder(team, mode, unitId, hex){
   }
   const dd = mode === "drones", slots = dd ? guardSlots() : slotsFor(), far = u => hexDist(u, slots.get(u.id) || goal), foeId = !dd && unit ? unit.id : null;
 
+  log(`<b>${teamName(team)} Mules: ${dd ? "DRONE DEFENSE around" : mode === "attack" ? "ATTACK" : "CONTROL"} ${unit ? unitName(unit) : `hex ${hex.q},${hex.r}`}</b> (${sq.length}).`);
   yield { type:"muleGroup", team };
   // The rules may put copies in the place of units, so they are looked up by name each time.
   for (const id of [...sq].sort((a, b) => far(a) - far(b)).map(u => u.id)) {
@@ -1772,17 +1817,18 @@ function* muleOrder(team, mode, unitId, hex){
   }
 }
 
-// ---- engine/squads.js ----
-// ---- several enemy squads (4V12) ----
-// newGame's squads = { you:n, foes:[n, ...] }, counted in roster places. The sides alternate as always; within a side the squad that has acted least goes next,
-// worked out from the units each time and never stored. Each squad deploys on its own part of the map's edge. Same rules as the native app and the missions.
+// ---- squads.js ----
+// ---- several squads: up to three enemy squads (4V12, FOX HILL, missions) and an allied squad on the player's side (missions) ----
+// newGame's squads = { you:n, ally:n, foes:[n, ...] }, counted in roster places; ally may be left out. One squad against one is a normal battle. The sides alternate as always; within a side the squad that has acted least goes next,
+// worked out from the units each time and never stored. Each squad deploys on its own part of the map's edge. The native app and the missions use this file, too.
 const SLOW_START = 3;   // how many columns further forward an enemy squad of only slow units starts; 0 = level with the others
 let squads = null, squadOrder = null;
-function squadsOK(q, r){ const whole = n => Number.isInteger(n) && n > 0; return !q || !!r && whole(q.you) && Array.isArray(q.foes) && q.foes.length > 1 && q.foes.length < 4 && q.foes.every(whole) && r.A.length === q.you && r.B.length === q.foes.reduce((a, b) => a + b, 0); }
+const manySquads = q => !!q && (!!q.ally || q.foes.length > 1);
+function squadsOK(q, r){ const whole = n => Number.isInteger(n) && n > 0; return !q || !!r && whole(q.you) && (!q.ally || whole(q.ally)) && Array.isArray(q.foes) && q.foes.length > 0 && q.foes.length < 4 && q.foes.every(whole) && r.A.length === q.you + (q.ally || 0) && r.B.length === q.foes.reduce((a, b) => a + b, 0); }
 function squadsOf(q){
-  const L = [{ team:"A", from:1, n:q.you }]; let at = 1;
+  const L = [{ team:"A", from:1, n:q.you }]; let at = 1; if (q.ally) L.push({ team:"A", from:q.you + 1, n:q.ally });
   for (const n of q.foes){ L.push({ team:"B", from:at, n }); at += n; }
-  const ROW = { A:[.5], B:q.foes.length === 2 ? [.72, .26] : [.84, .5, .16] }, YOU = L[0], mule = u => !u.inf && u.team === "A" && u.name === "Mule";
+  const ROW = { A:q.ally ? [.72, .24] : [.5], B:[[.5], [.72, .26], [.84, .5, .16]][q.foes.length - 1] }, YOU = L[0], mule = u => !u.inf && u.team === "A" && u.name === "Mule";
   const num = u => +u.id.slice(1), of = u => L.find(s => s.team === u.team && num(u) >= s.from && num(u) < s.from + s.n) || L.find(s => s.team === u.team);
   const mem = s => units.filter(u => of(u) === s && !u.wreck), can = s => mem(s).some(u => !u.acted) || s === YOU && droneReady("A");
   const one = l => l.length && l.every(u => u.acted) ? 1 : 0;      // Mules, infantry and drones each count once
@@ -1808,10 +1854,10 @@ function squadsOf(q){
       slots.forEach((l, j) => { const row = (ROWS - 1) * (ROW[t][row0] + (j - (slots.length - 1) / 2) * .095), col = t === "A" ? 3 + j % 2 * 1.5 : COLS - 4 - j % 2 * 1.5 - (slow ? SLOW_START : 0);
         l.forEach((i, m) => { const [dr, dc] = l.length > 1 ? CL[m % 6] : [0,0]; place(t, i + 1, roster[t][i], col + (t === "A" ? dc : -dc), row + dr); }); }); });
   }
-  return { may: u => { const o = owner(u.team); return of(u) === o; }, deploy };
+  return { list:L, of, owner, done, may: u => { const o = owner(u.team); return of(u) === o; }, drones: t => t !== "A" || owner(t) === YOU, deploy };
 }
 
-// ---- engine/obj_slots.js ----
+// ---- obj_slots.js ----
 // =================== Objective spawn slots in a line (Map artwork thread, Dao 2026-12-20) ===================
 // Dao: drone and infantry objectives are a 3x1 line: the building on the centre hex, then two spawn slots (parking lots).
 // Slot 1 is the existing function hex (fn "spawn"). Slot 2 is the hex beyond it, on the same line from the centre (distance 2).
@@ -1862,7 +1908,7 @@ objSpawn = function(){
   }
 };
 
-// ---- engine/api.js ----
+// ---- api.js ----
 // ===================================================================================================
 // ENGINE API (v0.84, Dao: gameplay / UI / renderer split). The engine is everything above: rules, state, dice, bots.
 // It never touches the DOM or the canvas. UIs (ui/desktop.js, ui/phone.js) read Engine.snapshot() / Engine.query
@@ -1895,14 +1941,16 @@ function newGameCore(){
   { const sl = t => rosterSlots(units.filter(u => u.team === t).map(u => u.name)) + droneGroups[t], m = Math.max(sl("A"), sl("B"));
     duelCap = sl("A") === 1 && sl("B") === 1; teamRounds = duelCap ? 0 : m <= 2 ? 20 : 25; } logLines = []; undoSnap = null; active = null; target = null; fireSel.clear();
   infOrder = { mode:"attack", hex:null };   // v2.16 (QC H3): the last game's infantry order must not leak into this one (replays)
-  startRound(); selected = window.CM_SQ ? CM_SQ.first(side) || null : ready(side)[0];
+  startRound(); selected = ready(side)[0];
   emit({ type:"newGame", setup, seed, code:codeOf(seed) });
 }
 // v3.31 (Dao 2026-12-22): pilots = { A:[...], B:[...] } next to the roster, one entry per roster place. null (or no list) = a plain
-// Veteran. Infantry, tanks and drones have crews, not a pilot, so their entries are ignored. The pilot travels with the unit.
+// Veteran. SLABs, Mules and tanks have pilots (Dao 2026-12-28); the entries of infantry and drones are ignored. The pilot travels with the unit.
 let pilots = null;
 const pilotSeat = n => !!(CLASSES[n] && !CLASSES[n].inf && !CLASSES[n].drone);
-function pilotsOK(ps, ro){ return ps == null || !!ro && ["A","B"].every(t => ps[t] == null || Array.isArray(ps[t]) && ps[t].length <= ro[t].length && ps[t].every(p => p == null || CMRules.pilotOK(p))); }
+// tracks: a FOX HILL run's skill tracks (rules/core.js, PILOT.tracks); a refused game leaves the rule as it was
+function pilotsOK(ps, ro, tracks){ const was = CMRules.PILOT.tracks; CMRules.PILOT.tracks = !!tracks; const ok = crewsOK(ps, ro); if (!ok) CMRules.PILOT.tracks = was; return ok; }
+function crewsOK(ps, ro){ return ps == null || !!ro && ["A","B"].every(t => ps[t] == null || Array.isArray(ps[t]) && ps[t].length <= ro[t].length && ps[t].every(p => p == null || CMRules.pilotOK(p))); }
 function seatPilots(){
   if (!pilots || !roster) return;
   for (const t of ["A","B"]) roster[t].forEach((n, i) => { const p = pilotSeat(n) && pilots[t] && pilots[t][i], u = p && units.find(x => x.id === t + (i+1) && x.name === n);   // ids follow the roster
@@ -1982,15 +2030,15 @@ const Engine = {
     // v2.38 (QC2 L3): a roster naming an unknown suit, or a side with no units, is refused before anything is reset
     if (c.type === "newGame" && c.roster != null && !(["A","B"].every(t => Array.isArray(c.roster[t]) && c.roster[t].length && c.roster[t].every(n => typeof n === "string" && CLASSES[n] && CLASSES[n].boxes) && c.roster[t].some(n => !CLASSES[n].drone)))) return false;   // v2.58: drones alone can't hold the field
     if (c.type === "newGame" && !squadsOK(c.squads, c.roster)) return false;
-    if (c.type === "newGame" && !pilotsOK(c.pilots, c.roster)) return false;   // v3.31: unknown skill, or a grade that doesn't match its dice
+    if (c.type === "newGame" && !pilotsOK(c.pilots, c.roster, c.tracks)) return false;   // v3.31: unknown skill, or a grade that doesn't match its dice
     if (c.type !== "newGame") history.push(JSON.parse(JSON.stringify(c)));
     switch (c.type){
       case "newGame": if (c.setup) setup = c.setup; seed = c.seed != null ? ((c.seed >>> 0) % CODE_N) : newSeed();
         roster = c.roster ? { A:[...c.roster.A], B:[...c.roster.B] } : null;
         objSpec = c.objectives === "auto" || Array.isArray(c.objectives) ? JSON.parse(JSON.stringify(c.objectives)) : null;   // v2.76
         pilots = c.pilots && roster ? JSON.parse(JSON.stringify(c.pilots)) : null;
-        squads = c.squads ? { you:c.squads.you, foes:[...c.squads.foes] } : null; squadOrder = squads && squadsOf(squads);
-        history = [{ type:"newGame", setup, seed, roster, ...(objSpec ? { objectives:objSpec } : {}), ...(pilots ? { pilots } : {}), ...(squads ? { squads } : {}) }]; newGameCore(); break;
+        squads = manySquads(c.squads) ? { you:c.squads.you, ...(c.squads.ally ? { ally:c.squads.ally } : {}), foes:[...c.squads.foes] } : null; squadOrder = squads && squadsOf(squads);
+        history = [{ type:"newGame", setup, seed, roster, ...(objSpec ? { objectives:objSpec } : {}), ...(pilots ? { pilots } : {}), ...(CMRules.PILOT.tracks ? { tracks:true } : {}), ...(squads ? { squads } : {}) }]; newGameCore(); break;
       case "select": { const x = unitById(c.id); if (x && !active){ selected = x; } break; }
       case "action": chooseAction(c.act); break;
       case "move": moveTo(c.q, c.r, !!c.avoidZoc); break;
@@ -1998,7 +2046,7 @@ const Engine = {
       case "turn": turn(c.dir); break;
       case "aimHex": mortarFire(active, { q:c.q, r:c.r }); break;      // aims and fires at once
       case "target": { const x = unitById(c.id); if (active && x){ if (!active.attacked && (x.team !== active.team || x.wreck)) setTarget(active, x); }
-                       else if (selected && selected.inf){ target = x; infOrder.hex = null; } break; }
+                       else if (selected && (selected.inf || typeof CM_GRP === "function" && CM_GRP(selected))){ target = x; infOrder.hex = null; } break; }
       // the native app's UI: an enemy with exactly these weapons switched on (no step to undo); and the whole activation taken back
       case "aim": { const x = unitById(c.id); if (active && !active.attacked && x && (x.team !== active.team || x.wreck)){ target = x; fireSel = new Set((c.on || []).filter(m => ["la","ra","back","bk2"].includes(m) && active.mounts[m])); } break; }
       case "back": if (!takeBack()){ history.pop(); return false; } break;
@@ -2008,7 +2056,7 @@ const Engine = {
       case "fire": fire(); break;
       case "melee": melee(); break;
       case "meleeSelect": meleeSelect(active, target); break;
-      case "endActivation": { if (!active && !(window.CM_SQ ? CM_SQ.ready(side) : ready(side)).length && droneReady(side)) dronePass(side); else if (u && u.inf && !active) infantryPass(side); else endActivation(); break; }
+      case "endActivation": { if (!active && !ready(side).length && droneReady(side)) dronePass(side); else if (u && u.inf && !active) infantryPass(side); else endActivation(); break; }
       case "autoPass": { if (active && !canStillAct(active) && !winner){ log(`<span class="tag">${active.id} has nothing left to do: activation ends.</span>`); endActivation(); } break; }
       case "undo": undo(); break;
       case "infMode": infOrder.mode = c.mode; break;
@@ -2076,16 +2124,16 @@ const Engine = {
       objectives: objectives.map(o => ({ ...o, group: o.group ? { ...o.group } : null, alive: objGroupAlive(o), A: objCount(o, "A"), B: objCount(o, "B"), ring: objRing(o).map(t => ({ q:t.q, r:t.r, kind:t.obj })) })), objVP: { ...objVP }, objWinVP: OBJ.winVP,
       units: units.map(plainUnit), active: a ? a.id : null, selected: selected ? selected.id : null, target: t ? t.id : null,
       fireSel: [...fireSel], infOrder: { mode: infOrder.mode, hex: infOrder.hex ? { q:infOrder.hex.q, r:infOrder.hex.r } : null },
-      log: logLines.slice(), undo: undoSnap && !winner ? undoSnap.label : null, readyLeft: ready(side).length + (droneReady(side) ? 1 : 0),
+      log: logLines.slice(), undo: undoSnap && !winner ? undoSnap.label : null, readyLeft: ready(side).length + (droneTurn(side) ? 1 : 0),
       attack: a ? attackInfo(a, t, fireSel) : null,
       melee: a && t ? meleeState(a, t) : null, canStillAct: a ? canStillAct(a) : true,
-      drones: drones.map(d => ({ id:d.id, team:d.team, q:d.q, r:d.r, lock:d.lock })), droneOrd: JSON.parse(JSON.stringify(droneOrd)), droneGroups: { ...droneGroups }, droneReady: { A: droneReady("A"), B: droneReady("B") }, droneIntercept: { A: droneInterceptN("A"), B: droneInterceptN("B") },   // v2.58
+      drones: drones.map(d => ({ id:d.id, team:d.team, q:d.q, r:d.r, lock:d.lock })), droneOrd: JSON.parse(JSON.stringify(droneOrd)), droneGroups: { ...droneGroups }, droneReady: { A: droneTurn("A"), B: droneTurn("B") }, droneIntercept: { A: droneInterceptN("A"), B: droneInterceptN("B") },   // v2.58
       droneDefense: a && canDroneDefend(a) ? droneDefensePlan(a) : null };
   },
 };
 const CITY = { ra:0, sa:0 };   // road offsets of the current city map (passed to renderers as map meta)
 
-// ---- engine/map_city.js ----
+// ---- map_city.js ----
 // =================== Night city map (design thread, 2026-12-13; Dao) ===================
 // v0.83: merged into the core from design/gen/city.js (game side only; the art reads CITY through the renderer's map meta).
 //  - TER gains road (open ground), bldg (a raised hex: jets only, onto the roof; LOS and jet limits come from elevation).
@@ -2157,7 +2205,7 @@ buildUnits = function(){
   infStart = { A: units.filter(x=>x.inf&&x.team==="A").length, B: units.filter(x=>x.inf&&x.team==="B").length };   // v1.63: roster infantry in the city
 };
 
-// ---- engine/mapgen_rules.js ----
+// ---- mapgen_rules.js ----
 // =================== Map generation rules (Dao, 2026-12-14, "too many trees"; design/mapgen) ===================
 // Wraps buildMap after the city override. Hills, lakes, rough and roads come from the existing generator; this pass
 // replaces the woods (skirmish) and the blocks/park (city). Same seed -> same map. Rules (also in design/mapgen/RULES.md):
@@ -2178,7 +2226,7 @@ const MAPGEN = { size:[4,10], gap:2, cover:0.15, centreR:4, centreMax:6, spacing
 function mapgenSpots(){
   // where buildUnits will put the suits (roster line, or the default 4v4); good enough for keeping zones clear
   // v2.16 (QC M2): with an infantry platoon, use placeRoster's own slots (6 squads = one cluster), not one slot per squad
-  if (roster && (window.CM_SQ || [...roster.A, ...roster.B].some(n => CLASSES[n]?.inf))){ const out = [];
+  if (roster && (squadOrder || [...roster.A, ...roster.B].some(n => CLASSES[n]?.inf))){ const out = [];   // several squads: their own places, too
     placeRoster((t, i, name, col, row) => { let b = null, bd = 1e9; for (const x of map.values()){ const d = (x.col-col)**2 + (x.row-row)**2; if (d < bd){ bd = d; b = x; } } out.push(b); });
     return out; }
   const out = [], n = roster ? Math.max(roster.A.length, roster.B.length) : 4;
@@ -2391,7 +2439,7 @@ function mapgenCity(s){
   buildMap = function(s){ buildMapPrev(s); if (setup === "skirmish") mapgenWoods(s); else if (setup === "city") mapgenCity(s); }; }
 // (the cliff-melee and high-ground rules moved into the engine: board_combat.js meleeState / weaponState)
 
-// ---- engine/map_desert.js ----
+// ---- map_desert.js ----
 // =================== Desert map (Dao, 2026-12-15; rules design/mapgen/DESERT_RULES.md; prototype thread owns this file) ===================
 // setup "desert": buildMap leaves the board flat open, then this pass builds it. Same seed -> same map. Uses only existing
 // terrain (open, rough, light woods = cactus field, water = oasis). The 3D renderer reads meta.theme = "desert".
@@ -2529,7 +2577,7 @@ function mapgenDesert(s){
 { const buildMapPrev = buildMap;
   buildMap = function(s){ buildMapPrev(s); if (setup === "desert") mapgenDesert(s); }; }
 
-// ---- engine/map_steppe.js ----
+// ---- map_steppe.js ----
 // =================== Steppe map (Dao, 2026-12-16; rules design/mapgen/STEPPE_RULES.md) ===================
 // setup "steppe": buildMap leaves the board flat open, then this pass builds it. Same seed -> same map. Uses only existing
 // terrain (open, rough, water). The 3D renderer reads meta.theme = "steppe".
@@ -2652,7 +2700,7 @@ function mapgenSteppe(s, exactDeployment = false){
 { const buildMapPrev = buildMap;
   buildMap = function(s){ buildMapPrev(s); if (setup === "steppe") mapgenSteppe(s); }; }
 
-// ---- engine/mapstyle2.js ----
+// ---- mapstyle2.js ----
 // =================== Map style pass 2 (Dao, 2026-12-19: "incorporate all the changes except the objective change") ===================
 // Engine file: load AFTER map_steppe.js (and before test_hook.js). Study: units/sim/mapstyle/ + doc "How each map style shapes play".
 // Rules (design/mapgen/MAPSTYLE2_RULES.md):
@@ -2789,7 +2837,7 @@ mapgenCity = function(s){
   }
 };
 
-// ---- engine/map_city_rects.js ----
+// ---- map_city_rects.js ----
 // Engine file for the WEB game (live since v3.64). Load after mapstyle2.js. Copy of native/maps/city_rects.js;
 // the only difference: blocked hexes also get ter "bldg", art "roof" and low, so the current renderers draw the building over the whole hex.
 // Rectangular city buildings on the hex board (native map thread, 2026-12-23; Dao: "more plausible" buildings, "like rectangular shapes").
@@ -2866,7 +2914,7 @@ mapgenCity = function(s){
   CITY.thin = all.filter(t => isRoad(t) && (t.blocked || t.ter === "bldg" || !DIRS.some((d, i) => { const e = DIRS[(i+1)%6], x = tile(t.q+d[0], t.r+d[1]), y = tile(t.q+e[0], t.r+e[1]); return x && y && isRoad(x) && isRoad(y); }))).length;   // must be 0 (streets 2+ wide)
 };
 
-// ---- engine/map_hill_shapes.js ----
+// ---- map_hill_shapes.js ----
 // =================== Hills and Desert with natural outlines (Dao, 2026-12-23) ===================
 // Engine file: load after mapstyle2.js. Replaces the ground of the "skirmish" (Hills) and "desert" maps; same seed -> same map, mirrored through the centre.
 //  G1 Hills are round shapes, not hex steps. Between two hexes that can both be walked on, the ground changes by 1 level at most.
@@ -2997,7 +3045,7 @@ function hsDesertDress({ all, R, nb, hills, P, sp }){
     mapgenCliffs = () => {}; mapgenWoods(s); mapgenCliffs = cliffs; for (const [t, k] of hold) t.ter = k;
     for (const t of map.values()) if (t.ter === "light" || t.ter === "heavy"){ const p = wxy(t.q, t.r); if (HILLS.rocks.some(o => hsIn(o, p.x, p.y))) t.ter = "open"; }   /* crag tops stay bare */ }; }
 
-// ---- engine/map_crossing.js ----
+// ---- map_crossing.js ----
 // =================== River Crossing map (Dao 2026-12-21: chokepoints to limit melee/close range; picked "add as its own map") ===================
 // Engine file: load after mapstyle2.js. setup "crossing". Rules: design/maps/chokepoints/CROSSING_RULES.md. Sims: units/sim/mapstyle/choke/.
 // Builds the Steppe layout (same board size, point mirror, tall grass), then:
@@ -3052,48 +3100,12 @@ let chokeInfo = null;
     mapgenCrossing(s);
   }; }
 
-// ---- engine/test_hook.js ----
+// ---- test_hook.js ----
 // test hook
 window.__cs = { play(v, sd){ Engine.do({ type:"newGame", setup:v, seed:sd }); }, setFire(a){ fireSel = new Set(a); }, meleeState, get units(){return units;}, get side(){return side;}, get active(){return active;}, get round(){return round;}, get winner(){return winner;},
   get log(){return logLines;}, set target(v){target=v; fireSel=new Set(["la","ra","back","bk2"]); changed();}, set selected(v){selected=v; changed();}, Engine,
-  tile, project:(...a)=>project(...a), pick:(...a)=>pick(...a), reachable, infantryAttack, infantryOrder, infantryPass, evasionOf, los, hitSide, inFront, weaponState, chooseAction, fire, melee, endActivation, turn, damage, fallDmg, finishMove, legs };
+  tile, pick:(...a)=>pick(...a), reachable, infantryAttack, infantryOrder, infantryPass, evasionOf, los, hitSide, inFront, weaponState, chooseAction, fire, melee, endActivation, turn, damage, fallDmg, finishMove, legs };
 ;globalThis.__E=Engine;
-;// Weapon grades in the fight (Dao 2026-12-23): "silver has +1 range on short, gold has that and +1 on damage, plat has gold and +1 ATK". A changed suit is a class of its
-// own, so its grades sit on the class: CLASSES[name].grades = { la, ra, back, bk2 }, 1 silver, 2 gold, 3 platinum. build.py hooks these into the game copy's shot,
-// zone-of-control, melee and panel code. Read-ins, not Dao's words: short reaches 1 hex farther and medium starts 1 later (the longest range stays); the +1
-// damage goes on the first hit of a multi-shot weapon, as Precision does; +1 ATK is written as DEF -1, where the game keeps every modifier.
-// Blades (Dao 2026-12-25 18:50Z, replaces the extra swings): "Use it as a swing modifier, add in silver. Silver is +1 dmg on one swing (so single silver goes to 3+2, double w/ 1
-// silver to 4+3), double silver goes to 4+4. gold adds +2 on one swing, plat adds +1ATK to one swing". A swing here is one of the two numbers of a Blade hit, limb + body. Read-ins,
-// not Dao's words: platinum keeps gold's +2; the better Blade's bonus goes on the limb, the other one's on the body; it stays one 2d6 roll, so a miss by 1 still lands the part
-// with +1 ATK; against infantry, tanks and wrecks it is one hit with everything added up, at +1 ATK if a platinum Blade swings.
-window.CM_GRADE = (() => {
-  const T = [null, { name: "Silver", l: "S", col: "#cfd8e0", dmg: 0, atk: 0 }, { name: "Gold", l: "G", col: "#ffd45e", dmg: 1, atk: 0 }, { name: "Platinum", l: "P", col: "#9ff0ff", dmg: 1, atk: 1 }];
-  const of = (u, m) => { const C = u && CMRules.CLASSES[u.name]; return C && C.grades && T[C.grades[m] || 0] || null; };
-  const many = W => !!(W.pellets || (W.shots || 1) > 1), memo = new WeakMap();
-  const ADD = [0, 1, 2, 2], PLAT = ["platinum weapon", -1], grade = (u, list) => list.map(m => { const C = CMRules.CLASSES[u.name]; return C && C.grades && C.grades[m] || 0; }).sort((a, b) => b - a);
-  const plain = parts => parts.filter(p => p[0] !== PLAT[0]), need = ms => ({ ...ms, tn: CMRules.tnOf(ms.parts) });
-  // the weapon as this mount fires it; make() = the same from a grade number, for the store
-  const w = (u, m, W) => graded(W, W && of(u, m)), make = (W, n) => graded(W, T[n]);
-  function graded(W, g) {
-    if (!W || !g || W.melee || !W.bands) return W; let by = memo.get(W); if (!by) memo.set(W, by = {}); if (by[g.l]) return by[g.l];
-    const [s, ...rest] = W.bands, end = s[1] + 1, cut = b => !b || b[0] > end ? b : b[1] > end ? [end + 1, b[1]] : null;
-    return by[g.l] = { ...W, bands: [[s[0], end], ...rest.map(cut)], dmg: W.dmg + (many(W) ? 0 : g.dmg) }; }
-  return { T, of, w, make,
-    parts: (u, m) => { const g = of(u, m); return g && g.atk ? [[`${g.name.toLowerCase()} weapon`, -g.atk]] : []; },
-    first: (u, m, W, hitNo) => { const g = of(u, m); return g && many(W) && hitNo === 0 ? g.dmg : 0; },   // single-shot weapons carry it in w() already
-    // Blade grades. list = the Blades that swing. bonus: added damage [limb, body]; hit: what a swing at t does, { limb, body, all, tn, bodyTn } with ms = meleeState's answer
-    bonus: (u, list) => { const g = grade(u, list); return [ADD[g[0] || 0], ADD[g[1] || 0]]; },
-    hit(u, list, ms) { const n = CMRules.bladeHit(list.length), [a, b] = this.bonus(u, list), base = plain(ms.parts), g = grade(u, list), tn = k => CMRules.tnOf(k === 3 && list.length ? [...base, PLAT] : base);
-      return { limb: n + a, body: n + b, more: a + b, tn: tn(g[0]), bodyTn: tn(g[1]) }; },
-    // the need of a melee with these Blades, or of one Blade's own row; plain: without them
-    melee: (ms, u, list) => !ms.ok || grade(u, list)[0] !== 3 ? ms : need({ ...ms, parts: [...plain(ms.parts), PLAT] }), plain: ms => ms.ok ? need({ ...ms, parts: plain(ms.parts) }) : ms,
-    says(u, list, t, was) { const [a, b] = this.bonus(u, list); if (!a) return was; const n = list.length; return t && (t.inf || t.wreck || CMRules.CLASSES[t.name]?.tank) ? String(CMRules.meleeDamage(n) + a + b) : `${CMRules.bladeHit(n) + a}+${CMRules.bladeHit(n) + b}`; },
-    working: u => ["la", "ra"].filter(m => u.mounts[m] === "BL" && u.hp[m] > 0),
-    tag: (u, m) => { const g = of(u, m); return g ? `<i title="${g.name}" style="font:700 .8em/1 CMSmall,Inter,sans-serif;font-style:normal;margin-right:3px;padding:1px 3px;border-radius:3px;background:${g.col};color:#14181c">${g.l}</i>` : ""; } };
-})();
-// Changed suits join the class list before each game (request.classes, src/run.js)
-window.CM_ADD_CLASSES = () => { const C = window.CM_MISSION_FIGHT && CM_MISSION_FIGHT.classes || {}; for (const [n, c] of Object.entries(C)) CMRules.CLASSES[n] = c; };
-
 ;// =================== CombatMath shared combat role for any suit (Dao 2026-12-22) ===================
 // One role check for the board AI (prototype/ai/squad_ai.js), the Linear Arena (linetester/line_engine.js) and the Unit
 // Creator. Stock suits keep their hand-set roles; this gives custom builds the same answer in every app.
@@ -3194,7 +3206,7 @@ const RULES = {
   armOnly: ["BL"],                                    // Blades: arms only (never on either back slot, Dao 2026-12-20)
   // Dual back adaptor (Dao 2026-12-20): 1 pt + each weapon; two LIGHT weapons on the back (back + bk2).
   // Dao 20:01Z: the 16+ pt rule is for stock suits only; custom builds may fit it at any points value.
-  dualBack: { cost:1 },
+  dualBack: { cost:1, cells:2 },   // the adaptor brings 2 battery cells for its point (Dao 2026-12-28; DUAL_BACK.bat in rules/core.js). Never written into `bat`: the game adds them itself
   bladeBonus: 2, meleeBase: 2, plainAtk: 2,           // Melee 2 dmg, +2 per Blade (v1.17); +2 ATK without a working Blade (Dao 2026-12-27, MELEE_ATK in rules/core.js)
   // ARMOR (Dao 2026-12-14): pick an armor weight (16-40 boxes, 4 per pt); it comes with a pre-distribution from the
   // formula (Lark = floor): sensor 1, pilot 4 always (the 4th box is free, Dao 2026-12-16); arms 2+; legs = arms or arms + 1 (Dao dropped the limb vs engine rule).
@@ -3344,7 +3356,7 @@ function cost(d){
   const mp = RULES.mpCost[d.mp] ?? NaN, jets = d.jets ? jetsCost(d.armorWeight) : 0;
   const weaponsRaw = codes.reduce((s, c) => s + (WC[c] ?? 0), 0);
   const draw = codes.reduce((s, c) => s + (W[c] ? W[c].strain || 0 : 0), 0);
-  const gen = RULES.baseGen + d.upgrades.generator*U.generator.per, battery = RULES.baseBattery + d.upgrades.battery*U.battery.per;
+  const gen = RULES.baseGen + d.upgrades.generator*U.generator.per, battery = RULES.baseBattery + d.upgrades.battery*U.battery.per + (d.dualBack ? RULES.dualBack.cells : 0);
   const adaptor = d.dualBack ? RULES.dualBack.cost : 0;
   const discount = Math.floor(Math.max(0, draw - gen)/2), weapons = weaponsRaw + adaptor - discount;
   const boxes = LOCS.reduce((s, l) => s + (+d.armor[l] || 0), 0);
@@ -3751,7 +3763,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = API; else 
   const weapon = what => v => `${s(v)} ATK on its ${what} attacks`;
   const FAMILIES = [
     { id: "energy",    name: "Energy Mastery",    pp: { 2: 4, 1: 2, "-1": -2, "-2": -4 }, text: weapon("SL, ML, LL and Focus Laser") },
-    { id: "ballistic", name: "Ballistic Mastery", pp: { 2: 4, 1: 2, "-1": -2, "-2": -4 }, text: weapon("MG, SG, 30mm, Flamer and Mortar") },
+    { id: "ballistic", name: "Ballistic Mastery", pp: { 2: 4, 1: 2, "-1": -2, "-2": -4 }, text: weapon("MG, SG, 30mm, Flamer, Mortar and tank gun") },
     { id: "missile",   name: "Missile Mastery",   pp: { 2: 4, 1: 2, "-1": -2, "-2": -4 }, text: weapon("Missile 1, 2, 3 and Swarm") },
     { id: "melee",     name: "Melee Mastery",     pp: { 2: 2, 1: 1, "-1": -1, "-2": -2 }, text: weapon("melee and Blade") },
     { id: "evasion",   name: "Evasion Mastery",   pp: { 2: 8, 1: 4, "-1": -4, "-2": -8 }, text: v => `${s(v)} DEF against attacks while both legs work` },
@@ -4083,7 +4095,7 @@ York Zambesi Zealous Zebra Zephyr Zest `;
       if (!owe) return { now: s.on[k] ? text[1] : `Off. When on: ${text[1][0].toLowerCase()}${text[1].slice(1)}`, sw: true, on: s.on[k], why: "" };
       return { now: s.paid[k] ? `Off: heavier armor, ${owe} more to pay` : text[0], next: s.paid[k] ? "" : text[1], sw: true, on: false, cost: owe, def: d, why: owe > S.up ? `Needs ${owe - S.up} more` : "" }; }
     if (k === "generator") { const n = d.upgrades.generator; now = `+${RU.baseGen + n * 2} a round`; if (n >= RU.upgrades.generator.max) why = "At the limit"; else { d.upgrades.generator++; next = `+${RU.baseGen + n * 2 + 2} a round`; } }
-    if (k === "battery") { const n = d.upgrades.battery; now = `${RU.baseBattery + n * 3} cells`; if (n >= RU.upgrades.battery.max) why = "At the limit"; else { d.upgrades.battery++; next = `${RU.baseBattery + n * 3 + 3} cells`; } }
+    if (k === "battery") { const n = d.upgrades.battery, c = RU.baseBattery + n * 3 + (d.dualBack ? RU.dualBack.cells || 0 : 0); now = `${c} cells`;   /* the dual back adaptor brings 2 */  if (n >= RU.upgrades.battery.max) why = "At the limit"; else { d.upgrades.battery++; next = `${c + 3} cells`; } }
     if (why) return { now, why };
     const b = B.cost(bare(d)), cost = b.mp + b.armor + b.upgrades - (a.mp + a.armor + a.upgrades), dearer = k === "armor" && s.paid.jump ? Math.max(0, need_({ def: d }, "jump") - s.paid.jump) : 0;   // body points only
     return { now, next, cost, def: d, note: dearer ? `Jump then needs ${plural(dearer)}` : "", why: cost > S.up ? `Needs ${cost - S.up} more` : "" }; }
@@ -4092,7 +4104,7 @@ York Zambesi Zealous Zebra Zephyr Zest `;
   // "and have no longer paid enough points to use JUMP": jets cost more on a heavier suit, so an armor upgrade costs only its own point and JUMP stays off until the rest is
   // paid. What was paid stays paid. s.paid = points paid, s.on = the switch as the player left it, def.jets / def.dualBack = what works right now.
   const plural = n => `${n} more point${n === 1 ? "" : "s"}`, need_ = (s, k) => k === "jump" ? B.cost({ ...bare(s.def), jets: true, belly: null }).jets : B.RULES.dualBack.cost;
-  const SWITCH = { jump: d => ["None", `Jumps ${d.mp}, climbs ${Math.floor(d.mp / 2)}`], back2: () => ["One back mount", "Two light back weapons, or one heavy"] };
+  const SWITCH = { jump: d => ["None", `Jumps ${d.mp}, climbs ${Math.floor(d.mp / 2)}`], back2: () => ["One back mount", "Two light back weapons and 2 battery cells, or one heavy"] };
   const works = (s, k) => s.on[k] && s.paid[k] >= need_(s, k);
   function flip(S, i, k) { const s = S.suits[i]; if (!(k in SWITCH) || s.paid[k] < need_(s, k)) return false; s.on[k] = !s.on[k]; sync(s); if (k === "back2" && !s.on[k]) { off2(S, s); if (s.lost) delete s.lost.bk2; } return true; }
   const off2 = (S, s) => { const y = mounted(s, "bk2"); if (y && !free(y)) S.rack.push(y); s.def.mounts.bk2 = null; s.grades.bk2 = 0; s.east.bk2 = false; };
@@ -4194,7 +4206,7 @@ York Zambesi Zealous Zebra Zephyr Zest `;
     S.suits.forEach((s, i) => { const n = suitName(S, i); classes[n] = { ...armed_(s, B.toClass(built({ ...s, def: bare(s.def) }))), base: "Lark", grades: { ...s.grades }, salv: { la: s.east.la ? 1 : 0, ra: s.east.ra ? 1 : 0, back: s.east.back ? 1 : 0, bk2: s.east.bk2 ? 1 : 0 } }; A.push(n); const p = S.pilots[i]; pilots.push({ ...p }); });   // base: whose doll stands in until its own is drawn
     for (const n of SUPPORT[S.support]) { A.push(n); pilots.push(n === "Mule" ? { rank: "rookie", traits: ["rookie"] } : null); }
     const foes = squadsOf(o.foes);   // two squads from five suits on, three from nine
-    return { map: o.map, seed: o.seed, roster: { A, B: o.foes }, pilots: { A: pilots, B: o.foes.map(n => R.CLASSES[n].inf ? null : foePilot(S.wave, n)) }, squads: { you: A.length, ally: 0, foes }, classes }; }
+    return { map: o.map, seed: o.seed, roster: { A, B: o.foes }, tracks: true, pilots: { A: pilots, B: o.foes.map(n => R.CLASSES[n].inf ? null : foePilot(S.wave, n)) }, squads: { you: A.length, ally: 0, foes }, classes }; }
   // What a suit lost in the fight: each arm at 0 boxes takes its weapon with it, the engine at 0 takes the back weapon. The same for a suit that exploded: arms that still had boxes are thrown clear.
   // My pick: a lost weapon that is free is fitted again right away; any other leaves its mount empty until the player fits a new one.
   const HOLDS = { la: "la", ra: "ra", back: "eng", bk2: "eng" };
@@ -4551,7 +4563,7 @@ globalThis.PAGE = (() => {
   // What the app needs for a battle: the rest of the call that begins it, as text (see begin in bridge.js), and what the stage has to know. art: which ready-made suit stands in for one of the player's own.
   function battle(q, more) {
     const art = {}, mounts = {}, made = {}; for (const [n, c] of Object.entries(q.classes || {})) art[n] = nearest(c), made[n] = parts(c), mounts[n] = Object.fromEntries(["la", "ra", "back", "bk2"].filter(m => c.mounts[m]).map(m => [m, c.mounts[m].w || c.mounts[m]]));
-    const who = l => (l || []).map(p => p ? { ...p, traits:p.traits || [], after:undefined, report:undefined } : null), rest = JSON.stringify({ pilots:{ A:who(q.pilots.A), B:who(q.pilots.B) }, classes:q.classes, squads:q.squads, styles:q.styles });
+    const who = l => (l || []).map(p => p ? { ...p, traits:p.traits || [], after:undefined, report:undefined } : null), rest = JSON.stringify({ pilots:{ A:who(q.pilots.A), B:who(q.pilots.B) }, classes:q.classes, tracks:q.tracks, squads:q.squads, styles:q.styles });
     return { map:q.map, seed:q.seed, luck:q.luck, A:q.roster.A, B:q.roster.B, names:[(q.pilots.A || []).map(p => String(p && (p.callsign || p.last) || "").toUpperCase()), (q.pilots.B || []).map(p => String(p && (p.callsign || p.last) || "").toUpperCase())], leaders:(q.commanders || []).map(n => n.toUpperCase()), art, mounts, parts:made, more:rest.slice(1, -1), east:[false, true], computer:[false, true], ...more }; }
 
   const page = (id, draw, more = {}) => { ops = [], spots = [], alpha = 1; flat(!!more.white); if (more.white) push("G", PAPER); const v = { page:id, ...more }; delete v.white; const extra = draw(); return { ...v, ...(extra || {}), ops, spots }; };
@@ -4777,7 +4789,8 @@ globalThis.HOLDOUT = (() => {
       if (!shut) { if (!at) { const arm = m === "la" || m === "ra"; vfd(mx, l0, arm ? 15 : 18, arm ? "NO ARM" : "NONE", { al:.5, c:arm ? 0xff6a58 : V }); } else { const g = R.grade(at), z = g ? 16 : 18, t = `${sym(at)} ${code(at)}`, w = width(t, z), all = w + (g ? 5 + width(GR[g], 11.5) + 8 : 0) + (R.east(at) ? 19 : 0), l = mx - all / 2; vfd(l, l0, z, t); grade(l + w + 5, l0, g, "metal"); if (R.east(at)) east(l + all - 15, l0, "metal", V); } } });
     alpha(u); const roll = list ? weapons(u) : upgrades(u); tabs("bay", "metal"), ready("metal"); return roll; }, { sheet:"metal", hall:{ look:nearest(u.def), parts:PAGE.parts(R.built(u), u.east, u.grades), high:328 } }); }
 
-  function alpha(u, y = 9) { const d = u.def, guns_ = R.MOUNTS.map(m => R.mounted(u, m)).filter(Boolean), U = B.RULES; panel(guns_.reduce((a, x) => a + (WP[R.code(x)].strain || 0), 0), guns_.reduce((a, x) => { const w = CM_GRADE.make(WP[R.code(x)], R.grade(x)); return w.melee ? a : a + w.dmg * (w.pellets ? w.pellets[0] : w.shots || 1) + (w.mortar || 0) + (R.grade(x) > 1 && (w.pellets || w.shots > 1) ? 1 : 0); }, 0), U.baseBattery + 3 * d.upgrades.battery, U.baseGen + 2 * d.upgrades.generator, y); }
+  const charge = d => B.RULES.baseBattery + 3 * d.upgrades.battery + (d.dualBack ? B.RULES.dualBack.cells || 0 : 0);      // battery cells; the dual back adaptor brings its own
+  function alpha(u, y = 9) { const d = u.def, guns_ = R.MOUNTS.map(m => R.mounted(u, m)).filter(Boolean), U = B.RULES; panel(guns_.reduce((a, x) => a + (WP[R.code(x)].strain || 0), 0), guns_.reduce((a, x) => { const w = CM_GRADE.make(WP[R.code(x)], R.grade(x)); return w.melee ? a : a + w.dmg * (w.pellets ? w.pellets[0] : w.shots || 1) + (w.mortar || 0) + (R.grade(x) > 1 && (w.pellets || w.shots > 1) ? 1 : 0); }, 0), charge(d), U.baseGen + 2 * d.upgrades.generator, y); }
   // all weapons at once: from a full battery, and from what the generator gives in a round. Solid: drawn; dim: left; yellow: the battery's last three; red: too much.
   function panel(D_, dmg, bat, gen, r) {
     mod(0, r, 8, 3); const [x, y, w, h] = cell(0, r, 8, 3), a = cell(2, r)[0], z = x + w - 12; win(x, y, w, h); vfd(x + 12, y + 16, 14, "ALPHA STRIKE"), vfd(220, y + 16, 14, `DRAWS ${D_}`, { al:.5 }), vfd(z, y + 16, 14, `${dmg} DMG`, { al:1 });
@@ -4785,9 +4798,9 @@ globalThis.HOLDOUT = (() => {
       for (let i = 0; i < n; i++) { const c = i >= cap ? RED : b && i >= cap - 3 ? AMBER : V, x = Math.round(a + w * i); if (i < D_) cells(x, l - 12, w - 4, 24, c); else if (i < cap) edge(x, l - 12, w - 4, 24, c, .45); }
       const bad = left < 0, low = b && !bad && left <= 3 && D_, c = bad ? RED : low ? 0xffd95a : V, two = !D_ ? ["NO DRAW", "EVERY ROUND"] : bad ? [`${-left} OVER`, `${-left} ENGINE DMG`] : [`${left} LEFT`, b ? low ? "LOW POWER" : "" : "EVERY ROUND"]; vfd(z, l - 8.3, 12.5, two[0], { al:1, c }), vfd(z, l + 8.3, 12.5, two[1], { al:1, c }); }); }
   function upgrades(u) { const s = S.run, d = u.def, was = s.draft ? s.draft.suits[bay] : null, U = B.RULES;
-    const old = was || { mp:d.mp, armorWeight:d.armorWeight, upgrades:d.upgrades };
+    const old = was ? { ...was, dualBack:d.dualBack && was.paid.back2 >= U.dualBack.cost } : d;      // the adaptor's cells: new only while it is being bought
     const buy = (k, c, r, rs, up) => { const paid = up.sw && !up.cost, max = !up.sw && up.why === "At the limit", off = paid || max || !!up.why, [x, y, w, h] = cell(c, r, 2, rs), t = key(x, y, w, h, "buy " + k, { off }); word(x + w / 2, y + h / 2, paid || max ? 14 : 20, paid ? "PAID" : max ? "MAX" : up.cost, t, { al:.5, a:off ? .5 : 1 }); };
-    [["armor", "ARMOR", old.armorWeight, d.armorWeight], ["speed", "SPEED", old.mp, d.mp], ["generator", "POWER", "+" + (U.baseGen + 2 * old.upgrades.generator), "+" + (U.baseGen + 2 * d.upgrades.generator)], ["battery", "BATTERY", U.baseBattery + 3 * old.upgrades.battery, U.baseBattery + 3 * d.upgrades.battery]].forEach(([k, t, a, b], i) => {      // a column each: what it is, and its price under it
+    [["armor", "ARMOR", old.armorWeight, d.armorWeight], ["speed", "SPEED", old.mp, d.mp], ["generator", "POWER", "+" + (U.baseGen + 2 * old.upgrades.generator), "+" + (U.baseGen + 2 * d.upgrades.generator)], ["battery", "BATTERY", charge(old), charge(d)]].forEach(([k, t, a, b], i) => {      // a column each: what it is, and its price under it
       const [x, y, w, h] = cell(2 * i, 12, 2, 2), m = x + w / 2; mod(2 * i, 12, 2, 4), win(x, y, w, h), vfd(m, y + 17, 12.5, t, { al:.5, a:.8 }); if (a !== b) vfd(m - 12, y + 45, 15, a, { al:1, a:.6 }), vfd(m, y + 44, 14, "\u203a", { al:.5, a:.6 }), vfd(m + 11, y + 44, 23, b); else vfd(m, y + 44, 23, b, { al:.5 }); buy(k, 2 * i, 14, 2, R.upgrade(s, bay, k)); });
     [["jump", "JUMP"], ["back2", "2X BACK"]].forEach(([k, t], i) => { const up = R.upgrade(s, bay, k), need = k === "jump" ? B.cost({ ...d, jets:true, belly:null }).jets : U.dualBack.cost, paid = u.paid[k], can = paid >= need, on = u.on[k] && can, c = can ? V : AMBER, [x, y, w, h] = cell(4 * i, 16, 2, 2), m = x + w / 2; mod(4 * i, 16, 4, 2);
       const [kc, [,,,, dx, dy]] = setKey("both", x, y, "flip " + k, { on, quiet:!can }), jump = k === "jump"; word(m, y + (on ? 15 : 12.5), 12.5, t, kc, { al:.5 }), vfd(dx - (jump ? 18 : 0), dy, 16, on ? "ON" : "OFF", { al:.5, c });
@@ -5064,7 +5077,7 @@ globalThis.HUNT = (() => {
       bar(24, 772, 392, 76, "start", "redo", "AGAIN", { on:true, size:27, small:r.tank.toUpperCase() }), bar(24, 854, 193, 64, "setup", "suit", "SQUAD"), bar(223, 854, 193, 64, "title", "home", "HOME"); }, { white:won }); },
   };
   function start() { tidy(); if (!suits().length || spent() > limit()) return void (S.step = "setup");
-    const classes = {}, a = [...suits(), ...helpers()], b = [S.tank, ...ESCORT], crew = l => l.map(n => { const g = S.mixed && !(C[n] && (C[n].inf || C[n].drone || C[n].tank)) ? ["rookie", "vet", "vet", "ace"][Math.floor(Math.random() * 4)] : "vet"; return C[n] && (C[n].inf || C[n].drone || C[n].tank) || g === "vet" ? null : { rank:g, traits:[g] }; });
+    const classes = {}, a = [...suits(), ...helpers()], b = [S.tank, ...ESCORT], crew = l => l.map(n => { const g = S.mixed && !(C[n] && (C[n].inf || C[n].drone)) ? ["rookie", "vet", "vet", "ace"][Math.floor(Math.random() * 4)] : "vet"; return g === "vet" ? null : { rank:g, traits:[g] }; });      // tanks have pilots, too (Dao 2026-12-28)
     for (const n of suits()) { const d = own(n); if (d) classes[n] = d.class; }
     return { act:"fight", fight:battle({ map:S.map, seed:Math.floor(Math.random() * 1e6) + 1, luck:Math.floor(Math.random() * 1e6) + 1, roster:{ A:a, B:b }, pilots:{ A:crew(a), B:crew(b) }, classes }, { from:"hunt", title:"73 EASTING", computer:[!!S.watch, true], page:{ squad:[...S.squad], tank:S.tank, help:S.help, watch:S.watch } }) }; }
   function settle(q) { Object.assign(S, q.page);      // as it was when the hunt began, should it have waited for a while
@@ -5194,7 +5207,8 @@ const capOf = u => u.cap || MAX_STRAIN;
 const WCOST = { SG:2, SL:1, ML:2, BL:1, LL:3, M2:3, MG:1, FL:1, MS1:1, MS2:2, AC:3 };
 // v2.96 (Dao 2026-12-20): dual back adaptor = a second back slot "bk2" (back arc). 1 pt plus each weapon; holds TWO LIGHT weapons
 // (back and bk2 both light, no Blades); stock suits need 16+ pts, custom builds any value (Dao 20:01Z). Unit defs: mounts.bk2.
-const DUAL_BACK = { pts:1, minPts:16 };
+const DUAL_BACK = { pts:1, minPts:16, bat:2 };   // bat: it brings 2 battery cells for the same point (Dao 2026-12-28)
+const batteryOf = C => MAX_STRAIN + (C.bat || 0) + (C.dualBack ? DUAL_BACK.bat : 0);   // a class's battery cells: the base, bought upgrades, the adaptor's
 const MOUNT_TYPE = { la:"light", ra:"light", back:"heavy", bk2:"light" };
 for (const [n, C] of Object.entries(CLASSES)) for (const m of ["la","ra","back","bk2"]){ const W = WEAPONS[C.mounts[m]]; if (!W) continue;
   if (MOUNT_TYPE[m]==="light" && W.wt==="heavy") console.error(`${n}: ${W.name} is heavy and needs the heavy (back) mount`);
@@ -5260,15 +5274,17 @@ function actionMod(u){ return u.act==="hold" ? (u.inf ? 0 : -1) : u.act==="jump"
 // u.pilot = { rank:"rookie|vet|ace|legend", traits:[ids], ...name }. No pilot (or no traits) = a plain Veteran: 2d6, no changes.
 // Every modifier goes on DEF; ATK is always the roll. PILOT.eye = a team while its computer player is thinking: the other
 // side's traits then read as none, so the AI never uses what it couldn't know.
-const PILOT = { eye:null };
+// PILOT.tracks: a FOX HILL run, where a pilot stands on a step of every skill track (newGame's option `tracks`): up to ten traits, Long Master is the step above Short Master
+// and keeps its bonus.
+const PILOT = { eye:null, tracks:false };
 const PILOT_RANKS = { rookie:"Rookie", vet:"Veteran", ace:"Ace", legend:"Legend" };
 const PILOT_DICE = { ace:1, legend:2, rookie:-1 };               // extra dice rolled: + keeps the best two, - keeps the worst two
-const PILOT_WT = { SL:"energy", ML:"energy", LL:"energy", MG:"ballistic", SG:"ballistic", AC:"ballistic", FL:"ballistic", MS1:"missile", MS2:"missile", M2:"missile", S6:"missile", M4:"ballistic", FX:"energy" };   // Dao 2026-12-27: "Yes, use these types" for the special guns
+const PILOT_WT = { SL:"energy", ML:"energy", LL:"energy", MG:"ballistic", SG:"ballistic", AC:"ballistic", FL:"ballistic", MS1:"missile", MS2:"missile", M2:"missile", S6:"missile", M4:"ballistic", FX:"energy", TG4:"ballistic", TG6:"ballistic", TG8:"ballistic" };   // Dao 2026-12-27: "Yes, use these types" for the special guns; 2026-12-28: "Tanks are ballistic", "For guns"
 const PILOT_LEVELS = { energy:2, ballistic:2, missile:2, melee:2, evasion:2, jump:2, sprint:2, precision:1 };
 const NO_MODS = Object.freeze({ energy:0, ballistic:0, missile:0, melee:0, evasion:0, jump:0, sprint:0, precision:0, range:null, dice:0 });
 const pilotCache = new Map();
 function pilotParse(traits){   // trait ids -> modifiers; null when a trait is unknown or two come from one family
-  if (!Array.isArray(traits) || traits.length > 4) return null; const m = { ...NO_MODS }, seen = new Set();
+  if (!Array.isArray(traits) || traits.length > (PILOT.tracks ? 10 : 4)) return null; const m = { ...NO_MODS }, seen = new Set();
   for (const id of traits){ let fam, k = /^([a-z]+)([+-][12])$/.exec(id);
     if (k && Object.hasOwn(PILOT_LEVELS, k[1]) && Math.abs(+k[2]) <= PILOT_LEVELS[k[1]]) m[fam = k[1]] = +k[2];
     else if (id === "short" || id === "long") m[fam = "range"] = id;
@@ -5299,7 +5315,7 @@ function pilotW(u, W){
 function pilotGunParts(u, code, band){
   const m = pilotMods(u), out = []; if (m === NO_MODS) return out; const t = PILOT_WT[code];
   if (t && m[t]) out.push([`pilot's ${t} ${m[t] > 0 ? "mastery" : "weakness"}`, -m[t]]);
-  if (m.range === "short" && band === 0) out.push(["Short Master", -1]);
+  if ((m.range === "short" || PILOT.tracks && m.range === "long") && band === 0) out.push(["Short Master", -1]);
   return out;
 }
 // Precision: +1 damage on each weapon's first hit; -1 = first hit at -1 (never below 1), later hits of a multi-hit weapon do 0
@@ -5350,7 +5366,7 @@ function rangedParts(u, f){
   if (f.lowPower) parts.push(["low power", 1]);
   if (f.noHead) parts.push([f.noHead === "none" ? "no sensor head" : "sensor loss", 2]);   // v2.29 (Dao): sensor head is optional; none fitted = same +2 DEF
   if (f.highTarget) parts.push(["target on high ground", 1]);   // Dao 2026-12-14: target 2+ levels above the shooter
-  if (f.code) parts.push(...pilotGunParts(u, f.code, f.band));
+  if (f.code) parts.push(...pilotGunParts(u, f.code, f.band)); if (f.mount) parts.push(...CM_GRADE.parts(u, f.mount));
   return parts;
 }
 // Dao 2026-12-27: melee without a working Blade gets +2 ATK, whatever the target ("a flat bonus, against total DEF for melee"; the same 2 as PUNCH_EV).
@@ -5415,7 +5431,10 @@ function drawEnergy(u, n){ u.strain += n; const CAP = capOf(u); if (u.strain > C
 function holdRecharge(u){ const before = u.strain; u.strain = Math.max(0, u.strain - HOLD_VENT); return before; }
 function roundRecharge(u){ if (!u.wreck) u.strain = Math.max(0, u.strain - u.cool); }
 
-return { WEAPONS, WFOR, LOCS, LOCNAME, CLASSES, MAX_STRAIN, capOf, WCOST, DUAL_BACK, MOUNT_TYPE, HIT, SIDENAME,
+// Changed SLABs of a run: { name: class }, a class may carry grades = { la, ra, back, bk2 } (grades.js)
+const addClasses = list => { Object.assign(CLASSES, list || {}); };
+
+return { addClasses, WEAPONS, WFOR, LOCS, LOCNAME, CLASSES, MAX_STRAIN, capOf, batteryOf, WCOST, DUAL_BACK, MOUNT_TYPE, HIT, SIDENAME,
   MOUNT_ARCS, BASE_TN, TN_CAP, RUN_TN, JUMP_EV, JUMP_STRAIN, HOLD_VENT, BLADE_BONUS, MELEE_DMG, LIMB_BONUS, LOW_POWER, LIMBS, OPP, DOWN,
   AUTO, isAuto, P2, roll2, hits, tnOf, shotTn, NSHOTS, SHOTDMG, rangeBand, bladeCount, meleeDamage, PUNCH_EV, MELEE_ATK, evasionFor, evasionOf, actionMod,
   antiDrone, PILOT, PILOT_RANKS, pilotParse, pilotOK, pilotMods, pilotEv, pilotMp, pilotRun, pilotW, pilotDmg, pilotRoll, pilotP, pilotPlanP, diceOdds,
@@ -5486,7 +5505,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = CMRules;
 // Needs from the live engine (pasted in by build.py): WEAPONS, WFOR, LOCS, LOCNAME, CLASSES, MAX_STRAIN, capOf, HIT, SIDENAME.
 "use strict";
 // Rules data and rule functions come from rules/core.js (CMRules), shared with the board engine (module split step 2, 2026-12-16).
-const { WEAPONS, WFOR, LOCS, LOCNAME, CLASSES, MAX_STRAIN, capOf, HIT, SIDENAME, RUN_TN, JUMP_EV, JUMP_STRAIN, HOLD_VENT, BLADE_BONUS,
+const { WEAPONS, WFOR, LOCS, LOCNAME, CLASSES, MAX_STRAIN, capOf, batteryOf, HIT, SIDENAME, RUN_TN, JUMP_EV, JUMP_STRAIN, HOLD_VENT, BLADE_BONUS,
   LIMB_BONUS, LIMBS, OPP, DOWN, P2, hits, NSHOTS, SHOTDMG, evasionFor, bladeCount } = CMRules;
 // Dao (2026-12-16): pilot compartment 4 boxes on every suit and the Mule, free (the 4th box "is the pilot"); built-in classes only,
 // custom suits keep their own split. max() so a later game data update to 4 doesn't double it.
@@ -5545,7 +5564,7 @@ function archetypeOf(name){
 function makeUnit(team, idx, name, x){
   const C = CLASSES[name], b = C.boxes, n = STACK[name] || 1;
   const u = { id:team+idx, team, name, x, f: team === "A" ? 1 : -1, mp:C.mp, jets:C.jets||0, belly:(C.belly === "treads" || C.belly === "tread") && !C.jets ? "treads" : null, style:C.style === "east" ? "east" : null, cool:C.cool + (C.gen||0),
-    cap: MAX_STRAIN + (C.bat||0), mounts:{...C.mounts}, strain:0, evasion:0, ammo:{ la: WEAPONS[C.mounts.la]?.ammo ?? null, ra: WEAPONS[C.mounts.ra]?.ammo ?? null, back: WEAPONS[C.mounts.back]?.ammo ?? null, bk2: WEAPONS[C.mounts.bk2]?.ammo ?? null },
+    cap: batteryOf(C), mounts:{...C.mounts}, strain:0, evasion:0, ammo:{ la: WEAPONS[C.mounts.la]?.ammo ?? null, ra: WEAPONS[C.mounts.ra]?.ammo ?? null, back: WEAPONS[C.mounts.back]?.ammo ?? null, bk2: WEAPONS[C.mounts.bk2]?.ammo ?? null },
     acted:false, wreck:false, inf:!!C.inf,
     pts:C.pts, stock:!C.custom && !C.bake, ...(C.dualBack === true ? {dualBack:true} : {}), armorWeight:C.armorWeight, omit:C.omit, headKind:(C.omit || []).includes("head") || C.head === null ? null : (C.head || "std") };   // looks only (3D kit bake): sensor head style, null = built without a head
   const mk = () => C.inf ? { pool:b.pool } : { head:b.head, la:b.la ?? b.arm, ra:b.ra ?? b.arm, ll:b.ll ?? b.leg, rl:b.rl ?? b.leg, eng:b.eng, pil:b.pil };
@@ -8302,7 +8321,7 @@ const BETTORS = [
  }))
 ].map((b,i)=>({...b,...ArenaBettors.cast[i]}));
 
-const TICKET_RULES=41;   // 41: pilots roll the board game's attack dice, mood and weapon skill count before the stop at 12 (Dao 2026-12-27). 40: +2 ATK for melee without a working Blade (Dao 2026-12-27). 39: missiles have no ammo limit (Dao 2026-12-26). 38: no melee without legs (Dao 2026-12-26). 37: new Blade and melee rules (Dao 2026-12-25). 36: altered armor in steps of 4 (Dao 2026-12-25). 35: Lark II / III back Flamers; MS1, MS2, 30mm and Flamer join the pilots' weapon groups (Dao 2026-12-24). 34: softer missile move rule, 3 on a jump / 5 on foot (Dao 2026-12-23 20:29Z). 33: Scattergun pellets after the first at -1 ATK (Dao 2026-12-23). 32: I / II / III suits + missile move rule (Dao 2026-12-23). 31: two-Blade threat rating in line_ai.js (Dao 2026-12-23). 30: Rampart BL/ML/LL + Blade off-hand rule (Dao 2026-12-21)
+const TICKET_RULES=42;   // 42: the dual back adaptor brings 2 battery cells, Lark II 8 and Lark III 14 (Dao 2026-12-28). 41: pilots roll the board game's attack dice, mood and weapon skill count before the stop at 12 (Dao 2026-12-27). 40: +2 ATK for melee without a working Blade (Dao 2026-12-27). 39: missiles have no ammo limit (Dao 2026-12-26). 38: no melee without legs (Dao 2026-12-26). 37: new Blade and melee rules (Dao 2026-12-25). 36: altered armor in steps of 4 (Dao 2026-12-25). 35: Lark II / III back Flamers; MS1, MS2, 30mm and Flamer join the pilots' weapon groups (Dao 2026-12-24). 34: softer missile move rule, 3 on a jump / 5 on foot (Dao 2026-12-23 20:29Z). 33: Scattergun pellets after the first at -1 ATK (Dao 2026-12-23). 32: I / II / III suits + missile move rule (Dao 2026-12-23). 31: two-Blade threat rating in line_ai.js (Dao 2026-12-23). 30: Rampart BL/ML/LL + Blade off-hand rule (Dao 2026-12-21)
 return { newGame, makeUnit, applyBettingUnit, laneOf, weaponsLeft, alive, legs, evasionOf, dmgScore, WEAPONS, CLASSES, SPLIT, STACK, archetypeOf, arenaPips, arenaArmor, AI:LineAI, Book:LineBetBook, Bettors:BETTORS, Speak:ArenaBettors.speak, Pilots:PilotDialogue, HOUSE, RULES:TICKET_RULES, lrng, get G() { return G; }, set G(g) { G = g; } };
 })();
 

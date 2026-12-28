@@ -534,8 +534,9 @@ function placeRoster(place0){
     list.forEach((name, i) => { if (CLASSES[name]?.inf){ if (!grp || grp.length >= 6){ grp = []; slots.push(grp); } grp.push(i); } else slots.push([i]); });
     const n = slots.length, dir = t === "A" ? 1 : -1;
     slots.forEach((g, si) => {
-      const row = n === 1 ? mid : (ROWS-1) * (0.5 + (si - (n-1)/2) * (n <= 2 ? 0.3 : 0.2));
-      const col = n === 1 ? (t === "A" ? 1 : COLS-2) : (t === "A" ? 3 + si%2 : COLS-4-(si%2));
+      const F = t === "B" && fours && n > 1 ? fourAt(si) : null;   // one enemy squad as a finger four (engine/squads.js)
+      const row = n === 1 ? mid : (ROWS-1) * (0.5 + (F ? F[0] * 0.14 : (si - (n-1)/2) * (n <= 2 ? 0.3 : 0.2)));
+      const col = n === 1 ? (t === "A" ? 1 : COLS-2) : F ? COLS - 5.5 + F[1] : (t === "A" ? 3 + si%2 : COLS-4-(si%2));
       g.forEach((i, k) => { const [dr, dc] = g.length > 1 ? CL[k] : [0,0]; place(t, i+1, list[i], col + dir*(dc + (n === 1 && g.length > 1 ? 1.5 : 0)), row + dr); }); }); }
 }
 // placement grid (col/row) used by setups and the terrain generator: about 2 cols per hex of radius
@@ -835,7 +836,7 @@ function statShot(id, hit){ const s0 = st(id); s0.shots++; if (hit) s0.hits++; }
 // Tank Hunt mode. 5 parts on the suit location keys: ll/rl = left/right tread (either gone = immobile, Evasion -2), pil = front
 // (crew; gone = wreck), eng = rear (engine; gone = wreck), la = turret (main gun + .50 MG; gone = no weapons). head: 1 box, never hit.
 // Armor per facing (tank.thr) comes off every hit's damage (min 0) and never wears down. 1-damage hits only chip treads (1 there).
-// Top attack (Missile 3, drone strikes) ignores armor (no multiplier). Turret fires all round. No melee by tanks, no Run, no
+// Top attack (every missile since Dao's card of 2026-12-28, drone strikes, Swarm, Mortar) ignores armor (no multiplier). Turret fires all round. No melee by tanks, no Run, no
 // woods/buildings. Melee on a tank uses the tank table by the side struck. Big target: DEF -size vs it.
 // Names TK_HIT, TKC, tkPass, tkThr, tkTopAttack, __tkW, __tkMove are shared with the squad AI's tank hit values.
 const TK_HIT = { F:{2:"ll",3:"ll",4:"la",5:"la",6:"pil",7:"pil",8:"pil",9:"la",10:"la",11:"rl",12:"rl"},
@@ -844,7 +845,7 @@ const TK_HIT = { F:{2:"ll",3:"ll",4:"la",5:"la",6:"pil",7:"pil",8:"pil",9:"la",1
   Rt:{2:"pil",3:"la",4:"la",5:"rl",6:"rl",7:"rl",8:"rl",9:"rl",10:"la",11:"la",12:"eng"} };
 const TKC = u => u && CLASSES[u.name] && CLASSES[u.name].tank;
 window.TK_TOP = 1;
-const tkTopAttack = W => !!(W && (W.name === "Missile 3" || W.top));
+const tkTopAttack = W => !!(W && (W.missile || W.top));
 const tkThr = (t, side) => { const T = TKC(t); if (!T) return 0; return side === "F" ? T.thr.F : side === "R" ? T.thr.R : T.thr.S; };
 function tkPass(t, loc, side){   // destroyed parts pass inward: tread or turret -> front (front/side shots) or rear (rear shots)
   if (t.hp[loc] > 0) return loc; const a = side === "R" ? "eng" : "pil"; return t.hp[a] > 0 ? a : (a === "eng" ? "pil" : "eng"); }
@@ -1823,6 +1824,10 @@ function* muleOrder(team, mode, unitId, hex){
 // worked out from the units each time and never stored. Each squad deploys on its own part of the map's edge. The native app and the missions use this file, too.
 const SLOW_START = 3;   // how many columns further forward an enemy squad of only slow units starts; 0 = level with the others
 let squads = null, squadOrder = null;
+// squads.four (Dao 2026-12-28: "finger 4 type naming and config"): the first four places of every enemy squad start as a finger four: 1 in front, 2 behind it on the outside, 3 behind on the other side, 4 behind 3; everyone else in the middle of the back.
+// FOUR: [rows from the middle, columns back]
+const FOUR = [[-.5,0],[-1.5,1.5],[.5,1.5],[1.5,3]], fourAt = j => FOUR[j] || [j % 2 ? .5 : -.5, 3 + (j >> 1) * 1.5 - 3];
+let fours = false;
 const manySquads = q => !!q && (!!q.ally || q.foes.length > 1);
 function squadsOK(q, r){ const whole = n => Number.isInteger(n) && n > 0; return !q || !!r && whole(q.you) && (!q.ally || whole(q.ally)) && Array.isArray(q.foes) && q.foes.length > 0 && q.foes.length < 4 && q.foes.every(whole) && r.A.length === q.you + (q.ally || 0) && r.B.length === q.foes.reduce((a, b) => a + b, 0); }
 function squadsOf(q){
@@ -1851,7 +1856,7 @@ function squadsOf(q){
       // picks of 12 points start as one cluster: up to 6 infantry squads, or up to 3 Mules
       for (let i = s.from - 1, last = ""; i < s.from - 1 + s.n; i++){ const C = CLASSES[roster[t][i]], kind = C.inf ? "inf" : roster[t][i] === "Mule" ? "Mule" : "";
         if (kind && kind === last && g.length < (C.inf ? 6 : 3)) g.push(i); else slots.push(g = [i]); last = kind; }
-      slots.forEach((l, j) => { const row = (ROWS - 1) * (ROW[t][row0] + (j - (slots.length - 1) / 2) * .095), col = t === "A" ? 3 + j % 2 * 1.5 : COLS - 4 - j % 2 * 1.5 - (slow ? SLOW_START : 0);
+      slots.forEach((l, j) => { const F = t === "B" && fours ? fourAt(j) : null, row = (ROWS - 1) * (ROW[t][row0] + (F ? F[0] : j - (slots.length - 1) / 2) * .095), col = t === "A" ? 3 + j % 2 * 1.5 : COLS - (F ? 5.5 - F[1] : 4 + j % 2 * 1.5) - (slow ? SLOW_START : 0);
         l.forEach((i, m) => { const [dr, dc] = l.length > 1 ? CL[m % 6] : [0,0]; place(t, i + 1, roster[t][i], col + (t === "A" ? dc : -dc), row + dr); }); }); });
   }
   return { list:L, of, owner, done, may: u => { const o = owner(u.team); return of(u) === o; }, drones: t => t !== "A" || owner(t) === YOU, deploy };
@@ -1935,7 +1940,7 @@ function newGameCore(){
   buildMap(seed);
   objVP = { A:0, B:0 }; objPending = [];   // v2.76 objective clusters (before the units deploy, so nobody starts on one)
   placeObjectives(objSpec === "auto" ? [{ effect:"score" }] : objLayout(objSpec));   // Dao 2026-12-18 16:06Z: one centre cluster per map, a gravity point for both sides
-  droneDeployOn = true; try { buildUnits(); } finally { droneDeployOn = false; } unitNames = Object.fromEntries(units.map(u => [u.id, u.name])); seatPilots(); tankTeams = { A: units.some(u => u.team === "A" && TKC(u)), B: units.some(u => u.team === "B" && TKC(u)) }; round = 1; winner = null; result = null;
+  droneDeployOn = true; try { buildUnits(); } finally { droneDeployOn = false; } unitNames = Object.fromEntries(units.map(u => [u.id, u.name])); seatPilots(); wound(); tankTeams = { A: units.some(u => u.team === "A" && TKC(u)), B: units.some(u => u.team === "B" && TKC(u)) }; round = 1; winner = null; result = null;
   // v2.38 (Dao 2026-12-17: "caps apply by game type, not by unit comp"): the match size is the number of picks a side made
   // (one infantry platoon of up to 6 squads = one pick, rosterSlots). 1 pick a side = duel, 20 rounds; up to 2 = 20; 3+ = 25.
   { const sl = t => rosterSlots(units.filter(u => u.team === t).map(u => u.name)) + droneGroups[t], m = Math.max(sl("A"), sl("B"));
@@ -1948,6 +1953,12 @@ function newGameCore(){
 // Veteran. SLABs, Mules and tanks have pilots (Dao 2026-12-28); the entries of infantry and drones are ignored. The pilot travels with the unit.
 let pilots = null;
 const pilotSeat = n => !!(CLASSES[n] && !CLASSES[n].inf && !CLASSES[n].drone);
+// wounds (Dao 2026-12-28: a boss tank with "preexisting damage on the tank instead of changing" its armor): { B5:{ eng:5, ll:0 } } = the boxes a unit has left as the battle
+// begins; its maximum stays. Limbs may be gone (0), every other part keeps at least one box. Nobody scores for it.
+let wounds = null; const partMax = (C, k) => { const b = C.boxes; return { head:b.head, la:b.la ?? b.arm, ra:b.ra ?? b.arm, ll:b.ll ?? b.leg, rl:b.rl ?? b.leg, eng:b.eng, pil:b.pil }[k]; };
+function woundsOK(w, ro){ return w == null || !!ro && typeof w === "object" && Object.entries(w).every(([id, h]) => { const m = /^([AB])([1-9]\d*)$/.exec(id), C = m && CLASSES[ro[m[1]][m[2] - 1]];
+  return !!C && !C.inf && !C.drone && !!h && typeof h === "object" && Object.entries(h).every(([k, n]) => { const max = partMax(C, k); return max != null && Number.isInteger(n) && n <= max && n >= (/^[lr][al]$/.test(k) ? 0 : Math.min(1, max)); }); }); }
+function wound(){ for (const [id, h] of Object.entries(wounds || {})){ const u = unitById(id); if (u) Object.assign(u.hp, h); } }
 // tracks: a FOX HILL run's skill tracks (rules/core.js, PILOT.tracks); a refused game leaves the rule as it was
 function pilotsOK(ps, ro, tracks){ const was = CMRules.PILOT.tracks; CMRules.PILOT.tracks = !!tracks; const ok = crewsOK(ps, ro); if (!ok) CMRules.PILOT.tracks = was; return ok; }
 function crewsOK(ps, ro){ return ps == null || !!ro && ["A","B"].every(t => ps[t] == null || Array.isArray(ps[t]) && ps[t].length <= ro[t].length && ps[t].every(p => p == null || CMRules.pilotOK(p))); }
@@ -2030,6 +2041,7 @@ const Engine = {
     // v2.38 (QC2 L3): a roster naming an unknown suit, or a side with no units, is refused before anything is reset
     if (c.type === "newGame" && c.roster != null && !(["A","B"].every(t => Array.isArray(c.roster[t]) && c.roster[t].length && c.roster[t].every(n => typeof n === "string" && CLASSES[n] && CLASSES[n].boxes) && c.roster[t].some(n => !CLASSES[n].drone)))) return false;   // v2.58: drones alone can't hold the field
     if (c.type === "newGame" && !squadsOK(c.squads, c.roster)) return false;
+    if (c.type === "newGame" && !woundsOK(c.wounds, c.roster)) return false;
     if (c.type === "newGame" && !pilotsOK(c.pilots, c.roster, c.tracks)) return false;   // v3.31: unknown skill, or a grade that doesn't match its dice
     if (c.type !== "newGame") history.push(JSON.parse(JSON.stringify(c)));
     switch (c.type){
@@ -2037,8 +2049,9 @@ const Engine = {
         roster = c.roster ? { A:[...c.roster.A], B:[...c.roster.B] } : null;
         objSpec = c.objectives === "auto" || Array.isArray(c.objectives) ? JSON.parse(JSON.stringify(c.objectives)) : null;   // v2.76
         pilots = c.pilots && roster ? JSON.parse(JSON.stringify(c.pilots)) : null;
-        squads = manySquads(c.squads) ? { you:c.squads.you, ...(c.squads.ally ? { ally:c.squads.ally } : {}), foes:[...c.squads.foes] } : null; squadOrder = squads && squadsOf(squads);
-        history = [{ type:"newGame", setup, seed, roster, ...(objSpec ? { objectives:objSpec } : {}), ...(pilots ? { pilots } : {}), ...(CMRules.PILOT.tracks ? { tracks:true } : {}), ...(squads ? { squads } : {}) }]; newGameCore(); break;
+        wounds = c.wounds ? JSON.parse(JSON.stringify(c.wounds)) : null;
+        fours = !!(c.squads && c.squads.four); squads = manySquads(c.squads) ? { you:c.squads.you, ...(c.squads.ally ? { ally:c.squads.ally } : {}), foes:[...c.squads.foes] } : null; squadOrder = squads && squadsOf(squads);
+        history = [{ type:"newGame", setup, seed, roster, ...(objSpec ? { objectives:objSpec } : {}), ...(pilots ? { pilots } : {}), ...(wounds ? { wounds } : {}), ...(CMRules.PILOT.tracks ? { tracks:true } : {}), ...(squads || fours ? { squads: { ...(squads || c.squads), ...(fours ? { four:true } : {}) } } : {}) }]; newGameCore(); break;
       case "select": { const x = unitById(c.id); if (x && !active){ selected = x; } break; }
       case "action": chooseAction(c.act); break;
       case "move": moveTo(c.q, c.r, !!c.avoidZoc); break;
@@ -3781,6 +3794,10 @@ if (typeof module !== "undefined" && module.exports) module.exports = API; else 
     for (const t of f.traits) TRAITS[t.id] = t;
     FAM[f.id] = f;
   }
+  // The order on every screen, by importance (Dao 2026-12-28: "Dice, Evasion, Precision, Range, then the weapons, then the movement"). FAMILIES keeps its own order,
+  // because the draw goes through it: another order there would give other pilots for the same match code.
+  const LIST = ["dice", "evasion", "precision", "range", "energy", "ballistic", "missile", "melee", "jump", "sprint"].map(id => FAM[id]);
+  const inOrder = ids => [...ids].sort((a, b) => LIST.indexOf(FAM[get(a).family]) - LIST.indexOf(FAM[get(b).family]));
   const get = id => { const t = TRAITS[id]; if (!t) throw new Error(`CMPilots: unknown trait "${id}"`); return t; };
   const total = ids => ids.reduce((a, id) => a + get(id).pp, 0);
   function check(ids){
@@ -3897,7 +3914,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = API; else 
     return out;
   }
   const CMPilots = {
-    MAX_TRAITS, FAMILIES, TRAITS, RANKS, SQUAD, FACES, art, helmet, check, total, crew,
+    MAX_TRAITS, FAMILIES, LIST, inOrder, TRAITS, RANKS, SQUAD, FACES, art, helmet, check, total, crew,
     rankFits: (rank, o) => rankPool(rank, o || {}).length,
     rankTraits: (rank, o) => rankDraw(rankPool(rank, o || {}), (o && o.rng) || Math.random),
     helmetSlot: (others, o) => helmetSlot(others || [], (o && o.rng) || Math.random),
@@ -3951,48 +3968,55 @@ York Zambesi Zealous Zebra Zephyr Zest `;
   W.CMSuitNames = { LIST, pick, squad }; if (typeof module !== "undefined") module.exports = W.CMSuitNames;
 })();
 
-;// Written by fit_holdout.py from 9425 computer fights (865 of them demo runs). w = points added per column of CMStrength.parts.
-(typeof window !== "undefined" ? window : globalThis).CMStrengthModel = {"w": {"armor": -0.0559, "armor2": -0.0697, "mp": 0.0011, "jets": 0.1015, "jets*mp": 0.1941, "over": 0.2248, "spare": -0.357, "bat": -0.8809, "w_en": 0.0956, "w_ms": -0.2006, "w_ba": -0.0596, "w_fl": -0.633, "w_bl": -0.0869, "j*en": 0.0783, "j*ms": 0.025, "j*ba": 0.0592, "j*bl": -0.002, "walk*bl": 0.0899, "walk*ms": -0.0795, "walk*ba": -0.0339, "LL": -0.023, "M2": 0.626, "AC": 0.7882, "SG": 0.2398, "noarm": 0.0014, "fire": -0.0437, "fire2": -0.4426, "a*fire": 0.0255, "fj*ms5": 0.6265, "fj*ba3": 0.4741, "fj*en4": 0.5216, "fj*allms": -2.6978, "fj*mix": -0.7297, "slow*close": -0.1297, "fast*long": 0.6589, "one gun": -0.0567, "need": 0.0355, "g_range": 0.0, "g_dmg": 0.0, "g_atk": 0.0, "p_energy": 2.7981, "p_ballistic": 0.4374, "p_missile": 0.1329, "p_melee": 1.0863, "p_evasion": 3.32, "p_jump": 1.0588, "p_sprint": 0.3444, "p_precision": 3.4478, "p_short": 0.391, "p_long": 1.1939, "p_rookie": -4.3796, "p_ace": 1.5554, "p_legend": 3.533, "p_low": -0.0435, "p_ev-": 1.3216, "p_hit-": -0.9434, "rookie*hit-": -3.8638}, "units": {"Mule": 3.845, "Infantry": 1.575, "Drones": 22.314}, "k": 7.814, "count": 0.0404, "first": 1.8089, "team": [0.0968, 0.0104, -0.0269, -0.0486]};
+;// Weights for src/strength.js: units/sim/combined_strength/model.json (fit.py there), made by next15/model.py. Not from that fit: Infantry and Drones (as in the older real points model: 1.6 and 22 against 16 for a SLAB). k is for fights of four and more.
+(typeof window !== "undefined" ? window : globalThis).CMStrengthModel = {"base": 2.772588722239781, "heads": 0.1286, "k": 5.114, "first": 0, "tracks": true, "w": {"armor": 0.04807, "armor*guns": -0.00187, "armor2": -0.0138, "battery": -0.00251, "battery*over": 0.06118, "blade*armor": -0.01145, "blade*mp": 0.00145, "close*mp": -0.00123, "en*mp": -0.00446, "grade ATK": 0.15826, "grade ATK*mp": -0.02383, "grade blade": 0.12895, "grade damage": 0.50312, "grade damage multi": 0.22896, "grade damage small": -0.16334, "grade range": 0.03438, "grade range*mp": 0.02751, "guns": 0.03344, "guns2": -0.00429, "is_Mule": -1.60699, "is_T_Defender": 1.02628, "is_T_Desolator": 2.0351, "is_T_Dreadnought": 1.49454, "jets": 0.08643, "jets*armor": 0.01379, "jets*ba": 0.02161, "jets*blade": -0.00303, "jets*en": 0.01831, "jets*mp": 0.00829, "jets*ms": 0.00663, "ln pts": 0.34769, "missile only": 0.03146, "mp": 0.10246, "mp2": -0.00696, "ms*mp": -0.00341, "n_AC": 0.02732, "n_BL": 0.00463, "n_FL": -0.04554, "n_FX": 0.28752, "n_LL": 0.0108, "n_M2": -0.0049, "n_M4": 0.41821, "n_MG": -0.05997, "n_ML": 0.03156, "n_MS1": -0.03914, "n_MS2": -0.01149, "n_S6": 0.2454, "n_SG": -0.0375, "n_SL": -0.05738, "noarm": 0.00632, "one": -0.0173, "over": -0.03945, "p:ace": 0.22439, "p:ace*gun skill": -0.02681, "p:ace*jets": 0.07494, "p:ballistic+": 0.07851, "p:ballistic-": -0.04349, "p:energy+": 0.03013, "p:energy-": -0.06302, "p:evasion second+": 0.04514, "p:evasion second-": -0.01749, "p:evasion*armor": 0.00116, "p:evasion*jets+": 0.02537, "p:evasion*jets-": -0.01909, "p:evasion*mp": -0.00498, "p:evasion+": 0.17008, "p:evasion-": -0.10962, "p:gun skill squared": 0.01218, "p:gun skill+": 0.06494, "p:gun skill-": -0.04811, "p:jump+": 0.06564, "p:jump-": -0.07808, "p:legend": 0.32224, "p:legend*gun skill": -0.0439, "p:legend*jets": 0.12598, "p:long range": 0.00903, "p:long range*near guns": 0.14123, "p:melee*blade+": 0.07684, "p:melee*blade-": -0.09361, "p:melee+": 0.01837, "p:melee-": -0.01528, "p:missile+": 0.09573, "p:missile-": -0.03842, "p:mule ace": 0.19955, "p:mule evasion+": 0.17218, "p:mule evasion-": -0.05766, "p:mule gun skill+": 0.06538, "p:mule gun skill-": -0.17922, "p:mule legend": 0.26834, "p:mule long range": 0.1665, "p:mule precision+": 0.5937, "p:mule rookie": -0.27682, "p:mule short range": 0.09705, "p:mule sprint": 0.06295, "p:precision*1 damage+": 0.26631, "p:precision*guns+": 0.02394, "p:precision*guns-": -0.02081, "p:precision*multi+": 0.07523, "p:precision*multi-": -0.14981, "p:precision+": 0.17995, "p:precision-": -0.30923, "p:rookie": -0.29769, "p:rookie*gun skill": -0.02327, "p:rookie*jets": -0.04145, "p:short range": 0.06307, "p:short range*near guns": 0.02968, "p:sprint*jets": 0.01996, "p:sprint+": 0.03817, "p:sprint-": -0.02729, "p:tank ace": 0.25516, "p:tank evasion+": 0.1025, "p:tank evasion-": -0.05134, "p:tank gun skill+": 0.16488, "p:tank gun skill-": -0.18252, "p:tank legend": 0.33478, "p:tank long range": 0.06983, "p:tank precision+": 0.0924, "p:tank precision-": -0.32075, "p:tank rookie": -0.32965, "p:tank short range": 0.0929, "short": 0.03481, "spare": -0.00764, "two blades": -0.00737, "is_Infantry": -2.3, "is_Drones": 0.32}};
 
-;// Real points (hard mode): what a squad is worth in a fight, not what it costs. Weights in CMStrengthModel (src/strength_model.js), fitted on computer
-// fights by fit_holdout.py; this file is also what the fit reads its columns from, so the two can't drift apart.
-//   CMStrength.squad([{ c: class, traits: [...]|null, n: name }]) -> real points of the whole squad
+;// Real points (hard mode): since 2026-12-28 this is Combined Strength (Dao: "Yes, use this refactor for hard mode"), the real fighting power of a unit and its pilot in one number.
+// strength of a unit = exp(what the SLAB is) x exp(what the pilot adds); a side = the sum, a little more for many units; P(win) = 1/(1+(E/S)^k).
+//   CMStrength.squad([{ c: class, traits: [...]|null, n: name }]) -> strength of the side. one(u) one unit, slab(u) without its pilot, factor(u) the pilot's part.
+// Scale: plain stock SLABs of tier I / II / III are about 12 / 16 / 18. Weights: CMStrengthModel (strength_model.js), written by units/sim/combined_strength/fit.py, which reads its
+// columns from this file, so the two can't drift apart. Source: units/sim/combined_strength/strength.js; copies: FOX HILL's src/. Refit after changes of rules or prices.
 (() => {
-  const W = typeof window !== "undefined" ? window : globalThis;
-  const P = { SL: 1, ML: 2, LL: 3, M2: 3, BL: 1, MG: 1, SG: 2, FL: 1, MS1: 1, MS2: 2, AC: 3, S6: 6, M4: 6, FX: 6 }, DR = { SL: 1, ML: 2, LL: 3, M2: 3, BL: 0, MG: 0, SG: 2, FL: 2, MS1: 1, MS2: 2, AC: 2, S6: 6, M4: 6, FX: 6 };
-  const K = { SL: "en", ML: "en", LL: "en", M2: "ms", MS1: "ms", MS2: "ms", MG: "ba", SG: "ba", AC: "ba", FL: "fl", BL: "bl", S6: "ms", M4: "ms", FX: "en" }, sum = a => a.reduce((x, y) => x + y, 0);
-  const UNITS = ["Mule", "Infantry", "Drones"], guns = c => Object.values(c.mounts).filter(Boolean);
-  function parts(c, traits) {
-    const ws = guns(c), n = k => sum(ws.filter(w => K[w] === k).map(w => P[w])), cnt = (...l) => ws.filter(w => l.includes(w)).length, g = sum(ws.map(w => P[w]));
-    const mp = c.mp, j = c.jets ? 1 : 0, a = c.armorWeight / 4, draw = sum(ws.map(w => DR[w])), gen = 3 + (c.gen || 0), bat = 6 + (c.bat || 0), ms = n("ms"), fj = j && mp >= 5 ? 1 : 0, f = {};
-    Object.assign(f, { armor: a, armor2: (a - 7) ** 2, mp: mp - 3, jets: j, "jets*mp": j * (mp - 3), over: Math.max(0, draw - gen), spare: Math.max(0, gen - draw), bat: bat / 3 - 2 });
-    for (const k of ["en", "ms", "ba", "fl", "bl"]) f["w_" + k] = n(k);
-    for (const k of ["en", "ms", "ba", "bl"]) f["j*" + k] = j * (mp - 3) * n(k);
-    for (const k of ["bl", "ms", "ba"]) f["walk*" + k] = (1 - j) * (mp - 3) * n(k);
-    Object.assign(f, { LL: cnt("LL"), M2: cnt("M2"), AC: cnt("AC"), SG: cnt("SG"), noarm: ["la", "ra"].filter(k => !c.mounts[k]).length, fire: Math.min(g, 9), fire2: Math.max(0, g - 6), "a*fire": (a - 7) * (g - 5),
-      "fj*ms5": fj * Math.max(0, ms - 4), "fj*ba3": fj * Math.max(0, n("ba") - 2), "fj*en4": fj * Math.max(0, n("en") - 3), "fj*allms": fj * (ms === g ? 1 : 0), "fj*mix": fj * (ms > 0 && ms < g ? 1 : 0),
-      "slow*close": (mp <= 4 ? 1 : 0) * cnt("BL", "SG", "MG", "FL", "SL"), "fast*long": (1 - j) * (mp >= 6 ? 1 : 0) * Math.max(0, ms + 3 * cnt("LL") - 3), "one gun": ws.length === 1 ? 1 : 0, need: Math.max(0, draw - gen - (bat + (c.dualBack ? 2 : 0)) / 3 + 1) });   // the dual back adaptor brings 2 cells; f.bat stays the bought upgrades, its weight also takes their price back out
-    // weapon grades: silver range, gold damage, platinum ATK, each by the points of the weapon that has it
-    const G = c.grades || {}, gr = t => sum(Object.keys(c.mounts).map(m => c.mounts[m] && (G[m] || 0) >= t ? 1 + .5 * (P[c.mounts[m]] - 1) : 0)); f.g_range = gr(1); f.g_dmg = gr(2); f.g_atk = gr(3);
-    // pilot: a weapon skill counts by the share of the suit's gun points that use it (the Flamer is ballistic for pilots, its own group for the weapon weights; so is the Mortar, Dao 2026-12-27: skills work on the special guns)
-    const PK = { ...K, FL: "ba", M4: "ba" }, sh = k => sum(ws.filter(w => PK[w] === k).map(w => P[w])) / (g || 1), use = { energy: sh("en"), ballistic: sh("ba"), missile: sh("ms"), jump: j, melee: sh("bl") ? 1 : .4 };
-    for (const k of ["energy", "ballistic", "missile", "melee", "evasion", "jump", "sprint", "precision", "short", "long", "rookie", "ace", "legend"]) f["p_" + k] = 0;
-    f.p_low = 0; f["p_ev-"] = 0; f["p_hit-"] = 0;
-    for (const t of traits || []) { const m = /^([a-z]+)([+-]\d)$/.exec(t); if (!m) { f["p_" + t] = 1; continue; } const v = +m[2]; f["p_" + m[1]] = v * (m[1] in use ? use[m[1]] : 1); if (v < 0) f.p_low++; if (m[1] === "evasion" && v < 0) f["p_ev-"] = -v; if (/energy|ballistic|missile/.test(m[1]) && v < 0) f["p_hit-"] += -v * use[m[1]]; }
-    f["rookie*hit-"] = f.p_rookie * f["p_hit-"]; return f; }
-  // how a squad of suits fits together: only fast jumpers, only long guns, only close guns, mixed speeds
-  function team(cs) { if (cs.length < 2) return [0, 0, 0, 0]; const m = cs.length, q = f => cs.filter(f).length / m, mean = sum(cs.map(c => c.mp)) / m;
-    const long = c => 2 * sum(guns(c).filter(w => w === "LL" || K[w] === "ms").map(w => P[w])) > sum(guns(c).map(w => P[w])), close = c => ["la", "ra"].some(k => ["BL", "SG", "MG"].includes(c.mounts[k]));
-    return [q(c => c.jets && c.mp >= 5) ** 2, q(long) ** 2, q(close) ** 2, Math.sqrt(sum(cs.map(c => (c.mp - mean) ** 2)) / m)]; }
-  const isUnit = u => UNITS.includes(u.n) || !!u.c.inf || !!u.c.drone;
-  const softplus = x => x > 30 ? x : Math.log(1 + Math.exp(x));
-  function one(u) { const M = W.CMStrengthModel; if (isUnit(u)) return M.units[u.n]; const f = parts(u.c, u.traits); let z = u.c.pts; for (const k in M.w) z += M.w[k] * (f[k] || 0); return 3 + softplus(z - 3); }
-  function squad(L) { const M = W.CMStrengthModel, t = team(L.filter(u => !isUnit(u)).map(u => u.c)); return sum(L.map(one)) * L.length ** M.count * Math.exp(sum(t.map((x, i) => x * M.team[i]))); }
-  // chance that a squad of strength a beats one of strength b, and the enemy strength for a wanted chance
-  const chance = (a, b) => { const M = W.CMStrengthModel; return 1 / (1 + (b / a) ** M.k * Math.exp(-M.first)); }, foeFor = (a, p) => { const M = W.CMStrengthModel; return a * Math.exp((M.first - Math.log(p / (1 - p))) / M.k); };
-  // correction from fights: [{ x: ln(a / b), w: 1 won / 0 lost / .5, n: weight }] -> factor on the squad's strength (a prior keeps a few lucky fights from moving it far)
-  function correct(F, sd = .15) { const M = W.CMStrengthModel; let best = 0, top = -1e9; for (let d = -.6; d <= .6001; d += .005) { let l = -d * d / 2 / sd / sd; for (const f of F) { const z = M.k * (f.x + d) + M.first; l += (f.n ?? 1) * (f.w * z - softplus(z)); } if (l > top) { top = l; best = d; } } return Math.exp(best); }
-  const API = { parts, team, one, squad, chance, foeFor, correct, isUnit, UNITS }; W.CMStrength = API; if (typeof module !== "undefined" && module.exports) module.exports = API;
+const W=typeof window!=="undefined"?window:globalThis,model=()=>W.CMStrengthModel;
+const P={SL:1,ML:2,LL:3,M2:3,BL:1,MG:1,SG:2,FL:1,MS1:1,MS2:2,AC:3,S6:6,M4:6,FX:6,TG4:6,TG6:6,TG8:6},DR={SL:1,ML:2,LL:3,M2:3,SG:2,FL:2,MS1:1,MS2:2,AC:2,S6:6,M4:6,FX:6};
+const T={SL:"en",ML:"en",LL:"en",FX:"en",MG:"ba",SG:"ba",AC:"ba",FL:"ba",M4:"ba",TG4:"ba",TG6:"ba",TG8:"ba",MS1:"ms",MS2:"ms",M2:"ms",S6:"ms"},MULTI=["SG","AC","MS2","M2","S6","M4","FX"],CLOSE=["SL","MG","FL","SG","BL"];
+// they only count where the guns outdraw the generator: elsewhere they changed no result (units/sim/dual_back/cells)
+const sum=a=>a.reduce((x,y)=>x+y,0),kind=(c,n)=>c.tank?"T_"+n:c.pilotFront?"Mule":c.inf?"Infantry":c.drone||n==="Drones"?"Drones":null;
+function parts(c,n){const f={},k=kind(c,n);if(k){f["is_"+k]=1;return f}const CELLS=API.cells;
+  const ws=Object.values(c.mounts).filter(Boolean),g=sum(ws.map(w=>P[w])),draw=sum(ws.map(w=>DR[w]||0)),gen=3+(c.gen||0),own=6+(c.bat||0),bat=own+(c.dualBack?CELLS:0),a=c.armorWeight/4-7,m=c.mp-4,j=c.jets?1:0,cnt=w=>ws.filter(x=>x===w).length;
+  Object.assign(f,{one:1,"ln pts":Math.log(c.pts/16),armor:a,armor2:a*a,mp:m,mp2:m*m,jets:j,"jets*mp":j*m,"jets*armor":j*a,guns:g-5,guns2:(g-5)**2,"armor*guns":a*(g-5),over:Math.max(0,draw-gen),short:Math.max(0,draw-gen-bat/4),battery:own/3-2,"battery*over":(bat/3-2)*Math.min(1,Math.max(0,draw-gen)/3),spare:Math.max(0,gen-draw),noarm:["la","ra"].filter(x=>!c.mounts[x]).length});
+  for(const w of ["SL","ML","LL","M2","BL","MG","SG","FL","MS1","MS2","AC","S6","M4","FX"])f["n_"+w]=cnt(w);
+  const t=x=>sum(ws.filter(w=>T[w]===x).map(w=>P[w]));
+  Object.assign(f,{"blade*mp":cnt("BL")*m,"blade*armor":cnt("BL")*a,"two blades":cnt("BL")>1?1:0,"close*mp":sum(ws.filter(w=>CLOSE.includes(w)&&w!=="BL").map(w=>P[w]))*m,"jets*en":j*t("en"),"jets*ms":j*t("ms"),"jets*ba":j*t("ba"),"jets*blade":j*cnt("BL"),"missile only":t("ms")===g?1:0,"ms*mp":t("ms")*m,"en*mp":t("en")*m});
+  // weapon grades (FOX HILL), as shares of the guns: silver reaches farther, gold adds 1 damage a gun, platinum 1 ATK; Blades add damage to a hit
+  const G=c.grades;if(G&&Object.values(G).some(Boolean)){const M=Object.keys(c.mounts).filter(m=>c.mounts[m]&&G[m]),sh=t=>sum(M.filter(m=>c.mounts[m]!=="BL"&&G[m]>=t).map(m=>P[c.mounts[m]]))/g;
+    Object.assign(f,{"grade range":sh(1),"grade damage":M.filter(m=>c.mounts[m]!=="BL"&&G[m]>1).length/g,"grade ATK":sh(3),"grade damage small":M.filter(m=>["SL","MG","FL","MS1"].includes(c.mounts[m])&&G[m]>1).length/g,"grade damage multi":M.filter(m=>MULTI.includes(c.mounts[m])&&G[m]>1).length/g,"grade range*mp":sh(1)*m,"grade ATK*mp":sh(3)*m,"grade blade":sum(M.filter(m=>c.mounts[m]==="BL").map(m=>G[m]))/3})}
+  return f}
+// does this unit use the skill at all? One it never uses changes nothing, good or bad (Dao 2026-12-28: a ballistic Lark's pilot with Energy -2 and Missile -2 scores like one without them)
+function uses(c,t){const x=t.replace(/[+-]\d$/,""),y={energy:"en",ballistic:"ba",missile:"ms"}[x];return y?Object.values(c.mounts).some(w=>w&&T[w]===y):x==="melee"?!c.noMelee:x==="jump"?!!c.jets:x==="sprint"?!c.inf&&!c.drone:true}
+function skills(c,traits,n){const f={},k=kind(c,n),L=(traits||[]).filter(t=>uses(c,t));if(!L.length||c.inf||c.drone)return f;const ws=Object.values(c.mounts).filter(Boolean),gw=ws.filter(w=>w!=="BL"),g=sum(gw.map(w=>P[w]))||1,bl=ws.filter(w=>w==="BL").length,sh=x=>sum(gw.filter(w=>T[w]===x).map(w=>P[w]))/g*(bl?g/(g+bl*2):1),multi=sum(gw.filter(w=>MULTI.includes(w)).map(w=>P[w]))/g,m=c.mp-4,j=c.jets?1:0,near=sum(gw.filter(w=>CLOSE.includes(w)).map(w=>P[w]))/g;
+  let atk=0,dice=0;const add=(n,v)=>f[n]=(f[n]||0)+v,u=c.tank?"tank ":c.pilotFront?"mule ":"";
+  for(const t of L.includes("long")&&API.tracks()?[...L,"short"]:L){const q=/^([a-z]+)([+-]\d)$/.exec(t);if(!q){if(t==="ace"||t==="legend"||t==="rookie"){add(u+t,1);dice=t}else if(t==="short"){add(u+"short range",u?1:1);if(!u)add("short range*near guns",near)}else{add(u+"long range",1);if(!u)add("long range*near guns",near)}continue}
+    const x=q[1],v=+q[2],s=v>0?"+":"-",z=Math.abs(v);
+    if(x==="energy"||x==="ballistic"||x==="missile"){const e=(u?1:sh({energy:"en",ballistic:"ba",missile:"ms"}[x]))*z;atk+=e*Math.sign(v);add(u+"gun skill"+s,e);if(!u)add(x+s,e)}
+    else if(x==="melee"){add("melee"+s,z);if(bl)add("melee*blade"+s,z)}
+    else if(x==="evasion"){add(u+"evasion"+s,z);if(!u){if(z>1)add("evasion second"+s,1);add("evasion*mp",v*m);add("evasion*jets"+s,z*j);add("evasion*armor",v*(c.armorWeight/4-7))}}
+    else if(x==="precision"){if(c.pilotFront&&v<0)continue;const one=u?0:sum(gw.filter(w=>["SL","MG","FL","MS1"].includes(w)).map(w=>P[w]))/g,q1=v<0?1-one:1;if(!q1)continue;add(u+"precision"+s,q1);if(!u){add("precision*multi"+s,multi);add("precision*guns"+s,ws.length-3);if(v>0)add("precision*1 damage+",one)}}
+    else if(x==="jump"){add("jump"+s,z)}else if(x==="sprint"){if(u)add(u+"sprint",v);else{add("sprint"+s,z*(j?0:1));add("sprint*jets",v*j)}}}
+  if(!u&&API.tracks()){add("many+",Math.max(0,L.filter(t=>/\+|ace|legend|short|long/.test(t)).length-3));add("many-",Math.max(0,L.filter(t=>/-|rookie/.test(t)).length-3))}   // skill tracks hold up to ten skills; the other fights had four at most
+  if(!u&&j&&dice)add(dice+"*jets",1);if(!u&&dice){add(dice+"*gun skill",atk);} if(!u&&atk)add("gun skill squared",atk*Math.abs(atk));
+  return f}
+
+const columns=u=>({...parts(u.c,u.n),...Object.fromEntries(Object.entries(skills(u.c,u.traits,u.n)).map(([k,v])=>["p:"+k,v]))});
+const dot=(f,w,pre="")=>sum(Object.entries(f).map(([k,v])=>(w[pre+k]||0)*v)),UNITS=["Mule","Infantry","Drones"],isUnit=u=>UNITS.includes(u.n)||!!u.c.inf||!!u.c.drone;
+const slab=u=>Math.exp(model().base+dot(parts(u.c,u.n),model().w)),factor=u=>Math.exp(dot(skills(u.c,u.traits,u.n),model().w,"p:")),one=u=>slab(u)*factor(u);
+const squad=L=>sum(L.map(one))*L.length**model().heads,softplus=x=>x>30?x:Math.log(1+Math.exp(x));
+// chance that side a beats side b, and the enemy strength for a wanted chance. first = the player's edge in ln odds (0 outside FOX HILL)
+const chance=(a,b)=>{const M=model();return 1/(1+(b/a)**M.k*Math.exp(-M.first))},foeFor=(a,p)=>{const M=model();return a*Math.exp((M.first-Math.log(p/(1-p)))/M.k)};
+// correction from fights: [{ x: ln(a / b), w: 1 won / 0 lost / .5, n: weight }] -> factor on the squad's strength (a prior keeps a few lucky fights from moving it far)
+function correct(F,sd=.15){const M=model();let best=0,top=-1e9;for(let d=-.6;d<=.6001;d+=.005){let l=-d*d/2/sd/sd;for(const f of F){const z=M.k*(f.x+d)+M.first;l+=(f.n??1)*(f.w*z-softplus(z))}if(l>top){top=l;best=d}}return Math.exp(best)}
+// cells: what the dual back brings (Dao 2026-12-28; 0 for fights played before). tracks: FOX HILL's skill tracks, where Long Master keeps Short Master's bonus
+const API={uses,parts,skills,columns,slab,factor,one,squad,chance,foeFor,correct,isUnit,UNITS,cells:2,tracks:()=>!!(model()||{}).tracks};W.CMStrength = API;if(typeof module!=="undefined"&&module.exports)module.exports=API;
 })();
 
 ;// Roguelike run (Dao 2026-12-23): the rules of a run, without any screen. The page (src/hub.js), the simulator (test/sim.cjs) and the
@@ -4009,29 +4033,31 @@ York Zambesi Zealous Zebra Zephyr Zest `;
     // enemy suit", "the flamers should take care of infantry pretty handily". Tests with trained pilots: won 58 of 60 (3 Mules: 88%).
     // No Lark (it outruns the starting suits) and no Arbalest (it outranges them): nearly every lost test fight had one. Pilots without any training win only about half.
     open: { suits: ["Yeoman I", "Hoplite I", "Talon I"], with: [["Mule", 1], ["Infantry", 6]] },
-    waves: [28, 48, 68, 92, 116],                       // enemy points
-    foe: ["rookie", "rookie", "vet", "vet", "ace"],      // the enemy pilots' dice, by wave (Mules always have rookies)
-    fill: [0, 1, 1, 1, 0],                               // how many 12-point groups of Mules or infantry a wave can have (wave 1 is fixed, see open)
-    base: 24, trait: 8,                                  // trait points: a new pilot (Dao: "veteran dice, two weapons at +0, and def at +0" = 8 + 4 + 4 + 8), and every pilot after each wave
-    upgrade: 6, store: 6, first: { upgrade: 4, store: 4 },   // for the squad: after each wave, and at the start
-    // Hard mode (Dao 2026-12-23: "make it a "hard mode" toggle on the start screen"): from wave 2 on, the enemy is sized by the squad's real strength (src/strength.js)
-    // instead of the points in waves. win = how often the computer should win with the player's squad, by wave. My picks, not Dao's.
-    hard: { win: [null, .65, .6, .55, .5], trials: 16 },
-    bonus: { trait: 4, upgrade: 3, store: 3 },           // the extra a wave pays when it is won
-    // Tank hunts (Dao 2026-12-24: "allow it for Fox Hill select, should give an alternate non-tank if it's an option", "pilot kill rates are high enough that tanks should likely
-    // have a higher reward"): the second of the two offers can be a tank with two Mules, the first never is. My picks: which tank by wave (null: none), how often, and double pay.
-    // 36 test fights each: with drones won 100 / 92 / 100% in waves 3 to 5 (normal fights 92 / 83 / 67%), with Mules or infantry 38 / 17 / 68% (75 / 74 / 55%). A tank leaves no arms to salvage.
-    tank: { by: [null, null, "Defender", "Dreadnought", "Dreadnought"], with: ["Mule", "Mule"], odds: 2 / 3, pay: 2 },
-    // Endless (Dao 2026-12-27: "add an option to go into endless mode where the number of waves continues and the number of opponents also increases"): offered when the last wave is won. My picks:
-    // every wave 24 points more, as between waves 4 and 5; Legends as pilots from wave 9; no tank hunts. Who comes: horde() and tanks() below.
-    // Tanks (Dao 2026-12-27: "evaluate mandatory tanks after wave 5 to soak up points"): both missions of every endless wave have one, paid from the wave's points. My picks: which one from which wave, and more of them
-    // when eight SLABs can't take the rest of the points. Normal pay, not a tank hunt's.
-    endless: { step: 24, suits: 8, legend: 9, tanks: [[6, "Defender"], [8, "Dreadnought"], [10, "Desolator"]], most: 4 },
+    // Fifteen waves in three acts of five (Dao 2026-12-28: "15 waves, 3 acts"). Enemies are sized by Combined Strength (src/strength.js): each number is the share of the player's own strength that a wave
+    // brings at medium danger, "scale for like 80% win rate for waves after 2". The fifth wave of an act is its boss: "tank squad + enemy squad at end of round boss, appropriately scaled". Tuned with test/sim15.cjs.
+    waves: [null, .52, .66, .7, .76, .72, .72, .72, .72, .6, .72, .72, .7, .7, .56], act: 5, boss: ["Defender", "Dreadnought", "Desolator"],
+    // The first boss's Defender comes with damage from an earlier fight (Dao 2026-12-28: "Let's provide a look at preexisting damage on the tank instead of changing [its] armor", "Should feel like a knowledge check, missiles and
+    // drones to beat out tanks"): the boxes it has left (newGame wounds). Its plates are whole, so squads without missiles or drones lose most of the time (simulated with .76: missiles on one SLAB about 85%, drones 95%, neither 40%). Tuned with test/know.cjs.
+    wounds: { Defender: { la: 3, ll: 2, rl: 1, eng: 4, pil: 5 } },
+    // "give a high/med/low danger/reward option on each wave": share = the enemy's size against medium danger, the rest is what a win pays (trait points each pilot, upgrade and store points for the squad); a boss pays half as much again. My picks.
+    danger: [{ id: "low", name: "Low", share: .88, trait: 3, upgrade: 2, store: 3 }, { id: "medium", name: "Medium", share: 1, trait: 4, upgrade: 3, store: 4 }, { id: "high", name: "High", share: 1.12, trait: 6, upgrade: 4, store: 6 }], bossPay: 1.5,
+    // Dao 2026-12-28: "Maybe do an easy mode with 20% less combined strength rating and a hard mode with 20% more strength rating"
+    modes: [{ id: "easy", name: "Easy", share: .8 }, { id: "standard", name: "Standard", share: 1 }, { id: "hard", name: "Hard", share: 1.2 }],
+    grow: { trait: .012, upgrade: .01, store: .006 },     // what one unspent point is worth in Combined Strength (ln): the enemies are sized for a squad that has spent its points, so saving them up gains nothing
+    late: 8,                                             // a recruit in the middle of a run has so many points less than the others
+    base: 24,                                             // trait points: a new pilot (Dao: "veteran dice, two weapons at +0, and def at +0" = 8 + 4 + 4 + 8)
+    first: { upgrade: 8, store: 8 },   // for the squad at the start
+    // Endless (Dao 2026-12-27: "add an option to go into endless mode where the number of waves continues and the number of opponents also increases"): offered when the last wave is won. My picks: every wave
+    // step more of the player's strength, up to eight SLABs, and a boss squad with its tank every fifth wave, the biggest tank as in act 3.
+    endless: { share: .72, step: .03, boss: .8 },
+    // What an enemy squad may have, by act: SLABs of tier I to III, weapons up to a grade, the dice of its pilots from .. to ("Enemies should become more elite w/ combined squad ratings").
+    // dice: seats 1 and 3 against the squad's, seats 2 and 4; a boss, the knight beside the tank, one better than its squad. My picks.
+    elite: [{ tier: 2, grade: 0, dice: [0, 1] }, { tier: 3, grade: 2, dice: [0, 2] }, { tier: 3, grade: 3, dice: [1, 3] }], dice: [0, -1], lead: { grade: 1, skills: 1, dice: 1 },
+    four: true,                                          // enemy squads start as a finger four (prototype/engine/squads.js)
     shelf: 8, reroll: 1,                                 // weapons in stock, price of a new stock
-    // The 6 point back guns (Dao 2026-12-26, "Allow for the fox hunt mode though", "As a buyable weapon", "With no 1 pt arm limit"): Swarm, Mortar, Focus Laser. My picks: the price (what they
-    // are worth in the special SLABs), from which wave on the store has one, and one in every stock. "Give them the upgrade options too" (Dao 2026-12-27): silver, gold and platinum like all other weapons, by the same odds and prices. They are not in the garage, so the build rules don't know them.
-    big: { guns: ["S6", "M4", "FX"], price: 6, from: 3, stock: 1 },
-    odds: w => [6, 2 + w, w, Math.max(0, w - 1)] };      // how often each grade is in stock, by wave
+    // The store by act (Dao 2026-12-28: "one ptrs are free, 2pts are buyable at act 1, 3pts at act 2, everything at act 3", "Tiers look good" = up to silver, gold, platinum, "Costs look good" = the big back guns 10 to 12 points).
+    // cost: the dearest weapon by build cost; odds: base, silver, gold, platinum; big: how many big guns are in a stock (Swarm, Mortar, Focus Laser; Dao 2026-12-26: "As a buyable weapon", "With no 1 pt arm limit"). My picks: the odds, and which gun costs how much, by its Combined Strength.
+    shop: [{ cost: 2, odds: [5, 4, 0, 0], big: 0 }, { cost: 3, odds: [4, 4, 3, 0], big: 0 }, { cost: 3, odds: [2, 3, 4, 3], big: 1 }], big: { guns: ["S6", "M4", "FX"], price: { S6: 10, FX: 11, M4: 12 }, pts: 6 } };
   // Weapon grades (Dao 2026-12-23): base is the base game's weapon; "silver has +1 range on short, gold has that and +1 on damage, plat has gold and +1 ATK".
   // The fight applies them in src/grades.js. Not Dao's: the prices (add = on top of the weapon's build cost) and no silver Blade (it has no range).
   // Blades (2026-12-25): "Silver is +1 dmg on one swing", "gold adds +2 on one swing", "plat adds +1ATK to one swing"; how a hit uses it: src/grades.js.
@@ -4045,8 +4071,8 @@ York Zambesi Zealous Zebra Zephyr Zest `;
   const MAPS = { skirmish: "Old Growth", city: "Last Train", desert: "Lone Oasis", steppe: "Red Flag", crossing: "Bridgehead" };
   // Dao 2026-12-23, with a Unit Creator picture: "players should start in this suit". 8 points: MP 3, 16 boxes, Flamers on both arms, a Machine Gun on the back.
   const STARTER = { mp: 3, armorWeight: 16, mounts: { la: "FL", ra: "FL", back: "MG", bk2: null } };
-  // Machine Guns and Flamers are free: any number, any time, so they never go to the rack or the store's shelf. My reading: a better grade of one still costs its grade.
-  const FREE = ["MG", "FL"], free = x => FREE.includes(x);
+  // Weapons of 1 point are free (Dao 2026-12-28: "one ptrs are free"; before that Machine Guns and Flamers): any number, any time, so they never go to the rack or the store's shelf. My reading: a better grade of one still costs its grade.
+  const FREE = Object.keys(R.WCOST).filter(c => R.WCOST[c] === 1), free = x => FREE.includes(x);
   const TIER = t => Object.keys(R.CLASSES).filter(n => R.CLASSES[n].tier === t && !R.CLASSES[n].retired && !R.CLASSES[n].special && !N.LIST.includes(n));   // enemies: the game's own list, so a new roster needs no change here
   const SUPPORT = { Drones: ["Drones"], Mule: ["Mule", "Mule", "Mule"], Infantry: Array(6).fill("Infantry") };   // 12 points each
   const MOUNTS = ["la", "back", "bk2", "ra"], copy = o => JSON.parse(JSON.stringify(o)), sum = a => a.reduce((x, y) => x + y, 0);
@@ -4066,16 +4092,19 @@ York Zambesi Zealous Zebra Zephyr Zest `;
   // a run has used each voice; a replacement gets the one used least that nobody in the squad has (my reading, so that no two pilots sound the same), by lot if there are several.
   const VOICES = [{ id: "Chatty", sex: "M", ethnicity: "white" }, { id: "Laconic", sex: "M", ethnicity: "hispanic" }, { id: "Aggressive", sex: "F", ethnicity: "white" }, { id: "Gloomy", sex: "F", ethnicity: "asian" }];
   const SPARE = [{ id: "Shy", sex: "M" }, { id: "Confident", sex: "M" }, { id: "Cheerful", sex: "F" }, { id: "Cold", sex: "F" }], LOOKS = ["white", "hispanic", "asian"];
+  // Dao 2026-12-28: "Have new recruits start off 8 pts worse than same round squad members": 8 less than a pilot who has been there since wave 1 (S.earned), but never less than a new squad's.
+  const recruitPts = S => Math.max(CFG.base, CFG.base + (S.earned || 0) - CFG.late);
   function recruit(S, others, voice) { return person(S, others, VOICES.find(v => v.id === voice) || VOICES.find(v => !others.some(p => p.voice === v.id)) || VOICES[0]); }
-  function person(S, others, v) { const p = P.person("rookie", others, { sex: v.sex, ethnicity: v.ethnicity, rng: rnd(S) }); return dress({ ...p, voice: v.id, lv: Object.fromEntries(TRACKS.map(t => [t.id, 0])), pts: CFG.base, spent: 0, waves: 0, kills: 0 }); }
+  function person(S, others, v) { const p = P.person("rookie", others, { sex: v.sex, ethnicity: v.ethnicity, rng: rnd(S) }); return dress({ ...p, voice: v.id, lv: Object.fromEntries(TRACKS.map(t => [t.id, 0])), pts: recruitPts(S), spent: 0, waves: 0, kills: 0 }); }
   function replacement(S) { const said = S.said ||= Object.fromEntries(VOICES.map(v => [v.id, 1])), n = v => said[v.id] || 0, free = [...VOICES, ...SPARE].filter(v => !S.pilots.some(p => p.voice === v.id)), low = Math.min(...free.map(n)), list = free.filter(v => n(v) === low), rng = rnd(S);
     const v = list[Math.floor(rng() * list.length)], ethnicity = LOOKS[Math.floor(rng() * LOOKS.length)]; said[v.id] = n(v) + 1; return person(S, S.pilots, { ...v, ethnicity }); }
   const level = (p, f) => track(f).steps[p.lv[f]], next = (p, f) => { const n = track(f).steps[p.lv[f] + 1]; return n ? { ...n, cost: n.pp - level(p, f).pp } : null; };
   function dress(p) { p.traits = TRACKS.map(t => t.steps[p.lv[t.id]].id).filter(Boolean); p.rank = level(p, "dice").id || "vet"; return p; }   // the portrait and grade follow the dice track
   function train(S, i, f) { const p = S.pilots[i], n = next(p, f); if (!n || n.cost > p.pts) return false; p.pts -= n.cost; p.spent += n.cost; p.lv[f]++; dress(p); return true; }
+  const GUNS = { energy: ["SL", "ML", "LL", "FX"], ballistic: ["MG", "SG", "AC", "FL", "M4"], missile: ["M2", "MS1", "MS2", "S6"] };      // which weapons a skill family is for
   // does this family do anything in this suit?
   function matters(f, d) { const c = MOUNTS.map(m => d.mounts[m]).filter(Boolean), has = (...l) => l.some(w => c.includes(w));
-    return { energy: has("SL", "ML", "LL", "FX"), ballistic: has("MG", "SG", "AC", "FL", "M4"), missile: has("M2", "MS1", "MS2", "S6"), jump: d.jets, range: c.some(w => w !== "BL") }[f] !== false; }
+    return { ...Object.fromEntries(Object.entries(GUNS).map(([f, l]) => [f, has(...l)])), jump: d.jets, range: c.some(w => w !== "BL") }[f] !== false; }
   function swapSeats(S, a, b) { [S.pilots[a], S.pilots[b]] = [S.pilots[b], S.pilots[a]]; }
 
   // The first screen of a run (Dao 2026-12-23: "first run should select pilots"): another person for a seat, with the base points back
@@ -4132,81 +4161,100 @@ York Zambesi Zealous Zebra Zephyr Zest `;
   const armed = s => MOUNTS.some(m => s.def.mounts[m]);
 
   // ---- store
-  const price = x => (big(x) ? CFG.big.price : FREE.includes(code(x)) ? 0 : R.WCOST[code(x)]) + GRADES[grade(x)].add;
-  function restock(S) { const r = rnd(S), lot = () => { let t = r() * sum(w), g = 0; while ((t -= w[g]) >= 0) g++; return g; }, pool = Object.keys(R.WCOST), w = CFG.odds(S.wave), out = [], G = CFG.big, guns = S.wave < G.from ? [] : G.guns.filter(c => R.WEAPONS[c]);
-    if (guns.length && r() < G.stock) out.push({ item: item(pick(guns, r), lot()), sold: false });
-    while (out.length < CFG.shelf) { const g = lot(), c = pool.splice(Math.floor(r() * pool.length), 1)[0]; out.push({ item: item(c, FREE.includes(c) && !g ? 1 : g), sold: false }); }
+  const actOf = wave => Math.min(CFG.boss.length, Math.ceil(wave / CFG.act)), isBoss = wave => wave % CFG.act === 0;
+  const price = x => (big(x) ? CFG.big.price[code(x)] : FREE.includes(code(x)) ? 0 : R.WCOST[code(x)]) + GRADES[grade(x)].add;
+  // eight different goods: any weapon the act has, in any grade it has. A free weapon comes only in a better grade.
+  function restock(S) { const r = rnd(S), A = CFG.shop[actOf(S.wave) - 1], out = [], put = x => out.push({ item: x, sold: false }), lot = () => { let t = r() * sum(A.odds), g = 0; while ((t -= A.odds[g]) >= 0) g++; return g; }, pool = Object.keys(R.WCOST).filter(c => R.WCOST[c] <= A.cost), guns = CFG.big.guns.filter(c => R.WEAPONS[c]);
+    for (let i = 0; i < A.big && guns.length; i++) put(item(guns.splice(Math.floor(r() * guns.length), 1)[0], lot()));
+    const dear = pool.filter(c => !FREE.includes(c)), cheap = FREE;      // three of four goods are weapons that cost something
+    for (let k = 0; out.length < CFG.shelf && k < 500; k++) { const c = pick(r() < .75 ? dear : cheap, r), g = lot(), x = item(c, FREE.includes(c) ? Math.max(1, g) : g); if (!out.some(o => o.item === x)) put(x); }
     S.shelf = out.sort((a, b) => price(a.item) - price(b.item) || (a.item < b.item ? -1 : 1)); }
   function buy(S, i) { const x = S.shelf[i]; if (!x || x.sold || price(x.item) > S.sp) return false; x.sold = true; S.sp -= price(x.item); S.rack.push(x.item); return true; }
   function reroll(S) { if (S.sp < CFG.reroll) return false; S.sp -= CFG.reroll; restock(S); return true; }
 
   // ---- waves: enemies are stock suits whose points add up to the wave's number
-  const isTank = n => !!(R.CLASSES[n] && R.CLASSES[n].tank), tankOf = o => o.bonus === "tank" ? o.foes.find(isTank) : null;   // tankOf: the tank of a tank hunt; tanks in endless waves are enemies like the others
-  const at = (l, wave) => l[Math.min(wave, l.length) - 1], past = wave => Math.max(0, wave - CFG.waves.length), wavePts = wave => at(CFG.waves, wave) + CFG.endless.step * past(wave), foeRank = wave => past(wave) && wave >= CFG.endless.legend ? "legend" : at(CFG.foe, wave);
-  // Tanks in endless waves have crews with the same dice as the SLABs (Dao's card 2026-12-27: "Tanks with SLAB dice"); in tank hunts they stay plain. The fight lets a tank have a pilot: build.py, pilotSeat
-  const foePilot = (wave, n) => { const k = n === "Mule" ? "rookie" : foeRank(wave); return k === "vet" || isTank(n) && !past(wave) ? null : { rank: k, traits: [k] }; };
-  const FILL = [["Mule", 3], ["Infantry", 6]];
-  // Endless waves (Dao 2026-12-27: "For the endless mode, fewer higher Tier opponents is preferred over swarms"): a tank or more, and as few SLABs as the points allow, so tier III with a tier II or a few where the points don't add up, never tier I, Mules or infantry.
-  // My picks: eight SLABs at most; what they can't take goes into more tanks, each time the cheapest one that is enough.
-  function horde(pts, r) { const n = Math.max(1, Math.ceil(pts / 20)), cut = Math.min(n, Math.max(0, Math.round((20 * n - pts) / 4))), list = [[3, n - cut], [2, cut]], out = [];   // a tier II is 4 points under a tier III
-    for (const [t, m] of list) { let bag = []; for (let i = 0; i < m; i++) { if (!bag.length) bag = TIER(t); out.push(bag.splice(Math.floor(r() * bag.length), 1)[0]); } }
-    for (let i = out.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [out[i], out[j]] = [out[j], out[i]]; } return out; }
-  const split = (many, all = many) => { const half = Math.ceil(many / 2), third = Math.ceil(many / 3); return many > 8 ? [third, third, all - 2 * third] : many > 4 ? [half, all - half] : [all]; }, squadsOf = foes => split(foes.filter(n => !FILL.some(f => f[0] === n)).length, foes.length);
-  const spread = (t, slabs) => { const x = [...slabs], at = split(t.length + x.length); t.forEach((n, i) => x.splice(sum(at.slice(0, i)), 0, n)); return x; };   // every squad gets a tank, as far as they go
-  const tanks = (pts, wave) => { const E = CFG.endless, first = (E.tanks.filter(x => x[0] <= wave).pop() || [])[1], all = E.tanks.map(x => x[1]), out = first ? [first] : [], full = 20 * E.suits; while (first && out.length < E.most) { const over = pts - listPts(out) - full; if (over <= 0) break; out.push(all.find(n => R.CLASSES[n].pts >= over) || all.at(-1)); } return out; };
-  function enemies(pts, wave, r) {
-    if (wave === 1) return [pick(CFG.open.suits, r), ...CFG.open.with.flatMap(([n, k]) => Array(k).fill(n))];
-    if (past(wave)) { const t = tanks(pts, wave), left = pts - listPts(t); return spread(t, horde(left - left % 4, r)); }
-    const T = [1, 2, 3].map(TIER), sets = [], most = CFG.fill[wave - 1] || 0;
-    for (let f = 0; f <= most; f++) for (let c = 0; c * 20 <= pts; c++) for (let b = 0; b * 16 + c * 20 <= pts; b++) { const a = (pts - f * 12 - b * 16 - c * 20) / 12, n = a + b + c; if (a < 0 || a % 1 || n < 1 || n > 8 || n + f < Math.min(4, wave + 1)) continue; if (b && wave < 2 || c && wave < 3) continue; sets.push([f, a, b, c]); }
-    const [f, ...mix] = pick(sets, r), out = [], fill = [...FILL]; mix.forEach((n, t) => { let bag = []; for (let i = 0; i < n; i++) { if (!bag.length) bag = [...T[t]]; out.push(bag.splice(Math.floor(r() * bag.length), 1)[0]); } });
-    for (let i = 0; i < f; i++) { const [n, k] = fill.splice(Math.floor(r() * fill.length), 1)[0]; for (let j = 0; j < k; j++) out.push(n); } return out; }
-  // Commanders who play worse than the others get more points (Dao 2026-12-27: "They're weaker than the less identifiable ones, but can look at scaling point ratios to close the gap"); how much stands in src/commanders.js. From wave 4 on, the waves it was measured in; waves 1 to 3 stay as they are (my pick).
-  const foePts = S => { const p = wavePts(S.wave), C = W.CMCommanders; return C && C.worth && S.wave > 3 ? 4 * Math.round(p * C.worth(S, p > 300 ? 3 : p > 80 ? 2 : 1) / 4) : p; };
-  function plan(S) { const r = rnd(S), pts = foePts(S), maps = Object.keys(MAPS), kinds = Object.keys(CFG.bonus), out = [];
-    for (let i = 0; i < 2; i++) { const map = maps.splice(Math.floor(r() * maps.length), 1)[0], bonus = kinds.splice(Math.floor(r() * kinds.length), 1)[0]; const foes = enemies(pts, S.wave, r); out.push({ map, bonus, pts: past(S.wave) ? listPts(foes) : pts, foes, seed: Math.floor(r() * 1e6) + 1 }); }
-    const T = CFG.tank, t = T.by[S.wave - 1]; if (t && r() < T.odds) { const o = out[1]; o.foes = [t, ...T.with]; o.pts = listPts(o.foes); o.bonus = "tank"; }
-    S.offers = out; S.choice = 0; }
+  const isTank = n => !!(R.CLASSES[n] && R.CLASSES[n].tank), tankOf = o => o.foes.find(isTank) || null;   // tankOf: the tank of a boss wave
+  const at = (l, wave) => l[Math.min(wave, l.length) - 1], past = wave => Math.max(0, wave - CFG.waves.length);
+  // The crew of a Mule is always green; a tank's has the dice of the squad beside it (Dao's card 2026-12-27: "Tanks with SLAB dice"). The fight lets a tank have a pilot: build.py, pilotSeat
+  // ---- enemy squads (Dao 2026-12-28; who flies in them: src/commanders.js). An offer keeps them as o.foes = every enemy in seat order, o.sq = [[knight or tank, how many places], ...] and
+  // o.up = what a place has beyond its stock SLAB: { g: weapon grade, sk: pilot skills, boss, seat }, or null.
+  // "Yes, run upgrades in that order, if upgrading slab tiers, same thing" = seats 1, 3, 2, 4: 4 points raise one SLAB a tier; when all are at the top, whole SLABs get silver, gold and
+  // platinum weapons at the store's prices, and then pilot skills at half their Pilot Points (my price: 8 of them are worth about 4 points). "Drones mules and infantry are seat 5 as adders."
+  const ORDER = [0, 2, 1, 3], TIERS = ["", "I", "II", "III"], tierOf = n => TIERS.indexOf(n.split(" ")[1]), arms = n => sum(Object.values(R.CLASSES[n].mounts).map(x => x ? 1 : 0));
+  const FILL = [["Mule", 3], ["Infantry", 6], ["Drones", 1]];
+  // the skills of a SLAB in the order it learns them: a step of its main weapons, one of Evasion, and again, then Precision and what it moves by
+  const learns = n => { const c = R.CLASSES[n], by = {}; for (const x of Object.values(c.mounts)) if (x) { const f = Object.keys(GUNS).find(f => GUNS[f].includes(x)) || "melee"; by[f] = (by[f] || 0) + (R.WCOST[x] || 0); }
+    const gun = Object.keys(by).sort((a, b) => by[b] - by[a])[0], l = [gun, "evasion", gun, "evasion", "precision", c.jets ? "jump" : "sprint", c.jets ? "jump" : "sprint"], out = [], had = {};
+    for (const f of l) { const up = (track(f) || { steps: [] }).steps.filter(x => x.pp > 0), k = had[f] = (had[f] || 0) + 1; if (up[k - 1]) out.push({ f, id: up[k - 1].id, cost: Math.ceil((up[k - 1].pp - (k > 1 ? up[k - 2].pp : 0)) / 2) }); } return out; };
+  const skill = (u, left) => { const x = learns(u.n)[(u.k ||= 0)]; if (!x || x.cost > left) return 0; u.k++; (u.sk ||= {})[x.f] = x.id; u.cost += x.cost; return x.cost; };
+  const arm = (u, g, left) => { const c = arms(u.n) * (g - u.g); if (c <= 0 || c > left) return 0; u.g = g; u.cost += c; return c; };
+  const lift = (u, t) => { u.n = `${u.n.split(" ")[0]} ${TIERS[t]}`; };
+  // squads of the knights `keys`, sizes `ns`, for `pts` points, tiers up to E.tier, weapons up to E.grade; boss: the first knight comes better than the rest. Returns the squads and the points that found no use
+  function muster(keys, ns, pts, E, boss) { const top = E.tier;
+    const squads = keys.map((key, i) => ({ key, units: W.CMCommanders.LINE[key].split(" ").slice(0, ns[i]).map((n, seat) => ({ n: n + " I", g: 0, cost: 0, seat })), fill: [] })), all = squads.flatMap(s => ORDER.filter(i => i < s.units.length).map(i => s.units[i])); let left = pts - 12 * all.length;
+    if (boss) { const u = all[0], B = CFG.lead; u.boss = true; left -= 4 * (top - 1); lift(u, top); left -= arm(u, Math.min(3, E.grade + B.grade), left); for (let i = 0; i < B.skills; i++) left -= skill(u, left); }
+    for (let t = 2; t <= top; t++) for (const u of all) if (left >= 4 && tierOf(u.n) === t - 1) { lift(u, t); left -= 4; }
+    if (all.every(u => tierOf(u.n) === top)) { for (let g = 1; g <= E.grade; g++) for (const u of all) left -= arm(u, g, left); for (let more = 1; more;) { more = 0; for (const u of all) { const c = skill(u, left); left -= c; more += c; } } }
+    return { squads, left }; }
+  // the squads as an offer keeps them; a tank squad = { tank }
+  const hunt = t => ({ key: t, units: [{ n: t, g: 0, cost: 0, seat: 0 }], fill: ["Mule", "Mule", "Mule"] });
+  function field(squads, dice = 1) { const foes = [], up = [], sq = []; for (const s of squads) { sq.push([s.key, s.units.length + s.fill.length]); for (const u of s.units) { foes.push(u.n); up.push({ seat: u.seat, ...(u.g ? { g: u.g } : {}), ...(u.sk ? { sk: Object.values(u.sk) } : {}), ...(u.boss ? { boss: true } : {}), ...(u.cost ? { cost: u.cost } : {}) }); } for (const n of s.fill) { foes.push(n); up.push(null); } }
+    return { foes, sq, up, dice }; }
+  const worthOf = o => listPts(o.foes) + sum((o.up || []).map(u => u && u.cost || 0));
+  const fours = n => n > 4 ? [4, n - 4] : [n];      // never a fifth SLAB alone
+  const adders = (f, r, wave) => { const bag = FILL.filter(x => x[0] !== "Drones" || wave > 2), out = [];      // drones from wave 3 on: in wave 2 they made the easy fights hard (my pick)
+    for (let i = 0; i < f; i++) { const [n, k] = bag.splice(Math.floor(r() * bag.length), 1)[0]; for (let j = 0; j < k; j++) out.push(n); } return out; };
+  // An offer of the strength need.goal (src/strength.js): tries sizes, dice, adders and points, and takes the closest. A first knight with full seats is worth more than a crowd (Dao 2026-12-27: "fewer higher Tier
+  // opponents is preferred over swarms"), so each choice has a price in ln strength: `odd`. need: { goal, wave, act, boss: the tank or null, i: which offer }
+  function enemies(S, need, r) { const { wave, goal, boss, i } = need, C = W.CMCommanders, E = CFG.elite[need.act - 1];
+    if (wave === 1) { const [key] = C.leaders(S, i, 1), n = pick(CFG.open.suits, r); return field([{ key, units: [{ n, g: 0, cost: 0, seat: 0 }], fill: CFG.open.with.flatMap(([n, k]) => Array(k).fill(n)) }], 0); }
+    const keys = C.leaders(S, i, 2), T = boss ? [hunt(boss)] : [], f = boss ? 0 : r() < .5 ? 1 : 0, extra = adders(f, r, wave); let best = null;
+    const sizes = boss ? [[4, 0], [3, .02], [2, .05], [1, .1]] : [[4, 0], [3, .04], [2, .1], ...(need.act > 1 ? [[6, .05]] : []), ...(need.act > 2 || past(wave) ? [[7, .06], [8, .07]] : [])];
+    for (const [n, price] of sizes) for (let d = E.dice[0]; d <= E.dice[1]; d++) for (const [fill, lead] of boss ? [[[], true], [[], false]] : extra.length ? [[extra], [[]]] : [[[]]]) { const ns = fours(n), room = 40 + 60 * need.act;
+      for (let pts = 12 * n; pts <= 12 * n + room * ns.length; pts += 4) { const { squads, left } = muster(keys.slice(0, ns.length), ns, pts, E, !!lead); if (left < 0) continue; if (left > 3) break; squads.at(-1).fill = fill;
+        const o = field([...squads, ...T], d), s = W.CMStrength.squad(theirs(S, o)), off = Math.abs(Math.log(s / goal / C.worth(keys.slice(0, ns.length)))) + price + (fill === extra || lead ? 0 : .03) + .06 * r(); if (!best || off < best.off) best = { off, o, s }; } }
+    return { ...best.o, strength: best.s }; }
+  // The player's strength the enemies are sized for: the four SLABs as they went into the last fight (weapons lost there will be replaced), the pilots as they are, everything unspent as if it was spent, and Mules as support whatever comes.
+  const own = S => { const X = { ...S, support: "Mule", offers: [{ foes: [], up: [], map: "", seed: 0 }], choice: 0 }, idle = sum(S.pilots.map(p => p.pts)) / 4, G = CFG.grow; return W.CMStrength.squad(mine(X)) * Math.exp(G.trait * idle + G.upgrade * S.up + G.store * S.sp); };
+  const modeOf = S => CFG.modes.find(m => m.id === S.mode) || CFG.modes[1], share = (S, d) => (past(S.wave) ? (CFG.endless.share + CFG.endless.step * past(S.wave)) * (isBoss(S.wave) ? CFG.endless.boss : 1) : at(CFG.waves, S.wave) || 0) * d.share * modeOf(S).share, bossTank = wave => isBoss(wave) ? CFG.boss[actOf(wave) - 1] : null;
+  // three fights to choose from, low, medium and high danger, each on its own map with its own enemies; the first wave has one
+  function plan(S, a = own(S)) { const r = rnd(S), maps = Object.keys(MAPS), first = S.wave === 1, boss = bossTank(S.wave);
+    S.offers = (first ? [CFG.danger[1]] : CFG.danger).map((d, i) => { const map = maps.splice(Math.floor(r() * maps.length), 1)[0], goal = a * share(S, d), e = enemies(S, { goal, wave: S.wave, act: actOf(S.wave), boss, i }, r); return { map, danger: d.id, ...(boss ? { boss } : {}), goal, ...e, pts: worthOf(e), seed: Math.floor(r() * 1e6) + 1 }; });
+    S.own = a; S.choice = first ? 0 : 1; }
+  // An enemy with better weapons is a class of its own in the fight: "Talon III Gold". as = the stock SLAB whose model, doll and plan it has (src/classes.js)
+  const GRADED = ["", " Silver", " Gold", " Platinum"], className = (o, i) => o.foes[i] + GRADED[o.up && o.up[i] && o.up[i].g || 0];
+  const woundsOf = o => { const w = {}; o.foes.forEach((n, i) => { if (n === o.boss && CFG.wounds[n]) w["B" + (i + 1)] = { ...CFG.wounds[n] }; }); return Object.keys(w).length ? w : null; };
+  const classesOf = o => Object.fromEntries(o.foes.map((n, i) => [className(o, i), n, o.up && o.up[i] && o.up[i].g]).filter(x => x[2]).map(([k, n, g]) => { const c = R.CLASSES[n]; return [k, { ...copy(c), as: n, base: n, style: "east", grades: Object.fromEntries(MOUNTS.filter(m => c.mounts[m]).map(m => [m, g])) }]; }));
+  // The dice: seats 1 and 3 have the wave's, seats 2 and 4 one step below (my pick), a boss one step above. Mules always have rookies
+  const DICE = ["rookie", "vet", "ace", "legend"];
+  function crewOf(o, i) { const n = o.foes[i], u = o.up && o.up[i], base = o.dice ?? 1; if (R.CLASSES[n].inf || R.CLASSES[n].drone) return null; if (n === "Mule") return { rank: "rookie", traits: ["rookie"] };
+    const k = DICE[Math.max(0, Math.min(3, base + (!u || isTank(n) ? 0 : u.boss ? CFG.lead.dice : u.seat % 2 ? CFG.dice[1] : CFG.dice[0])))], sk = u && u.sk || []; return k === "vet" && !sk.length ? null : { rank: k, traits: [...(k === "vet" ? [] : [k]), ...sk] }; }
+  // what every enemy goes by: "Balin 1"; adders count from 5
+  const callsOf = o => { const C = W.CMCommanders, out = []; for (const [key, n] of o.sq) { const name = C.DRAGONS[key] || C.ALL[key][0], at = out.length; let slabs = 0; for (let j = 0; j < n; j++) { const slab = C.DRAGONS[key] || o.up[at + j]; if (slab) slabs++; out.push(`${name} ${slab ? j + 1 : Math.max(5, slabs + 1) + j - slabs}`); } } return out; };
 
-  // ---- hard mode: enemies as strong as the squad really is
+  // a run saved before the enemy squads had seats: its squads by number alone, two from five suits on, three from nine
+  const split = (many, all = many) => { const half = Math.ceil(many / 2), third = Math.ceil(many / 3); return many > 8 ? [third, third, all - 2 * third] : many > 4 ? [half, all - half] : [all]; }, squadsOf = foes => split(foes.filter(n => !FILL.some(f => f[0] === n)).length, foes.length);
+  // ---- both sides as src/strength.js reads them
   const unitOf = (n, traits, cl) => ({ n, traits, c: (cl || {})[n] || R.CLASSES[n] }), traitsOf = p => p ? p.traits : null;
   const mine = S => { const q = request(S); return q.roster.A.map((n, i) => unitOf(n, traitsOf(q.pilots.A[i]), q.classes)); };
-  const theirs = (S, foes) => foes.map(n => unitOf(n, traitsOf(R.CLASSES[n].inf ? null : foePilot(S.wave, n))));
-  const sign = S => JSON.stringify([S.wave, S.support, mine(S).slice(0, 4).map(u => [u.traits, u.c.pts, u.c.mounts, u.c.grades, u.c.mp, u.c.jets, u.c.boxes, u.c.gen, u.c.bat])]);
-  // an enemy squad worth about `goal` real points, under the same limits as a normal wave: tiers by wave, at most 8 suits, 12-point groups of Mules or infantry
-  function matched(S, goal, r, low = 0) { const T = [1, 2, 3].map(TIER), top = Math.min(3, S.wave), end = past(S.wave), most = end ? 0 : CFG.fill[S.wave - 1] || 0, least = end ? Math.ceil(low / 20) : Math.min(4, S.wave + 1), room = end ? 12 : 8, tier = () => end && r() < .7 ? 2 : Math.floor(r() * top); let best = null;
-    for (let k = 0; k < 400; k++) { const out = [], fill = [...FILL], f = Math.floor(r() * (most + 1)), rest = []; for (let i = 0; i < f; i++) { const [n, c] = fill.splice(Math.floor(r() * fill.length), 1)[0]; for (let j = 0; j < c; j++) rest.push(n); }
-      const n = Math.max(1, least - f) + Math.floor(r() * (room + 1 - Math.max(1, least - f))), used = {}; for (let i = 0; i < n; i++) { let x = pick(T[tier()], r); if (used[x]) x = pick(T[tier()], r); used[x] = 1; out.push(x); }
-      const foes = [...out, ...rest]; if (listPts(foes) < low) continue; const off = Math.abs(Math.log(W.CMStrength.squad(theirs(S, foes)) / goal)); if (!best || off < best.off) best = { off, foes }; if (off < .01 && k > 20) break; }
-    return best && best.foes; }
+  const theirs = (S, o) => { const cl = classesOf(o); return o.foes.map((n, i) => unitOf(className(o, i), traitsOf(crewOf(o, i)), cl)); };
   const listPts = foes => sum(foes.map(n => R.CLASSES[n].pts));
-  // Never fewer enemies than normal mode: an offer keeps its normal squad (o.base) unless the matched one is stronger and has at least as many points.
-  // sizes both offers. factor = what trial fights and earlier waves say on top of the estimate
-  function size(S, factor = 1) { if (!S.hard || S.wave < 2) return; const goal = W.CMStrength.foeFor(W.CMStrength.squad(mine(S)) * factor, at(CFG.hard.win, S.wave));
-    for (const o of S.offers) { if (tankOf(o)) continue; const b = o.base ||= { foes: o.foes, pts: o.pts }, t = b.foes.filter(isTank), rest = b.foes.filter(n => !isTank(n)), part = goal * listPts(rest) / listPts(b.foes);   // endless: the tank stays, the others are sized to their share of the strength
-      const up = part > W.CMStrength.squad(theirs(S, rest)) && matched(S, part, rnd({ rng: o.seed }), listPts(rest)); o.fit = !!up; o.foes = up ? spread(t, up) : b.foes; o.pts = up ? listPts(o.foes) : b.pts; } S.sized = sign(S); }
-  // one hidden trial fight: the squad as it stands against another enemy of the wanted size, on one of the two maps
-  function trial(S, factor, k) { const r = rnd({ rng: S.seed * 31 + S.wave * 1009 + k * 7919 }), A = mine(S), a = W.CMStrength.squad(A), foes = matched(S, W.CMStrength.foeFor(a * factor, .5), r), keep = [S.offers, S.choice];
-    S.offers = [{ map: keep[0][k % 2].map, seed: Math.floor(r() * 1e6) + 1, foes }]; S.choice = 0; const q = request(S); [S.offers, S.choice] = keep; return { q, x: Math.log(a / W.CMStrength.squad(theirs(S, foes))) }; }
-  // the player's own fights in hard mode, best kept over several runs: { x, w }
-  const met = S => ({ x: Math.log(W.CMStrength.squad(mine(S)) / W.CMStrength.squad(theirs(S, S.offers[S.choice].foes))) });
-
   // ---- a run
-  function start(seed, support = "Mule", names = N.squad(4), hard = false) {
-    const S = { v: 1, seed, rng: seed | 0, wave: 1, pilots: [], suits: names.map(suit), support, up: CFG.first.upgrade, sp: CFG.first.store, rack: [], broken: {}, shelf: [], offers: [], choice: 0, history: [], over: null };
-    for (let i = 0; i < 4; i++) S.pilots.push(recruit(S, S.pilots)); if (hard) S.hard = true; restock(S); plan(S); return S; }
+  function start(seed, support = "Mule", names = N.squad(4), mode = "standard") {
+    const S = { v: 2, mode, seed, rng: seed | 0, wave: 1, pilots: [], suits: names.map(suit), support, up: CFG.first.upgrade, sp: CFG.first.store, rack: [], broken: {}, shelf: [], offers: [], choice: 0, history: [], over: null };
+    for (let i = 0; i < 4; i++) S.pilots.push(recruit(S, S.pilots)); restock(S); plan(S); return S; }
   // Suit names are random and free to change at any time (src/suitnames.js). They don't use the run's random numbers, so a new name changes nothing else.
   const rename = (S, i) => { S.suits[i].def.name = N.pick(S.suits.map(s => s.def.name)); };
   // An arm without a weapon is no arm at all (Dao 2026-12-23: "to show missing parts (ex no arms)"): the game's own rule for suits built without one. Hits meant for it miss.
   const built = s => { const omit = ["la", "ra"].filter(m => !s.def.mounts[m]), armor = { ...s.def.armor }; for (const m of omit) armor[m] = 0; return { ...s.def, omit, armor }; };
   const suitName = (S, i) => S.suits[i].def.name;   // every suit is its own class in the fight, so it needs its own name
-  const armed_ = (s, c) => big(s.def.mounts.back) ? { ...c, mounts: { ...c.mounts, back: s.def.mounts.back }, pts: c.pts + CFG.big.price } : c;      // the big gun back on, for the fight
+  const armed_ = (s, c) => big(s.def.mounts.back) ? { ...c, mounts: { ...c.mounts, back: s.def.mounts.back }, pts: c.pts + CFG.big.pts } : c;      // the big gun back on, for the fight
   function request(S) {
     const o = S.offers[S.choice], A = [], pilots = [], classes = {};
     S.suits.forEach((s, i) => { const n = suitName(S, i); classes[n] = { ...armed_(s, B.toClass(built({ ...s, def: bare(s.def) }))), base: "Lark", grades: { ...s.grades }, salv: { la: s.east.la ? 1 : 0, ra: s.east.ra ? 1 : 0, back: s.east.back ? 1 : 0, bk2: s.east.bk2 ? 1 : 0 } }; A.push(n); const p = S.pilots[i]; pilots.push({ ...p }); });   // base: whose doll stands in until its own is drawn
     for (const n of SUPPORT[S.support]) { A.push(n); pilots.push(n === "Mule" ? { rank: "rookie", traits: ["rookie"] } : null); }
-    const foes = squadsOf(o.foes);   // two squads from five suits on, three from nine
-    return { map: o.map, seed: o.seed, roster: { A, B: o.foes }, tracks: true, pilots: { A: pilots, B: o.foes.map(n => R.CLASSES[n].inf ? null : foePilot(S.wave, n)) }, squads: { you: A.length, ally: 0, foes }, classes }; }
+    const calls = o.sq && callsOf(o), crew = o.foes.map((n, i) => { const p = crewOf(o, i), seat = !R.CLASSES[n].inf && !R.CLASSES[n].drone; return calls && seat ? { rank: "vet", traits: [], ...p, callsign: calls[i] } : p; });
+    return { map: o.map, seed: o.seed, roster: { A, B: o.foes.map((n, i) => className(o, i)) }, tracks: true, pilots: { A: pilots, B: crew }, squads: { you: A.length, ally: 0, ...(o.sq && CFG.four ? { four: true } : {}), foes: o.sq ? o.sq.map(x => x[1]) : squadsOf(o.foes) }, classes: { ...classes, ...classesOf(o) }, ...(calls ? { calls } : {}), ...(woundsOf(o) ? { wounds: woundsOf(o) } : {}) }; }
   // What a suit lost in the fight: each arm at 0 boxes takes its weapon with it, the engine at 0 takes the back weapon. The same for a suit that exploded: arms that still had boxes are thrown clear.
   // My pick: a lost weapon that is free is fitted again right away; any other leaves its mount empty until the player fits a new one.
   const HOLDS = { la: "la", ra: "ra", back: "eng", bk2: "eng" };
@@ -4215,28 +4263,28 @@ York Zambesi Zealous Zebra Zephyr Zest `;
   // What the won field gives: the arms of wrecked enemy suits, if they still have boxes. Untouched ones go to the rack; of damaged ones, two of a kind make one.
   // My picks: suits that are still standing when the fight ends on points keep their arms, Mules have none that fit, and every enemy is an orange, so East, suit.
   function salvage(S, q) { const rep = { good: [], hurt: [], made: [] };
-    for (const u of q.sides.B || []) { const c = R.CLASSES[u.name]; if (!c || !c.tier || c.tank || u.status !== "wreck" && !(u.out && u.out.blast)) continue;
+    const foes = S.offers[S.choice].foes; for (const [i, u] of (q.sides.B || []).entries()) { const c = R.CLASSES[foes[i]]; if (!c || !c.tier || c.tank || u.status !== "wreck" && !(u.out && u.out.blast)) continue;
       for (const m of ["la", "ra"]) { const b = (u.boxes || {})[m]; if (!c.mounts[m] || !b || b[0] <= 0) continue; const x = item(c.mounts[m], 0, true);
         if (b[0] >= b[1]) { S.rack.push(x); rep.good.push(x); } else { rep.hurt.push(x); S.broken[x] = (S.broken[x] || 0) + 1; if (S.broken[x] === 2) { delete S.broken[x]; S.rack.push(x); rep.made.push(x); } } } }
     return rep; }
-  // what winning this offer pays, bonus included
-  const pay = o => Object.fromEntries(Object.keys(CFG.bonus).map(k => [k, o.bonus === "tank" ? CFG[k] * CFG.tank.pay : CFG[k] + (o.bonus === k ? CFG.bonus[k] : 0)]));
+  // what winning this offer pays
+  const pay = o => { const D = CFG.danger.find(d => d.id === o.danger) || CFG.danger[1]; return Object.fromEntries(["trait", "upgrade", "store"].map(k => [k, Math.round(D[k] * (o.boss ? CFG.bossPay : 1))])); };
   // Takes the fight's result (combatmath.result/1), pays out and gets the next wave ready. Returns what happened, for the results screen.
   function settle(S, q) {
-    const o = S.offers[S.choice], won = q.winner === "A", rep = { wave: S.wave, won, tie: q.winner === "tie", rounds: q.rounds, pts: o.pts, map: o.map, bonus: o.bonus, dead: [], kills: 0 };
+    const o = S.offers[S.choice], won = q.winner === "A", rep = { wave: S.wave, won, tie: q.winner === "tie", rounds: q.rounds, pts: o.pts, map: o.map, danger: o.danger, boss: o.boss, dead: [], kills: 0 };
     S.pilots.forEach((p, i) => { const u = q.sides.A[i]; p.kills += u.kills || 0; if (won && !(u.out && u.out.cause === "pilot")) p.waves++; });
     rep.kills = sum(q.sides.A.map(u => u.kills || 0));
     if (!won) { S.over = "lost"; S.history.push(rep); return rep; }
+    const gain = pay(o); rep.gain = gain; S.earned = (S.earned || 0) + gain.trait;
     S.pilots.forEach((p, i) => { const u = q.sides.A[i]; if (u.out && u.out.cause === "pilot") { const n = replacement(S); n.after = { wave: S.wave, p: { ...copy(p), after: null } }; rep.dead.push({ old: copy(p), next: copy(n), seat: i }); S.pilots[i] = n; } });
-    rep.lost = losses(S, q); S.history.push(rep); if (S.wave === CFG.waves.length) S.over = "won"; rep.salvage = salvage(S, q);
-    const gain = k => pay(o)[k]; rep.gain = { trait: gain("trait"), upgrade: gain("upgrade"), store: gain("store") };
-    const fresh = new Set(rep.dead.map(d => d.seat)); S.pilots.forEach((p, i) => { p.from = { ...p.lv }; if (fresh.has(i)) return; p.pts += rep.gain.trait; p.after = null; p.report = { wave: rep.wave, kills: q.sides.A[i].kills || 0, dealt: q.sides.A[i].dealt || 0, gain: rep.gain.trait }; });   // a replacement starts with the base points only
-    S.up += rep.gain.upgrade; S.sp += rep.gain.store; S.wave++; restock(S); plan(S); return rep; }
+    const worth = own(S); rep.lost = losses(S, q); S.history.push(rep); if (S.wave === CFG.waves.length) S.over = "won"; rep.salvage = salvage(S, q);      // worth: before the lost weapons are off
+    const fresh = new Set(rep.dead.map(d => d.seat)); S.pilots.forEach((p, i) => { p.from = { ...p.lv }; if (fresh.has(i)) return; p.pts += rep.gain.trait; p.after = null; p.report = { wave: rep.wave, kills: q.sides.A[i].kills || 0, dealt: q.sides.A[i].dealt || 0, gain: rep.gain.trait }; });
+    S.up += rep.gain.upgrade; S.sp += rep.gain.store; S.wave++; restock(S); plan(S, worth * Math.exp(CFG.grow.trait * gain.trait * (4 - fresh.size) / 4 + CFG.grow.upgrade * gain.upgrade + CFG.grow.store * gain.store)); return rep; }
 
   // the last wave is won: on into the endless waves, with what that win paid
   const endless = S => { if (S.over !== "won" || S.wave <= CFG.waves.length) return false; S.over = null; S.endless = true; return true; };
 
-  const API = { CFG, squadsOf, endless, foeRank, wavePts, foePts, VOICES, SPARE, GRADES, gradeText, code, grade, east, item, mounted, MAPS, SUPPORT, STARTER, MOUNTS, big, lock, open, heavy, flip, old, draft, waiting, accept, reset, UPS, start, recruit, redraw, rename, built, TRACKS, level, next, train, matters, swapSeats, suit, upgrade, buyUpgrade, FREE, free, fitWhy, fit, revert, armed, price, restock, buy, reroll, enemies, plan, isTank, tankOf, pay, size, sign, trial, met, mine, theirs, listPts, request, settle, suitName };
+  const API = { CFG, squadsOf, woundsOf, muster, field, worthOf, crewOf, callsOf, classesOf, endless, actOf, isBoss, past, share, modeOf, own, recruitPts, VOICES, SPARE, GRADES, gradeText, code, grade, east, item, mounted, MAPS, SUPPORT, STARTER, MOUNTS, big, lock, open, heavy, flip, old, draft, waiting, accept, reset, UPS, start, recruit, redraw, rename, built, TRACKS, level, next, train, matters, swapSeats, suit, upgrade, buyUpgrade, FREE, free, fitWhy, fit, revert, armed, price, restock, buy, reroll, enemies, plan, isTank, tankOf, pay, mine, theirs, listPts, request, settle, suitName };
   W.CMRun = API; if (typeof module !== "undefined" && module.exports) module.exports = API;
 })();
 
@@ -4293,8 +4341,8 @@ window.CMCommanders = (() => {
   "w": {
    "threat": 0.7,
    "back": 0.15,
-   "focus": 4,
-   "kill": 0.3,
+   "focus": 2,
+   "kill": 1,
    "support": 0,
    "isolate": 0,
    "rng": [
@@ -4302,7 +4350,8 @@ window.CMCommanders = (() => {
     4
    ],
    "infTN": 0
-  }
+  },
+  "pair": 0.8
  },
  "Warden": {
   "home": {
@@ -4444,22 +4493,32 @@ window.CMCommanders = (() => {
  }
 }, ALL = {
     Rookie: ["Perceval", "careful, spreads its fire, runs when hurt"], Marksman: ["Tristan", "stands far off and shoots"], Butcher: ["Balin", "fearless, comes in for melee"],
-    GloryHound: ["Lancelot", "each SLAB picks its own rival and hunts it alone"], Fox: ["Mordred", "strikes from the side, then hides"], Wolf: ["Pellinore", "circles one target from all sides"],
+    GloryHound: ["Lancelot", "sends its SLABs out in pairs, each pair after its own rival"], Fox: ["Mordred", "strikes from the side, then hides"], Wolf: ["Pellinore", "circles one target from all sides"],
     PackLeader: ["Gawain", "stays close together and goes for one target"], Warden: ["Green Knight", "digs in and lets you come"] };
+  // Squads (Dao 2026-12-28, units/sim/enemy_squads/README.md): "each squad gets a signature unit type, which they get two of, and two secondary unit types that complement, the secondary units should be singles",
+  // "1 and 3 have the signatures, 2 supports 1 and 4 supports 3". Seats 1 to 4; who flies what: my picks, Dao: "Looking good, we're in alignment".
+  const LINE = { Butcher: "Talon Yeoman Talon Lark", Fox: "Lark Arbalest Lark Talon", Wolf: "Lark Talon Lark Yeoman", GloryHound: "Yeoman Talon Yeoman Lark", PackLeader: "Yeoman Hoplite Yeoman Arbalest", Rookie: "Yeoman Hoplite Yeoman Talon", Marksman: "Arbalest Hoplite Arbalest Yeoman", Warden: "Hoplite Arbalest Hoplite Yeoman" };
+  // Tank squads (Dao: "Tanks should be in their own squads", "Give tank squad dragon names"): a tank in seat 1, its Mules behind it, led by the usual AI, no voice. Which dragon: my picks.
+  const DRAGONS = { Defender: "Ladon", Dreadnought: "Nidhogg", Desolator: "Tiamat" };
   const full = n => n === "Green Knight" ? "the " + n : n;      // inside a sentence
-  const WORTH = { Rookie: 1.25, Warden: 1.25, Marksman: 1.2, Fox: 1.2, GloryHound: 1.2, Butcher: 1.15, PackLeader: 1.15, Wolf: 1.15 };      // enemy points for playing worse than the usual AI: 1.2 = a fifth more. From 590 test fights in waves 4 to 9 with the squads set up as in the app (test/commanders/)
+  const WORTH = { Butcher: 1.24, GloryHound: 1.08, Fox: 1.06, Wolf: 1.03, Rookie: 1, Marksman: .94, Warden: .92, PackLeader: .92 };      // how much Combined Strength a knight's squad gets against the goal, because some play worse than others at the same strength. From about 1,500 test fights (roguelike/next15/test/sim15.cjs and the squads thread's, 2026-12-28)
   const WAVES = [["Rookie", "Marksman"], ["Rookie", "Marksman"], ["Butcher", "GloryHound", "Fox"], ["Butcher", "GloryHound", "Fox"], ["PackLeader", "Warden", "Wolf"]];
   const mix = n => { n = Math.imul(n ^ n >>> 16, 0x45d9f3b); n = Math.imul(n ^ n >>> 16, 0x45d9f3b); return (n ^ n >>> 16) >>> 0; };
   const order = seed => Object.keys(ALL).filter(k => k !== "Rookie").map((k, i) => [mix(seed + 101 * i), k]).sort((a, b) => a[0] - b[0]).map(x => x[1]);      // everyone but the Rookie, shuffled once per run
-  // the commanders of up to three squads; waves 1 and 2, and 3 and 4, never start with the same one
+  // Who leads the squads of offer i (0 to 2): each offer has its own knights. Wave 1 is always Perceval's, the easy one; of a wave's knights the one from the wave before never leads first.
+  const LEAD = [["Rookie"], ["Marksman", "PackLeader", "Butcher"], ["Butcher", "GloryHound", "Fox"], ["Butcher", "GloryHound", "Fox"], ["PackLeader", "Warden", "Wolf"]];
+  function leaders(S, i, many) { const seed = S.seed | 0, all = order(seed), past = S.wave - LEAD.length; if (past > 0) return Array.from({ length: many }, (_, k) => all[(4 * past + 2 * i + k) % all.length]);
+    const pool = LEAD[S.wave - 1], key = pool[(mix(seed + 7919 * LEAD.findIndex(w => w[0] === pool[0])) + (S.wave === 4 ? 2 : 0) + i) % pool.length], rest = all.filter(k => k !== key); return [key, ...rest.slice(i), ...rest].slice(0, many); }
+  // the commanders of up to three squads, for a run saved before the squads had seats; waves 1 and 2, and 3 and 4, never start with the same one
   function keys(S) { const seed = S.seed | 0, all = order(seed), past = S.wave - WAVES.length; if (past > 0) return [0, 1, 2].map(i => all[(3 * past + i) % all.length]);      // endless waves: everyone in turn
     const pool = WAVES[S.wave - 1], first = mix(seed + 7919 * WAVES.findIndex(w => w[0] === pool[0])), pair = S.wave === 2 || S.wave === 4;
     const key = pool[(first + (pair ? 1 + (first >>> 8) % (pool.length - 1) : 0)) % pool.length]; return [key, ...all.filter(k => k !== key)].slice(0, 3); }
   // for the chosen fight, or for `squads` squads
-  function of(S, squads) { const o = S.offers && S.offers[S.choice], n = squads || (o ? window.CMRun.squadsOf(o.foes).length : 1), list = keys(S).slice(0, n).map(key => ({ key, name: ALL[key][0], says: ALL[key][1], style: T[key] }));
-    return { list, name: list.map(c => c.name).join(" + "), styles: list.map(c => c.style), names: list.map(c => c.name) }; }
-  const worth = (S, squads = 1) => { const l = keys(S).slice(0, squads); return l.reduce((a, k) => a + (WORTH[k] || 1), 0) / l.length; };
-  return { of, full, worth, keys, ALL, WAVES, WORTH };
+  function of(S, squads) { const o = S.offers && S.offers[S.choice], sq = o && o.sq; if (sq) { const list = sq.map(([key]) => DRAGONS[key] ? { key, name: DRAGONS[key], says: "a tank and its Mules", style: null } : { key, name: ALL[key][0], says: ALL[key][1], style: T[key] }); return names(list); }
+    const n = squads || (o ? window.CMRun.squadsOf(o.foes).length : 1), list = keys(S).slice(0, n).map(key => ({ key, name: ALL[key][0], says: ALL[key][1], style: T[key] })); return names(list); }
+  function names(list) { return { list, name: list.map(c => c.name).join(" + "), styles: list.map(c => c.style), names: list.map(c => c.name) }; }
+  const worth = l => l.reduce((a, k) => a + (WORTH[k] || 1), 0) / l.length;
+  return { of, full, worth, leaders, ALL, LINE, DRAGONS, LEAD, WORTH };
 })();
 
 ;// What the pages of the native app are drawn with. A page is a list of marks and a list of places to touch (see src/ui/pages.cpp), in points of a phone, 440 by 956.
@@ -4560,30 +4619,31 @@ globalThis.PAGE = (() => {
     if (!x) out.push("W_Back_None"); else if (one) out.push(...(salv[l ? "back" : "bk2"] ? ["S_Back_" + x + g(l ? "back" : "bk2"), "A_Collar"] : ["W_Back_" + x + g(l ? "back" : "bk2")]));
     else { out.push("W_TwinMount"); for (const [m, y, S] of [["back", l, "TwinL"], ["bk2", r, "TwinR"]]) out.push(...(salv[m] ? [`S_${S}_${y}${g(m)}`, `A_${S}_${y}`] : [`W_${S}_${y}${g(m)}`])); }
     if (c.jets) out.push("W_Jump"); return c.style === "east" ? out.filter(f => f[0] !== "A").map(f => "E" + f.slice(1)) : out; }
-  // What the app needs for a battle: the rest of the call that begins it, as text (see begin in bridge.js), and what the stage has to know. art: which ready-made suit stands in for one of the player's own.
+  // What the app needs for a battle: the rest of the call that begins it, as text (see begin in bridge.js), and what the stage has to know. art: which ready-made suit stands in for one of the player's own, or is what an enemy with better weapons looks like (as: "Talon III Gold" is a Talon III).
+  // q.calls: what every enemy goes by, one for each place.
   function battle(q, more) {
-    const art = {}, mounts = {}, made = {}; for (const [n, c] of Object.entries(q.classes || {})) art[n] = nearest(c), made[n] = parts(c), mounts[n] = Object.fromEntries(["la", "ra", "back", "bk2"].filter(m => c.mounts[m]).map(m => [m, c.mounts[m].w || c.mounts[m]]));
-    const who = l => (l || []).map(p => p ? { ...p, traits:p.traits || [], after:undefined, report:undefined } : null), rest = JSON.stringify({ pilots:{ A:who(q.pilots.A), B:who(q.pilots.B) }, classes:q.classes, tracks:q.tracks, squads:q.squads, styles:q.styles });
-    return { map:q.map, seed:q.seed, luck:q.luck, A:q.roster.A, B:q.roster.B, names:[(q.pilots.A || []).map(p => String(p && (p.callsign || p.last) || "").toUpperCase()), (q.pilots.B || []).map(p => String(p && (p.callsign || p.last) || "").toUpperCase())], leaders:(q.commanders || []).map(n => n.toUpperCase()), art, mounts, parts:made, more:rest.slice(1, -1), east:[false, true], computer:[false, true], ...more }; }
+    const art = {}, mounts = {}, made = {}; for (const [n, c] of Object.entries(q.classes || {})) art[n] = c.as || nearest(c), c.as || (made[n] = parts(c)), mounts[n] = Object.fromEntries(["la", "ra", "back", "bk2"].filter(m => c.mounts[m]).map(m => [m, c.mounts[m].w || c.mounts[m]]));
+    const who = l => (l || []).map(p => p ? { ...p, traits:p.traits || [], after:undefined, report:undefined } : null), rest = JSON.stringify({ pilots:{ A:who(q.pilots.A), B:who(q.pilots.B) }, classes:q.classes, tracks:q.tracks, squads:q.squads, styles:q.styles, wounds:q.wounds });
+    return { map:q.map, seed:q.seed, luck:q.luck, A:q.roster.A, B:q.roster.B, names:[(q.pilots.A || []).map(p => String(p && (p.callsign || p.last) || "").toUpperCase()), (q.pilots.B || []).map((p, i) => String((q.calls || [])[i] || p && (p.callsign || p.last) || "").toUpperCase())], leaders:(q.commanders || []).map(n => n.toUpperCase()), art, mounts, parts:made, more:rest.slice(1, -1), east:[false, true], computer:[false, true], ...more }; }
 
   const page = (id, draw, more = {}) => { ops = [], spots = [], alpha = 1; flat(!!more.white); if (more.white) push("G", PAPER); const v = { page:id, ...more }; delete v.white; const extra = draw(); return { ...v, ...(extra || {}), ops, spots }; };
   return { chosen, cell, capMid, mod, go, setKey, W, K, D, V, AMBER, RED, PAPER, INK, LABEL, KEYTEXT, skin, push, spot, width, box, frame, word, vfd, note, art, pic, icon, line, shape, soft, dim, cover, face, plate, win, key, name, cells, edge, sign, flat, cut, rim, hex, hexKey, bar, mid, corner, page, fit, battle, nearest, parts,
     set wide(w) { wide = w; } };
 })();
 
-;// Holdout on the phone: five waves and then endless ones, with four pilots, four suits and a support unit. The rules are the web's (run.js); this is its screens after the approved designs:
+;// Holdout on the phone: fifteen waves in three acts and then endless ones, with four pilots, four suits and a support unit. The rules are the web's (run.js); this is its screens after the approved designs:
 // MARKET, BAY and SLABS on painted metal, the others flat. What a tap does is in tap().
 globalThis.HOLDOUT = (() => {
   const { W, K, D, V, AMBER, RED, LABEL, KEYTEXT, skin, push, spot, width, box, frame, word, vfd, note, art, pic, icon, line, shape, soft, dim, face, plate, win, key, name, cell, capMid, chosen, mod, setKey, go:lit, cells, edge, sign, cut, rim, hex, bar, mid, corner, page, fit, battle, nearest } = PAGE;
   const R = CMRun, P = CMPilots, B = UnitBuild, WP = CMRules.WEAPONS, copy = o => JSON.parse(JSON.stringify(o)), plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
-  let S = { v:1, step:"start", run:null, rep:null, hard:false, best:0, wins:0, mine:[] };
+  let S = { v:1, step:"start", run:null, rep:null, mode:"standard", best:0, wins:0, waves:R.CFG.waves.length };
   // what is open just now and not worth keeping: the pilot and suit shown, the mount whose weapons are listed, planned skills, a new name, the box in the hand
   let picked = null, who = 0, bay = 0, slot = null, shown = "sale", plan = null, said = null, naming = null, held = null, sure = false;
 
   const CODE = { M2:"MS3", S6:"SWM", M4:"MTR", FX:"FOC" }, SYM = { S6:"\ue010", M4:"\ue011", FX:"\ue012", SL:"\ue001", ML:"\ue002", LL:"\ue003", M2:"\ue004", BL:"\ue005", MG:"\ue006", SG:"\ue007", FL:"\ue008", MS1:"\ue00d", MS2:"\ue00e", AC:"\ue00f" };
   const code = x => { const c = R.code(x); return CODE[c] || c; }, sym = x => SYM[R.code(x)] || "", GR = [null, "SLVR", "GOLD", "PLAT"], GRC = [0, 0xdfe6ea, 0xffc940, 0x8fe4ff];
   const PLACE = { la:"LA", back:"LB", bk2:"RB", ra:"RA" }, LONG = { la:"LEFT ARM", back:"LEFT BACK", bk2:"RIGHT BACK", ra:"RIGHT ARM" }, call = p => p.callsign || p.last;
-  const MAPICON = { skirmish:"hills", city:"city", desert:"desert", steppe:"steppe", crossing:"cross" }, ORDER = ["dice", "energy", "ballistic", "missile", "melee", "evasion", "sprint", "jump", "precision", "range"];
+  const MAPICON = { skirmish:"hills", city:"city", desert:"desert", steppe:"steppe", crossing:"cross" }, ORDER = CMPilots.LIST.map(f => f.id);
   const boxes = s => { const c = B.toClass(R.built(s)); return c.boxes; }, spare = { store:s => s.sp, bay:s => s.draft ? s.draft.up : s.up, pilots:s => s.pilots.reduce((a, p) => a + p.pts, 0) };
   const faces = l => l.map(p => { const a = P.art(p.portrait, p.rank), k = 192 / a.size; return { sheet:a.sheet, x:Math.round(a.x * k), y:Math.round(a.y * k) }; });
 
@@ -4604,7 +4664,7 @@ globalThis.HOLDOUT = (() => {
   const home = look => corner(look === true ? cell(0, 0)[0] : 24, "leave", "back", look);      // between waves: to the start page, where CONTINUE comes back to this one (Dao 2026-12-28: "Missing return to Home Screen / back button")
   function wavebars(x, look) {
     if (look === "metal") win(x, 66, 68, 48);
-    for (let i = 0; i < 5; i++) { const h = look === "flat" ? 14.2 + 4.9 * i : 11.4 + 3.9 * i, w = look === "flat" ? 11 : 7.2, l = look === "flat" ? x + 15 * i : x + 10 + 10.2 * i, y = look === "flat" ? 107 - h : 104 - h, n = Math.min(S.run.wave, 5) - 1;      // endless: the last one stays lit
+    for (let i = 0; i < 5; i++) { const h = look === "flat" ? 14.2 + 4.9 * i : 11.4 + 3.9 * i, w = look === "flat" ? 11 : 7.2, l = look === "flat" ? x + 15 * i : x + 10 + 10.2 * i, y = look === "flat" ? 107 - h : 104 - h, n = (S.run.wave - 1) % R.CFG.act;      // the waves of this act
       if (look !== "flat") i < n ? cells(l, y, w, h, V, .5) : i === n ? cells(l, y, w, h, AMBER) : edge(l, y, w, h, 0x3f8f82); else if (i < n) box(l, y, w, h, D, .5); else if (i === n) box(l, y, w, h, W); else frame(l, y, w, h, 1.5, D); } }
   const grade = (x, y, g, look, lit) => {              // PLAT, GOLD, SLVR beside a weapon; y: its middle
     if (!g) return 0; const t = GR[g], big = look === "metal", s = big ? 11.5 : 11, w = width(t, s) + 8, h = big ? 18 : 16;
@@ -4617,7 +4677,7 @@ globalThis.HOLDOUT = (() => {
     const list = R.MOUNTS.filter(m => all || !(m === "bk2") || R.mounted(s, m)), W_ = look === "metal" ? (a, b, c, d) => vfd(a, b, c, d) : (a, b, c, d) => word(a, b, c, d);
     list.forEach((m, i) => { const at = R.mounted(s, m), l = y + step * i, gap = look === "metal" ? [0, 21, 41] : [0, 24, 46], shut = R.lock(s, m); dim(!at && m !== "la" && m !== "ra" ? .45 : 1, () => {
       W_(x, l, 15, PLACE[m]);
-      if (at) { W_(x + gap[1], l, look === "metal" ? 19 : 15, sym(at)), W_(x + gap[2], l, 15, code(at)); const e = x + gap[2] + width(code(at), 15) + (look === "metal" ? 1 : 5); const g = grade(e, l, R.grade(at), look); if (R.east(at)) east(e + (g ? g + 3 : 0), l, look, look === "metal" ? V : W); }
+      if (at) { W_(x + gap[1], l, look === "metal" ? 19 : 15, sym(at)), W_(x + gap[2], l, 15, code(at)); const e = x + gap[2] + width(code(at), 15) + (look === "metal" ? 4 : 5); const g = grade(e, l, R.grade(at), look); if (R.east(at)) east(e + (g ? g + 3 : 0), l, look, look === "metal" ? V : W); }
       else if (m === "la" || m === "ra") look === "metal" ? vfd(x + gap[1], l, 14, "NO ARM", { c:0xff6a58 }) : (frame(x + gap[1], l - 10, 76, 20, 1.5, W), word(x + gap[1] + 5, l, 13, "NO ARM"));
       else W_(x + gap[1], l, 15, "-"); }); }); }
   const nip = (x, y, w, h, c, q = 10) => { const d = q * .577; for (const [a, b, i, j] of [[x, y, 1, 1], [x + w, y, -1, 1], [x, y + h, 1, -1], [x + w, y + h, -1, -1]]) shape(c, 1, a - i * .5, b - j * .5, a + i * q, b - j * .5, a + i * q, b, a, b + j * d, a - i * .5, b + j * d); };      // cuts the corners of a picture
@@ -4630,12 +4690,11 @@ globalThis.HOLDOUT = (() => {
       word(x + 46.75, y + 105.5, 14, t, skin.ink, { al:.5, room:96 }); if (o.low) word(x + 46.75, y + 126.5, 14, o.low(p, i), skin.dim, { al:.5 });
       const n = o.badge ? o.badge(p, i) : null; if (n != null) { const w = width(n, 14) + 12; box(x + 93.5 - w, y, w, 22, W), word(x + 93.5 - w + 6, y + 10.5, 14, n, K); }
       if (o.fresh && o.fresh(p, i)) box(x, y, 37, 22, K), frame(x, y, 37, 22, 1.5, W), word(x + 6, y + 10.5, 13, "NEW"); }); }
-  // each wave is a closed shape whose rows differ by one, so that they interlock and none is left over: 7, 12, 17, 23 and 29 enemies
-  const PACKS = { 7:[2, 3, 2], 12:[2, 3, 2, 3, 2], 17:[3, 4, 3, 4, 3], 23:[5, 4, 5, 4, 5], 29:[5, 6, 7, 6, 5] };
-  function chart(y, done, now, c = skin.ink) {
-    const one = (i, x, l, s) => { const rows = PACKS[R.CFG.waves[i] / 4] || [], a = i === now ? 1 : i < done ? .22 : .42; rows.forEach((n, r) => { for (let k = 0; k < n; k++) { const X = x + (k - (n - 1) / 2) * s, Y = l + (r - (rows.length - 1) / 2) * s * .866; hex(X, Y, s * .92, c, a); if (i < done) line(X - s * .2, Y - s * .2, X + s * .2, Y + s * .2, 1.6, c, .8), line(X + s * .2, Y - s * .2, X - s * .2, Y + s * .2, 1.6, c, .8); } }); };
-    const wide = i => Math.max(...(PACKS[R.CFG.waves[i] / 4] || [1])), row = (l, s, gap, y) => { let x = 220 - (l.reduce((a, i) => a + wide(i) * s, 0) + gap * (l.length - 1)) / 2; for (const i of l) { const w = wide(i) * s; one(i, x + w / 2, y, s); x += w + gap; } };
-    const big = y < 250, s = big ? 29.5 : 27; row([0, 1, 2], s, 34, y + (big ? 66 : 48)), row([3, 4], s, 34, y + (big ? 224 : 190)); }
+  // each wave is a closed shape whose rows differ by one; a row for each act, the last one is its boss
+  const PACKS = [[1, 2], [1, 2, 1], [2, 3], [2, 3, 2], [3, 4, 3]];
+  function chart(y, done, now, c = skin.ink) { const n = R.CFG.act, s = 19, gap = 24, wide = i => Math.max(...PACKS[i]), all = PACKS.reduce((a, _, i) => a + wide(i) * s, 0) + gap * (n - 1), big = y < 250;
+    for (let act = 0; act < R.CFG.waves.length / n; act++) { let x = 220 - all / 2; const l = y + (big ? 62 : 45) + (big ? 99 : 85) * act;
+      for (let i = 0; i < n; i++) { const k = act * n + i, rows = PACKS[i], a = k === now ? 1 : k < done ? .22 : .42, mid_ = x + wide(i) * s / 2; rows.forEach((m, r) => { for (let q = 0; q < m; q++) { const X = mid_ + (q - (m - 1) / 2) * s, Y = l + (r - (rows.length - 1) / 2) * s * .866; hex(X, Y, s * .92, c, a); if (k < done) line(X - s * .2, Y - s * .2, X + s * .2, Y + s * .2, 1.4, c, .8), line(X + s * .2, Y - s * .2, X - s * .2, Y + s * .2, 1.4, c, .8); } }); x += wide(i) * s + gap; } } }
 
   // ---- training: what a tap on a price plans, for the pilot shown until it is accepted. Dao 2026-12-25: "accept skills button should only accept for the current visible pilot. Unaccepted skills should reset when swapping pilots"
   const planned = i => { const p = S.run.pilots[i]; if (!plan || i !== who) return p; const q = { ...p, lv:{ ...p.lv }, pts:p.pts }; for (const f of plan) { const n = R.next(q, f); q.lv[f]++, q.pts -= n.cost; } return q; };
@@ -4661,11 +4720,12 @@ globalThis.HOLDOUT = (() => {
   // ---- the sheets
   const V_ = {
     start: () => page("h-start", () => {
-      const r = S.run && !S.run.over ? S.run : null, on = r ? r.hard : S.hard; corner(24, "title", "back"), corner(368, "burger", "menu");
+      const r = S.run && !S.run.over ? S.run : null, now = r ? r.mode : S.mode; corner(24, "title", "back"), corner(368, "burger", "menu");
       word(24, 171, 78, "FOX HILL"); chart(232, r ? r.wave - 1 : 0, r ? r.wave - 1 : 0);
-      [["one", "4 PILOTS"], ["suit", "4 SLABS"], ["call", "1 SUPPORT"], ["wall", "5 WAVES"]].forEach(([i, t], k) => { const x = 70.8 + 99.5 * k; icon(i, x, 570, 36), word(x, 605, 15, t, W, { al:.5 }); });
-      if (S.best) note(220, 652, 14, S.wins ? `Best: run completed ${S.wins === 1 ? "once" : S.wins + " times"}${S.best > 5 ? `, ${S.best} waves held` : ""}` : `Best: ${plural(S.best, "wave")} held`, D, { al:.5 });
-      const on_ = !r && goesOn(S.run), y = r || on_ ? 702 : 708; bar(24, y, 392, 64, r ? null : "hard", "skull", "HARD MODE"); rim(336, y + 16, 62, 32, 2, W); on ? hex(382, y + 32, 20, W) : hex(352, y + 32, 20, W, .55);
+      [["one", "4 PILOTS"], ["suit", "4 SLABS"], ["call", "1 SUPPORT"], ["wall", `${R.CFG.waves.length} WAVES`]].forEach(([i, t], k) => { const x = 70.8 + 99.5 * k; icon(i, x, 570, 36), word(x, 605, 15, t, W, { al:.5 }); });
+      if (S.old && S.old.run && !S.run) note(220, 652, 14, "Runs have 15 waves now. Your run of five ended here.", W, { al:.5 });
+      else if (S.best) note(220, 652, 14, S.wins ? `Best: run completed ${S.wins === 1 ? "once" : S.wins + " times"}${S.best > R.CFG.waves.length ? `, ${S.best} waves held` : ""}` : `Best: ${plural(S.best, "wave")} held`, D, { al:.5 });
+      const on_ = !r && goesOn(S.run), y = r || on_ ? 702 : 708; R.CFG.modes.forEach((m, i) => { const x = 24 + 132.65 * i, lit = m.id === now; dim(r && !lit ? .4 : 1, () => { cut(x, y, 126.7, 64, ...(lit ? [W] : skin.box)), word(x + 63.35, y + 24, 17, m.name.toUpperCase(), lit ? K : W, { al:.5 }), word(x + 63.35, y + 45, 12, ["ENEMIES -20%", "SIZED TO YOU", "ENEMIES +20%"][i], lit ? K : D, { al:.5, room:118 }); }); if (!r) spot(x, y, 126.7, 64, "mode " + m.id); });
       if (r) bar(24, 772, 392, 76, "continue", "play", "CONTINUE", { on:true, size:27, small:`${waveOf(r.wave, r)}${S.fight ? ", IN BATTLE" : ""}` }), bar(24, 854, 392, 64, "new", "redo", sure ? "TAP AGAIN: DROPS THIS RUN" : "NEW RUN");
       else if (on_) bar(24, 772, 392, 76, "endless", "play", "ENDLESS WAVES", { on:true, size:27 }), bar(24, 854, 392, 64, "new", "redo", "NEW RUN");
       else bar(24, 778, 392, 76, "new", "play", "NEW RUN", { on:true, size:27 }), bar(24, 860, 392, 58, "title", "home", "HOME"); }),
@@ -4689,29 +4749,30 @@ globalThis.HOLDOUT = (() => {
       mid(222, 744, 194, 44, "go pilots", "one", "ASSIGN SKILLS", { on:true }), tabs("pilots", "flat"), ready("flat");
       if (held && held.moved) { const x = held.x - held.dx, y = held.y - held.dy; soft(x, y + 12, 284, 145, 26, 0, .7), suitBox(held.i, x, y); }
       return { faces:faces(S.run.pilots) }; }),
-    mission: () => page("h-mission", () => { const s = S.run; home(), word(88, 90, 27, "MISSION"), wavebars(283, "flat"), corner(368, "burger", "menu");
-      s.offers.forEach((o, i) => { const y = 128 + 227 * i, on = s.choice === i, c = on ? K : W, by = new Map(); for (const f of o.foes) by.set(f, (by.get(f) || 0) + 1);
-        spot(24, y, 392, 217, "offer " + i), cut(24, y, 392, 217, on ? W : 0xffffff, on ? 1 : .07); icon(MAPICON[o.map], 65, y + 41, 54, c), word(106, y + 41, 27, R.MAPS[o.map], c, { room:R.tankOf(o) ? 180 : 250 });
-        const tank = R.tankOf(o), more = tank ? ["trait", "upgrade", "store"].map(k => [k, R.pay(o)[k] - R.CFG[k]]) : [[o.bonus, R.CFG.bonus[o.bonus]]];
-        more.forEach(([k, n], j) => { const x = 389 - 38 * (more.length - 1 - j); icon({ trait:"one", upgrade:"wrench", store:"crate" }[k], x, y + 29, 26, c), word(x, y + 56, 20, "+" + n, c, { al:.5 }); });
-        if (tank) { const [n, k] = [R.CFG.tank.with[0], R.CFG.tank.with.length]; for (const [f, t, x, w, z, h] of [[tank, `TANK: ${tank}`, 38, 270, 140, 98], [n, `${k} ${n}S`, 312, 90, 90, 88]]) cut(x, y + 80, w, 104, on ? K : 0xffffff, on ? 1 : .1, 9), art("u_E" + f, x + (w - z) / 2, y + 80 + (104 - h) / 2, z, h), word(x + w / 2, y + 198, 12, t.toUpperCase(), c, { al:.5, room:w }); return; }
-        const list = [...by], two = list.length > 5, m = two ? Math.ceil(list.length / 2) : Math.max(4, list.length), w = (364 - 4 * (m - 1)) / m, tall = two ? 50 : 104;
-        list.forEach(([f, k], j) => { const x = 38 + (w + 4) * (j % m), t = y + (two ? 74 + 67 * Math.floor(j / m) : 80); cut(x, t, w, tall, on ? K : 0xffffff, on ? 1 : .1, two ? 8 : 9); const z = Math.min(tall, w * 1.02); art("u_E" + f.replace(/ /g, ""), x + (w - z) / 2, t + (tall - z) / 2, z, z);
-          word(x + w / 2, t + tall + (two ? 8 : 14), two ? 11 : 12, k > 1 ? `${k} ${f === "Infantry" ? "INFANTRY" : f + "S"}` : f, c, { al:.5, room:w - 4 }); }); });
-      // the commanders' names, one per enemy squad
-      const o = s.offers[s.choice], boss = CMCommanders.of(s), many = boss.list.length > 1; word(many ? 222 : 220, 594.5, 16, boss.names.join(", ").toUpperCase(), W, { al:.5, room:many ? 230 : 130 });
-      word(24, 594.5, 16, R.tankOf(o) ? "TANK HUNT" : s.offers.length > 1 && s.offers.every(x => x.pts === o.pts) ? `${o.pts}${many ? ` PTS` : ` POINTS EACH`}` : `${o.pts}${many ? ` PTS` : ` POINTS`}`, D), word(416, 594.5, 16, R.tankOf(o) ? "DOUBLE PAY" : { rookie:"ROOKIE", vet:"VETERAN", ace:"ACE", legend:"LEGEND" }[R.foeRank(s.wave)] + (many ? "" : " PILOTS"), D, { al:1 });
+    mission: () => page("h-mission", () => { const s = S.run; home(), word(88, 90, 27, R.isBoss(s.wave) ? "BOSS" : "MISSION"), wavebars(283, "flat"), corner(368, "burger", "menu");
+      s.offers.forEach((o, i) => { const y = 126 + 153 * i, on = s.choice === i, c = on ? K : W, by = new Map(), DG = R.CFG.danger.findIndex(d => d.id === o.danger), P_ = R.pay(o); o.foes.forEach((f, j) => { const k = f + "|" + (o.up[j] && o.up[j].g || 0); by.set(k, (by.get(k) || 0) + 1); });
+        spot(24, y, 392, 146, "offer " + i), cut(24, y, 392, 146, on ? W : 0xffffff, on ? 1 : .07); icon(MAPICON[o.map], 57, y + 30, 42, c), word(88, y + 20, 21, R.MAPS[o.map], c, { room:190 });
+        word(88, y + 43, 14, `${R.CFG.danger[DG].name.toUpperCase()} DANGER`, c, {}); for (let k = 0; k < 3; k++) hex(102 + width(`${R.CFG.danger[DG].name.toUpperCase()} DANGER`, 14) + 15 * k, y + 43, 13, c, k <= DG ? 1 : .25);
+        [["one", P_.trait], ["wrench", P_.upgrade], ["crate", P_.store]].forEach(([k, n], j) => { const x = 313 + 38 * j; icon(k, x, y + 20, 22, c), word(x, y + 44, 17, "+" + n, c, { al:.5 }); });
+        const list = [...by], m = Math.max(4, list.length), w = (372 - 4 * (m - 1)) / m;
+        list.forEach(([key_, k], j) => { const [f, g] = key_.split("|"), x = 34 + (w + 4) * j, t = y + 60, z = Math.min(62, w * 1.02); cut(x, t, w, 62, on ? K : 0xffffff, on ? 1 : .1, 8); art("u_E" + (f === "Drones" ? "Drone" : f.replace(/ /g, "")), x + (w - z) / 2, t + (62 - z) / 2, z, z);
+          if (+g || f === o.boss && R.woundsOf(o)) { const q = +g ? GR[g] : "DAMAGED", v = width(q, 10) + 6;      // the first boss's tank has been in a fight already (Dao, 2026-12-28)
+            box(x, t, v, 14, on ? W : K, .9), word(x + 3, t + 7, 10, q, on ? K : W); }
+          word(x + w / 2, t + 73, m > 5 ? 10 : 12, k > 1 ? `${k} ${f === "Mule" ? "MULES" : f}` : f, c, { al:.5, room:w }); }); });
+      // the commanders' names, one per enemy squad, and how strong both sides are
+      const o = s.offers[s.choice], boss = CMCommanders.of(s), many = boss.list.length > 1, me = CMStrength.squad(R.mine(s)), foe = CMStrength.squad(R.theirs(s, o)); word(220, 594.5, 16, boss.names.join(", ").toUpperCase(), W, { al:.5, room:many ? 200 : 170 });
+      word(24, 594.5, 14, `YOU ${Math.round(me)}`, D), word(416, 594.5, 14, `ENEMY ${Math.round(foe)}`, D, { al:1 });
       s.pilots.forEach((_, i) => face(i, 24 + 79.6 * i, 613.6, 73.6, 88)); box(342.4, 613.6, 73.6, 88, 0x0e0e0e), art("u_" + ({ Drones:"Drone" }[s.support] || s.support), 346, s.support === "Drones" ? 645 : 617, 66, s.support === "Drones" ? 27 : s.support === "Mule" ? 82 : 65, 0xffffff, 1, s.support === "Mule" ? [0, 0, 1, .76] : undefined);
       const warn = []; const gaps = s.suits.flatMap(u => ["la", "ra"].filter(m => !R.mounted(u, m)).map(m => `${u.def.name} HAS NO ${LONG[m]}`)); if (gaps.length) warn.push(gaps.length > 1 ? `${gaps.length} ARMS ARE MISSING` : gaps[0]);
       const left = [["TRAINING", spare.pilots(s)], ["MARKET", s.sp], ["UPGRADE", s.up]].filter(x => x[1]); if (left.length) warn.push(left.map(([t, n]) => `${n} ${t}`).join(", ") + " NOT SPENT");
-      if (R.tankOf(o) && s.support !== "Drones") warn.unshift("DRONES HIT THROUGH A TANK'S ARMOR"), warn.length = Math.min(2, warn.length);
+      if (R.tankOf(o)) warn.unshift("ARMOR STOPS LIGHT GUNS, NOT MISSILES OR DRONES"), warn.length = Math.min(2, warn.length);      // Dao, 2026-12-28: "any \u201ctop attack\u201d weapon should have an advantage against tank armor"
       if (warn.length) { rim(24, 716, 392, 68, 1.5, W), icon("warn", 55, 750, 38); warn.forEach((t, i) => word(92, 750 + (warn.length > 1 ? i * 20.3 - 10.8 : 0), 14, t, W, { room:316 })); }
       tabs("mission", "flat"), ready("flat", `START WAVE ${s.wave}`, "", "fight"); return { faces:faces(s.pilots) }; }),
-    report: () => page("h-report", () => { const r = S.rep, s = S.run, c = skin.ink; home(), word(88, 90, 20, r.wave > 5 ? `WAVE ${r.wave}` : `WAVE ${r.wave} OF 5`, c), ops83(), corner(368, "burger", "menu");
+    report: () => page("h-report", () => { const r = S.rep, s = S.run, c = skin.ink; home(), word(88, 90, 20, r.wave > R.CFG.waves.length ? `WAVE ${r.wave}` : `WAVE ${r.wave} OF ${R.CFG.waves.length}`, c), ops83(), corner(368, "burger", "menu");
       word(24, 203, 17, R.MAPS[r.map], c), word(219.3, 203, 17, plural(r.rounds, "ROUND"), c, { al:.5 }), word(416, 203, 17, plural(r.kills, "KILL"), c, { al:1 });
       [["one", r.gain.trait, "training, each pilot"], ["wrench", r.gain.upgrade, "upgrades"], ["crate", r.gain.store, "market"]].forEach(([i, n, t], k) => { const x = 24 + 132.65 * k; rim(x, 228, 126.7, 108.5, 1.5, c), icon(i, x + 63.3, 252, 26, c), word(x + 63.3, 287, 30, "+" + n, c, { al:.5 }), note(x + 63.3, 317, 13, t, c, { al:.5 }); });
       const dead = i => r.dead.find(d => d.seat === i); people(362, r.squad.map(u => u.p), { dead, under:(p, i) => dead(i) ? "KILLED" : call(p) });
-      if (r.dead.length) { const n = r.dead.length, w = (392 - 6 * (n - 1)) / n; r.dead.forEach((d, i) => { const x = 24 + (w + 6) * i; cut(x, 490, w, 64, c), face(4 + i, x, 490, n > 2 ? 0 : 64, 64); const l = n > 2 ? x + 8 : x + 78; word(l, 510, 19, call(d.next), skin.ground, { room:x + w - l - 6 }), n > 1 ? note(l, 533.5, 11, `crews ${s.suits[d.seat].def.name}`, skin.ground, { a:.75 }) : note(l, 533.5, 13, `Rookie, takes over ${s.suits[d.seat].def.name} with ${R.CFG.base} points`, skin.ground, { a:.75 }); }); }
+      if (r.dead.length) { const n = r.dead.length, w = (392 - 6 * (n - 1)) / n; r.dead.forEach((d, i) => { const x = 24 + (w + 6) * i; cut(x, 490, w, 64, c), face(4 + i, x, 490, n > 2 ? 0 : 64, 64); const l = n > 2 ? x + 8 : x + 78; word(l, 510, 19, call(d.next), skin.ground, { room:x + w - l - 6 }), n > 1 ? note(l, 533.5, 11, `crews ${s.suits[d.seat].def.name}`, skin.ground, { a:.75 }) : note(l, 533.5, 13, `Recruit, takes over ${s.suits[d.seat].def.name} with ${d.next.pts} points`, skin.ground, { a:.75 }); }); }
       else word(24, 522, 17, "ALL PILOTS ALIVE", c);
       box(18, 564, 404, 243, 0, .08), word(26, 582, 17, "SLAB STATUS", c), box(124, 581.5, 290, 1, c, .4);
       r.squad.forEach((u, i) => { const x = 71.8 + 98.8 * i, lost = (r.lost || []).filter(l => l.seat === i && !l.free); push("d", x - 38.9, 601.5, 66, u.boxes, c, c, c, 1); word(x, 679.5, 12.5, u.suit, c, { al:.5, room:94 });
@@ -4723,8 +4784,8 @@ globalThis.HOLDOUT = (() => {
       bar(24, 848, 392, 70, "prepare", "play", `PREPARE FOR WAVE ${s.wave}`, { on:true, size:25 }); return { faces:faces([...r.squad.map(u => u.p), ...r.dead.map(d => d.next)]) }; }, { white:true }),
     over: () => { const won = S.run.over === "won"; return page(won ? "h-won" : "h-lost", () => { const r = S.rep, s = S.run, c = skin.ink, kills = s.history.reduce((a, x) => a + x.kills, 0), held_ = s.history.filter(x => x.won).length, lost = s.history.reduce((a, x) => a + x.dead.length, 0);
       corner(368, "burger", "menu"); word(22, 165, fit(won ? "HELD" : "OVERRUN", 86, 340), won ? "HELD" : "OVERRUN", c);
-      word(24, 231, 18, won ? "5 WAVES" : `WAVE ${r.wave}`, c), word(214, 231, 18, won ? `${plural(lost, "PILOT")} LOST` : `${plural(held_, "WAVE")} HELD`, c, { al:.5 }), word(416, 231, 18, plural(kills, "KILL"), c, { al:1 });
-      chart(262, held_, won ? 5 : r.wave - 1); people(532, r.squad.map(u => u.p), { dead:i => !won, low:(p, i) => plural(p.kills + (won ? 0 : 0), "KILL") });
+      word(24, 231, 18, won ? `${R.CFG.waves.length} WAVES` : `WAVE ${r.wave}`, c), word(214, 231, 18, won ? `${plural(lost, "PILOT")} LOST` : `${plural(held_, "WAVE")} HELD`, c, { al:.5 }), word(416, 231, 18, plural(kills, "KILL"), c, { al:1 });
+      chart(262, held_, won ? R.CFG.waves.length : r.wave - 1); people(532, r.squad.map(u => u.p), { dead:i => !won, low:(p, i) => plural(p.kills + (won ? 0 : 0), "KILL") });
       if (goesOn(s)) bar(24, 772, 392, 76, "endless", "play", "ENDLESS WAVES", { on:true, size:27 }), bar(24, 854, 193, 64, "new", "redo", "NEW RUN"), bar(223, 854, 193, 64, "title", "home", "HOME");
       else bar(24, 772, 392, 76, "new", "redo", "NEW RUN", { on:true, size:27 }), bar(24, 854, 392, 64, "title", "home", "HOME"); return { faces:faces(r.squad.map(u => u.p)) }; }, { white:won }); },
 
@@ -4758,7 +4819,7 @@ globalThis.HOLDOUT = (() => {
           if (!l.length) none("NOTHING BROKEN. 2 OF THE SAME WEAPON MAKE 1 SPARE"); else { const y = 390 + 92 * Math.ceil(l.length / 2); if (y < 760) art("case_b", 24, y, 392, 38), word(38, y + 19, 15, "2 OF THE SAME WEAPON MAKE 1 SPARE", 0xe9e7e0); } } }
       tabs("store", "bare"), ready("bare"); return list; }, { sheet:"market" }),
     bay: () => suitBay(false), fit: () => suitBay(true) };
-  const waveOf = (n, s) => s.endless ? `WAVE ${n}, ENDLESS` : `WAVE ${n} OF 5`, goesOn = s => !!s && s.over === "won" && s.wave > R.CFG.waves.length;      // won, and it can go on
+  const waveOf = (n, s) => s.endless ? `WAVE ${n}, ENDLESS` : `WAVE ${n} OF ${R.CFG.waves.length}`, goesOn = s => !!s && s.over === "won" && s.wave > R.CFG.waves.length;      // won, and it can go on
   const ops83 = () => word(22, 152, 76, "CLEARED", skin.ink), ring = (x, y, r) => Array.from({ length:20 }, (_, i) => i % 2 ? y + r * Math.sin(i >> 1 ? (i >> 1) * .6283 : 0) : x + r * Math.cos((i >> 1) * .6283));
   // the best grade first, in it the dearer weapon; a part from the East has no grade
   const order = l => l.sort((a, b) => R.grade(b) - R.grade(a) || R.price(b) - R.price(a) || (a < b ? -1 : 1)), spares = s => order([...new Set(s.rack)]).map(x => [x, s.rack.filter(y => y === x).length]);
@@ -4774,7 +4835,7 @@ globalThis.HOLDOUT = (() => {
   function four(r, rs) {                              // the four suits: name, weapons, pilot, a module each
     S.run.suits.forEach((s, i) => { const c = 4 * (i % 2), R0 = r + rs * (i >> 1), [x, t, w] = cell(c, R0, 4, 1), b = cell(c, R0 + 1, 4, rs - 2), e = cell(c, R0 + rs - 1, 4, 1), d = s.def; mod(c, R0, 4, rs), win(x, t, w, 31), win(...b), win(...e);
       vfd(x + 12, t + 15.5, 16, d.name, { room:92 }); const n = Math.min(92, width(d.name, 16)); sign("pen", x + 26 + n, t + 15.5, 15), vfd(x + w - 12, t + 15.5, 16, `MP ${d.mp}`, { al:1 }), spot(x, t, w, 34, "name " + i);
-      const mid = b[1] + b[3] / 2; push("d", x + 9, mid - 38, 72, boxes(s), V, 0xffd23a, RED, 1); guns(s, x + 99, mid - 39, 26, "metal", true); spot(...b, "refit " + i);
+      const mid = b[1] + b[3] / 2; push("d", x + 9, mid - 38, 72, boxes(s), V, 0xffd23a, RED, 1); guns(s, x + 95, mid - 39, 26, "metal", true); spot(...b, "refit " + i);
       vfd(x + w / 2, e[1] + 15.5, 14, call(S.run.pilots[i]), { al:.5, a:.75 }); }); }
   function helpers(r, rs) { mod(0, r, 8, rs); const q = cell(0, r, 2, rs), m = q[1] + q[3] / 2; win(...q), vfd(q[0] + q[2] / 2, m - 13, 14, "SUPPORT", { al:.5, a:.8 }), vfd(q[0] + q[2] / 2, m + 13, 15, { Drones:"DRONES", Mule:"MULES", Infantry:"INFANTRY" }[S.run.support], { al:.5, room:84 });
     [["Drones", "w_drone", "24 DRONES"], ["Mule", "w_mule", "3 MULES"], ["Infantry", "w_inf", "6 INFANTRY"]].forEach(([id, p, t], i) => { const [x, y, w, k] = cell(2 + 2 * i, r, 2, rs), on = S.run.support === id, c = key(x, y, w, k, "support " + id, { on }), W2 = w - 16, H = Math.min(k - 42, W2 * 1.3), Y = y + 9 + (k - 42 - H) / 2; win(x + 5, Y - 3, W2 + 6, H + 6), pic(p, x + 8, Y, W2, H, 1, 0, 1, W2 < H ? [(1 - W2 / H) / 2, 0, 1 - (1 - W2 / H) / 2, 1] : [0, (1 - H / W2) / 2, 1, 1 - (1 - H / W2) / 2]); word(x + w / 2, y + k - 20, 13.5, t, c, { al:.5 }); }); }
@@ -4820,22 +4881,21 @@ globalThis.HOLDOUT = (() => {
   // ---- what happens
   const nameBad = () => { const t = naming.t.trim(); if (!t) return "TYPE A NAME"; const on = S.run.suits.some((s, i) => i !== naming.i && s.def.name.toUpperCase() === t.toUpperCase()); if (on) return "ANOTHER SLAB HAS THIS NAME"; if (Object.keys(CMRules.CLASSES).some(n => n.toUpperCase() === t.toUpperCase() && !S.run.suits.some(s => s.def.name === n))) return "THE GAME HAS A SLAB OF THIS NAME"; return ""; };
   const over = (x, y) => { const i = Math.floor((y - 123) / 155); return x > 100 && i >= 0 && i < 4 && y < 123 + 155 * i + 145 ? i : -1; };
-  const matchUp = () => { const s = S.run; if (s && s.hard && s.wave > 1 && !s.over && s.sized !== R.sign(s)) R.size(s, CMStrength.correct(S.mine, .2)); };      // hard mode's enemies are as strong as the squad; without the web's hidden trial fights
-  function go(step) { if (S.run) R.reset(S.run); plan = null, said = null, slot = null, held = null, sure = false, naming = null, shown = "sale"; if (step === "mission") matchUp(); S.step = step; }
-  function request() { matchUp(); const { styles, names } = CMCommanders.of(S.run); return { ...R.request(S.run), styles, commanders:names }; }
+  function go(step) { if (S.run) R.reset(S.run); plan = null, said = null, slot = null, held = null, sure = false, naming = null, shown = "sale"; S.step = step; }
+  function request() { const { styles, names } = CMCommanders.of(S.run); return { ...R.request(S.run), styles, commanders:names }; }
   const HITS = u => u.st;
-  function settle(q) { S.fight = null; const s = S.run, o = s.offers[s.choice];
-    if (s.hard && s.wave > 1 && !R.tankOf(o)) S.mine = [...S.mine, { x:R.met(s).x, w:q.winner === "A" ? 1 : q.winner === "tie" ? .5 : 0 }].slice(-20);
-    const squad = s.suits.map((x, i) => { const u = q.sides.A[i], b = u.boxes || {}, left = {}; const full = boxes(x); for (const k of ["head", "eng", "pil", "la", "ra"]) left[k] = b[k] ? b[k][0] : full[k] ? 0 : undefined; if (full.la === 0) left.la = 0; if (full.ra === 0) left.ra = 0; left.leg = Math.max((b.ll || [0])[0], (b.rl || [0])[0]); 
+  function settle(q) { S.fight = null; const s = S.run; if (!s || s.over || !q) return;
+    const squad = s.suits.map((x, i) => { const u = q.sides.A[i], b = u.boxes || {}, full = boxes(x), left = { max:{} };      // the boxes each part has left, and how many it had
+      for (const k of ["head", "eng", "pil", "la", "ra", "ll", "rl"]) [left[k], left.max[k]] = b[k] || [0, full[k] ?? full[k[1] === "l" ? "leg" : "arm"]];
       return { p:copy(s.pilots[i]), suit:x.def.name, boxes:left, state:u.out ? u.out.cause === "pilot" ? "PILOT DEAD" : u.out.blast ? "EXPLODED" : "WRECKED" : Object.values(b).some(v => v[0] < v[1]) ? "HIT" : "UNTOUCHED", kills:u.kills || 0, dealt:u.dealt || 0 }; });
     const r = R.settle(s, q); s.intro = false; r.squad = squad.map((u, i) => ({ ...u, p:{ ...u.p, kills:u.p.kills + u.kills } })); S.rep = r; S.best = Math.max(S.best, r.won ? r.wave : r.wave - 1); if (s.over === "won") S.wins++; S.step = s.over ? "over" : "report"; }
   const AGAIN = ["pilots", "swap", "suits", "bay", "mission"], leave = () => { if (S.step !== "start") S.at = S.step === "fit" ? "bay" : S.step; go("start"); };
   const luck = () => Math.floor(Date.now() % 1e9) + 1;
   function tap(id) { const s = S.run, [a, b] = [id.split(" ")[0], id.slice(id.indexOf(" ") + 1)]; if (a !== "new") sure = false; const was = picked; picked = null;
     if (a === "title") return go("start"), { act:"title" };
-    if (a === "hard") S.hard = !S.hard;
+    if (a === "mode") S.mode = b;
     if (a === "endless" && R.endless(s)) return S.at = null, who = bay = 0, go("store");
-    if (a === "new") { if (s && !s.over && !sure && S.step === "start") { sure = true; return; } S.run = R.start(luck(), "Mule", undefined, S.hard), S.run.intro = true, S.rep = S.fight = null, who = bay = 0, go("first"); }
+    if (a === "new") { if (s && !s.over && !sure && S.step === "start") { sure = true; return; } S.run = R.start(luck(), "Mule", undefined, S.mode), S.run.intro = true, S.rep = S.fight = null, who = bay = 0, go("first"); }
     if (a === "continue" && S.fight) return { act:"fight", fight:S.fight };
     if (a === "continue") go(s.intro ? "first" : S.at === "report" ? S.rep ? "report" : "store" : AGAIN.includes(S.at) ? S.at : "store"); if (a === "leave") leave();
     if (a === "go") go(b); if (a === "ready") go("mission"); if (a === "prepare") S.at = null, go("store");
@@ -4859,7 +4919,9 @@ globalThis.HOLDOUT = (() => {
     grab(id, x, y) { const i = +id.split(" ")[1]; held = { i, x, y, dx:x - 132, dy:y - (123 + 155 * i), moved:false }; }, drag(x, y) { if (held) held.x = x, held.y = y, held.moved = true; },
     drop(x, y) { if (!held) return; const t = held.moved ? over(x, y) : -1, i = held.i; held = null; if (t >= 0 && t !== i) { const l = S.run.suits; [l[i], l[t]] = [l[t], l[i]]; delete S.run.draft; } },
     type(t) { if (!naming) return; if (t === "\b") naming.t = naming.t.slice(0, -1); else if (t === "\n") tap("rename"); else naming.t = (naming.t + t.toUpperCase().replace(/[^A-Z0-9 '-]/g, "")).slice(0, 14); },
-    get state() { return S; }, set state(o) { if (o && o.v === 1) { S = { ...S, ...o }; if (S.run) R.old(S.run), R.reset(S.run); } }, panel, sym:c => SYM[c], code:c => CODE[c] || c, marks: w => Object.assign(MKW, w) };
+    get state() { return S; },
+    // Before 2026-12-28 a run had five waves: such a run can't go on, and its records don't compare. What there was is kept in S.old, and the start page says it once.
+    set state(o) { if (!o || o.v !== 1) return; if (!o.waves) o = { mode:o.hard ? "hard" : "standard", old:{ best:o.best, wins:o.wins, run:!!o.run && !o.run.over } }; S = { ...S, ...o }; if (S.run) R.old(S.run), R.reset(S.run); }, panel, sym:c => SYM[c], code:c => CODE[c] || c, marks: w => Object.assign(MKW, w) };
   return API;
 })();
 
@@ -5096,6 +5158,134 @@ globalThis.HUNT = (() => {
     if (a === "start") return start(); }
   return { tap, settle, view:() => V_[S.step](), open() { S.step = "setup"; tidy(); }, back() { return S.step === "pick" ? tap("done") : S.step === "over" ? tap("setup") : tap("title"); },
     get state() { return S; }, set state(o) { if (o && o.v === 1 && C[o.tank] && Array.isArray(o.squad) && o.squad.length === 4) { S = { ...fresh(), ...o }; if (S.step === "over" && !S.rep) S.step = "setup"; tidy(); } } };
+})();
+
+;globalThis.CMCombined = (window => {
+// weights of strength.js, written by fit.py; k = one unit against one
+window.CMStrengthModel = {"base":2.772588722239781,"w":{"armor":0.04807,"armor*guns":-0.00187,"armor2":-0.0138,"battery":-0.00251,"battery*over":0.06118,"blade*armor":-0.01145,"blade*mp":0.00145,"close*mp":-0.00123,"en*mp":-0.00446,"grade ATK":0.15826,"grade ATK*mp":-0.02383,"grade blade":0.12895,"grade damage":0.50312,"grade damage multi":0.22896,"grade damage small":-0.16334,"grade range":0.03438,"grade range*mp":0.02751,"guns":0.03344,"guns2":-0.00429,"is_Mule":-1.60699,"is_T_Defender":1.02628,"is_T_Desolator":2.0351,"is_T_Dreadnought":1.49454,"jets":0.08643,"jets*armor":0.01379,"jets*ba":0.02161,"jets*blade":-0.00303,"jets*en":0.01831,"jets*mp":0.00829,"jets*ms":0.00663,"ln pts":0.34769,"missile only":0.03146,"mp":0.10246,"mp2":-0.00696,"ms*mp":-0.00341,"n_AC":0.02732,"n_BL":0.00463,"n_FL":-0.04554,"n_FX":0.28752,"n_LL":0.0108,"n_M2":-0.0049,"n_M4":0.41821,"n_MG":-0.05997,"n_ML":0.03156,"n_MS1":-0.03914,"n_MS2":-0.01149,"n_S6":0.2454,"n_SG":-0.0375,"n_SL":-0.05738,"noarm":0.00632,"one":-0.0173,"over":-0.03945,"p:ace":0.22439,"p:ace*gun skill":-0.02681,"p:ace*jets":0.07494,"p:ballistic+":0.07851,"p:ballistic-":-0.04349,"p:energy+":0.03013,"p:energy-":-0.06302,"p:evasion second+":0.04514,"p:evasion second-":-0.01749,"p:evasion*armor":0.00116,"p:evasion*jets+":0.02537,"p:evasion*jets-":-0.01909,"p:evasion*mp":-0.00498,"p:evasion+":0.17008,"p:evasion-":-0.10962,"p:gun skill squared":0.01218,"p:gun skill+":0.06494,"p:gun skill-":-0.04811,"p:jump+":0.06564,"p:jump-":-0.07808,"p:legend":0.32224,"p:legend*gun skill":-0.0439,"p:legend*jets":0.12598,"p:long range":0.00903,"p:long range*near guns":0.14123,"p:melee*blade+":0.07684,"p:melee*blade-":-0.09361,"p:melee+":0.01837,"p:melee-":-0.01528,"p:missile+":0.09573,"p:missile-":-0.03842,"p:mule ace":0.19955,"p:mule evasion+":0.17218,"p:mule evasion-":-0.05766,"p:mule gun skill+":0.06538,"p:mule gun skill-":-0.17922,"p:mule legend":0.26834,"p:mule long range":0.1665,"p:mule precision+":0.5937,"p:mule rookie":-0.27682,"p:mule short range":0.09705,"p:mule sprint":0.06295,"p:precision*1 damage+":0.26631,"p:precision*guns+":0.02394,"p:precision*guns-":-0.02081,"p:precision*multi+":0.07523,"p:precision*multi-":-0.14981,"p:precision+":0.17995,"p:precision-":-0.30923,"p:rookie":-0.29769,"p:rookie*gun skill":-0.02327,"p:rookie*jets":-0.04145,"p:short range":0.06307,"p:short range*near guns":0.02968,"p:sprint*jets":0.01996,"p:sprint+":0.03817,"p:sprint-":-0.02729,"p:tank ace":0.25516,"p:tank evasion+":0.1025,"p:tank evasion-":-0.05134,"p:tank gun skill+":0.16488,"p:tank gun skill-":-0.18252,"p:tank legend":0.33478,"p:tank long range":0.06983,"p:tank precision+":0.0924,"p:tank precision-":-0.32075,"p:tank rookie":-0.32965,"p:tank short range":0.0929,"short":0.03481,"spare":-0.00764,"two blades":-0.00737},"k":3.247,"first":0,"heads":0};
+// Real points (hard mode): since 2026-12-28 this is Combined Strength (Dao: "Yes, use this refactor for hard mode"), the real fighting power of a unit and its pilot in one number.
+// strength of a unit = exp(what the SLAB is) x exp(what the pilot adds); a side = the sum, a little more for many units; P(win) = 1/(1+(E/S)^k).
+//   CMStrength.squad([{ c: class, traits: [...]|null, n: name }]) -> strength of the side. one(u) one unit, slab(u) without its pilot, factor(u) the pilot's part.
+// Scale: plain stock SLABs of tier I / II / III are about 12 / 16 / 18. Weights: CMStrengthModel (strength_model.js), written by units/sim/combined_strength/fit.py, which reads its
+// columns from this file, so the two can't drift apart. Source: units/sim/combined_strength/strength.js; copies: FOX HILL's src/. Refit after changes of rules or prices.
+(() => {
+const W=typeof window!=="undefined"?window:globalThis,model=()=>W.CMStrengthModel;
+const P={SL:1,ML:2,LL:3,M2:3,BL:1,MG:1,SG:2,FL:1,MS1:1,MS2:2,AC:3,S6:6,M4:6,FX:6,TG4:6,TG6:6,TG8:6},DR={SL:1,ML:2,LL:3,M2:3,SG:2,FL:2,MS1:1,MS2:2,AC:2,S6:6,M4:6,FX:6};
+const T={SL:"en",ML:"en",LL:"en",FX:"en",MG:"ba",SG:"ba",AC:"ba",FL:"ba",M4:"ba",TG4:"ba",TG6:"ba",TG8:"ba",MS1:"ms",MS2:"ms",M2:"ms",S6:"ms"},MULTI=["SG","AC","MS2","M2","S6","M4","FX"],CLOSE=["SL","MG","FL","SG","BL"];
+// they only count where the guns outdraw the generator: elsewhere they changed no result (units/sim/dual_back/cells)
+const sum=a=>a.reduce((x,y)=>x+y,0),kind=(c,n)=>c.tank?"T_"+n:c.pilotFront?"Mule":c.inf?"Infantry":c.drone||n==="Drones"?"Drones":null;
+function parts(c,n){const f={},k=kind(c,n);if(k){f["is_"+k]=1;return f}const CELLS=API.cells;
+  const ws=Object.values(c.mounts).filter(Boolean),g=sum(ws.map(w=>P[w])),draw=sum(ws.map(w=>DR[w]||0)),gen=3+(c.gen||0),own=6+(c.bat||0),bat=own+(c.dualBack?CELLS:0),a=c.armorWeight/4-7,m=c.mp-4,j=c.jets?1:0,cnt=w=>ws.filter(x=>x===w).length;
+  Object.assign(f,{one:1,"ln pts":Math.log(c.pts/16),armor:a,armor2:a*a,mp:m,mp2:m*m,jets:j,"jets*mp":j*m,"jets*armor":j*a,guns:g-5,guns2:(g-5)**2,"armor*guns":a*(g-5),over:Math.max(0,draw-gen),short:Math.max(0,draw-gen-bat/4),battery:own/3-2,"battery*over":(bat/3-2)*Math.min(1,Math.max(0,draw-gen)/3),spare:Math.max(0,gen-draw),noarm:["la","ra"].filter(x=>!c.mounts[x]).length});
+  for(const w of ["SL","ML","LL","M2","BL","MG","SG","FL","MS1","MS2","AC","S6","M4","FX"])f["n_"+w]=cnt(w);
+  const t=x=>sum(ws.filter(w=>T[w]===x).map(w=>P[w]));
+  Object.assign(f,{"blade*mp":cnt("BL")*m,"blade*armor":cnt("BL")*a,"two blades":cnt("BL")>1?1:0,"close*mp":sum(ws.filter(w=>CLOSE.includes(w)&&w!=="BL").map(w=>P[w]))*m,"jets*en":j*t("en"),"jets*ms":j*t("ms"),"jets*ba":j*t("ba"),"jets*blade":j*cnt("BL"),"missile only":t("ms")===g?1:0,"ms*mp":t("ms")*m,"en*mp":t("en")*m});
+  // weapon grades (FOX HILL), as shares of the guns: silver reaches farther, gold adds 1 damage a gun, platinum 1 ATK; Blades add damage to a hit
+  const G=c.grades;if(G&&Object.values(G).some(Boolean)){const M=Object.keys(c.mounts).filter(m=>c.mounts[m]&&G[m]),sh=t=>sum(M.filter(m=>c.mounts[m]!=="BL"&&G[m]>=t).map(m=>P[c.mounts[m]]))/g;
+    Object.assign(f,{"grade range":sh(1),"grade damage":M.filter(m=>c.mounts[m]!=="BL"&&G[m]>1).length/g,"grade ATK":sh(3),"grade damage small":M.filter(m=>["SL","MG","FL","MS1"].includes(c.mounts[m])&&G[m]>1).length/g,"grade damage multi":M.filter(m=>MULTI.includes(c.mounts[m])&&G[m]>1).length/g,"grade range*mp":sh(1)*m,"grade ATK*mp":sh(3)*m,"grade blade":sum(M.filter(m=>c.mounts[m]==="BL").map(m=>G[m]))/3})}
+  return f}
+// does this unit use the skill at all? One it never uses changes nothing, good or bad (Dao 2026-12-28: a ballistic Lark's pilot with Energy -2 and Missile -2 scores like one without them)
+function uses(c,t){const x=t.replace(/[+-]\d$/,""),y={energy:"en",ballistic:"ba",missile:"ms"}[x];return y?Object.values(c.mounts).some(w=>w&&T[w]===y):x==="melee"?!c.noMelee:x==="jump"?!!c.jets:x==="sprint"?!c.inf&&!c.drone:true}
+function skills(c,traits,n){const f={},k=kind(c,n),L=(traits||[]).filter(t=>uses(c,t));if(!L.length||c.inf||c.drone)return f;const ws=Object.values(c.mounts).filter(Boolean),gw=ws.filter(w=>w!=="BL"),g=sum(gw.map(w=>P[w]))||1,bl=ws.filter(w=>w==="BL").length,sh=x=>sum(gw.filter(w=>T[w]===x).map(w=>P[w]))/g*(bl?g/(g+bl*2):1),multi=sum(gw.filter(w=>MULTI.includes(w)).map(w=>P[w]))/g,m=c.mp-4,j=c.jets?1:0,near=sum(gw.filter(w=>CLOSE.includes(w)).map(w=>P[w]))/g;
+  let atk=0,dice=0;const add=(n,v)=>f[n]=(f[n]||0)+v,u=c.tank?"tank ":c.pilotFront?"mule ":"";
+  for(const t of L.includes("long")&&API.tracks()?[...L,"short"]:L){const q=/^([a-z]+)([+-]\d)$/.exec(t);if(!q){if(t==="ace"||t==="legend"||t==="rookie"){add(u+t,1);dice=t}else if(t==="short"){add(u+"short range",u?1:1);if(!u)add("short range*near guns",near)}else{add(u+"long range",1);if(!u)add("long range*near guns",near)}continue}
+    const x=q[1],v=+q[2],s=v>0?"+":"-",z=Math.abs(v);
+    if(x==="energy"||x==="ballistic"||x==="missile"){const e=(u?1:sh({energy:"en",ballistic:"ba",missile:"ms"}[x]))*z;atk+=e*Math.sign(v);add(u+"gun skill"+s,e);if(!u)add(x+s,e)}
+    else if(x==="melee"){add("melee"+s,z);if(bl)add("melee*blade"+s,z)}
+    else if(x==="evasion"){add(u+"evasion"+s,z);if(!u){if(z>1)add("evasion second"+s,1);add("evasion*mp",v*m);add("evasion*jets"+s,z*j);add("evasion*armor",v*(c.armorWeight/4-7))}}
+    else if(x==="precision"){if(c.pilotFront&&v<0)continue;const one=u?0:sum(gw.filter(w=>["SL","MG","FL","MS1"].includes(w)).map(w=>P[w]))/g,q1=v<0?1-one:1;if(!q1)continue;add(u+"precision"+s,q1);if(!u){add("precision*multi"+s,multi);add("precision*guns"+s,ws.length-3);if(v>0)add("precision*1 damage+",one)}}
+    else if(x==="jump"){add("jump"+s,z)}else if(x==="sprint"){if(u)add(u+"sprint",v);else{add("sprint"+s,z*(j?0:1));add("sprint*jets",v*j)}}}
+  if(!u&&API.tracks()){add("many+",Math.max(0,L.filter(t=>/\+|ace|legend|short|long/.test(t)).length-3));add("many-",Math.max(0,L.filter(t=>/-|rookie/.test(t)).length-3))}   // skill tracks hold up to ten skills; the other fights had four at most
+  if(!u&&j&&dice)add(dice+"*jets",1);if(!u&&dice){add(dice+"*gun skill",atk);} if(!u&&atk)add("gun skill squared",atk*Math.abs(atk));
+  return f}
+
+const columns=u=>({...parts(u.c,u.n),...Object.fromEntries(Object.entries(skills(u.c,u.traits,u.n)).map(([k,v])=>["p:"+k,v]))});
+const dot=(f,w,pre="")=>sum(Object.entries(f).map(([k,v])=>(w[pre+k]||0)*v)),UNITS=["Mule","Infantry","Drones"],isUnit=u=>UNITS.includes(u.n)||!!u.c.inf||!!u.c.drone;
+const slab=u=>Math.exp(model().base+dot(parts(u.c,u.n),model().w)),factor=u=>Math.exp(dot(skills(u.c,u.traits,u.n),model().w,"p:")),one=u=>slab(u)*factor(u);
+const squad=L=>sum(L.map(one))*L.length**model().heads,softplus=x=>x>30?x:Math.log(1+Math.exp(x));
+// chance that side a beats side b, and the enemy strength for a wanted chance. first = the player's edge in ln odds (0 outside FOX HILL)
+const chance=(a,b)=>{const M=model();return 1/(1+(b/a)**M.k*Math.exp(-M.first))},foeFor=(a,p)=>{const M=model();return a*Math.exp((M.first-Math.log(p/(1-p)))/M.k)};
+// correction from fights: [{ x: ln(a / b), w: 1 won / 0 lost / .5, n: weight }] -> factor on the squad's strength (a prior keeps a few lucky fights from moving it far)
+function correct(F,sd=.15){const M=model();let best=0,top=-1e9;for(let d=-.6;d<=.6001;d+=.005){let l=-d*d/2/sd/sd;for(const f of F){const z=M.k*(f.x+d)+M.first;l+=(f.n??1)*(f.w*z-softplus(z))}if(l>top){top=l;best=d}}return Math.exp(best)}
+// cells: what the dual back brings (Dao 2026-12-28; 0 for fights played before). tracks: FOX HILL's skill tracks, where Long Master keeps Short Master's bonus
+const API={uses,parts,skills,columns,slab,factor,one,squad,chance,foeFor,correct,isUnit,UNITS,cells:2,tracks:()=>!!(model()||{}).tracks};W.CMStrength = API;if(typeof module!=="undefined"&&module.exports)module.exports=API;
+})();
+return window.CMStrength; })({});
+
+;// Combined Strength (Dao 2026-12-28: "looks good", "ship it"): one unit and its pilot, their points and what they are worth in a fight, as in units/sim/combined_strength/panel.
+// Painted metal on every sheet. Displays only show, keys switch. One unit, no comparison of two. A skill the unit never uses changes its Pilot Points and nothing else.
+globalThis.STRENGTH = (() => {
+  const { V, AMBER, RED, LABEL, push, spot, width, word, vfd, dim, win, key, name, cell, capMid, chosen, mod, setKey, corner, page, cells, soft, hex } = PAGE;
+  const N = CMCombined, B = UnitBuild, C = CMRules.CLASSES, SYM = HOLDOUT.sym, code = HOLDOUT.code, LINES = ["Lark", "Yeoman", "Hoplite", "Arbalest", "Talon"], TIERS = ["I", "II", "III"], MAX = 4;
+  const MORE = ["Falconer", "Bombard", "Archimedes", "Mule", "Defender", "Dreadnought", "Desolator"], STOCK = TIERS.flatMap(t => LINES.map(l => `${l} ${t}`));
+  const steps = id => [`${id}-2`, `${id}-1`, "", `${id}+1`, `${id}+2`], FAM = [["dice", "GRADE", ["rookie", "", "ace", "legend"], ["ROOKIE", "VET", "ACE", "LEGEND"]], ["evasion", "EVASION"],      // by importance, as CMPilots.LIST (Dao 2026-12-28)
+    ["precision", "PRECISION", ["precision-1", "", "precision+1"], ["-1", "-", "+1"]], ["range", "RANGE", ["", "short", "long"], ["-", "SHORT", "LONG"]], ["energy", "ENERGY"], ["ballistic", "BALLISTIC"], ["missile", "MISSILE"], ["melee", "MELEE"], ["jump", "JUMP"], ["sprint", "SPRINT"]].map(([id, name, ids, says]) => ({ id, name, ids:ids || steps(id), says:says || ["-2", "-1", "-", "+1", "+2"] }));
+  const price = t => CMPilots.TRAITS[t].pp, MOUNTS = [["la", "LEFT ARM"], ["back", "LEFT BACK"], ["bk2", "RIGHT BACK"], ["ra", "RIGHT ARM"]], GRADE = ["BASE", "SLVR", "GOLD", "PLAT"], GRC = [V, 0xdfe6ea, 0xffc940, 0x8fe4ff], GUNS = ["SL", "ML", "BL", "LL", "M2", "MG", "SG", "FL", "MS1", "MS2", "AC", ""], WEIGHTS = Object.keys(B.RULES.distro).map(Number);
+  const num = x => x < 100 ? x.toFixed(1) : String(Math.round(x)), pct = x => { const p = Math.round(x * 100); return (p < 0 ? "" : "+") + p + "%"; }, copy = o => JSON.parse(JSON.stringify(o));
+  const start = () => ({ v:1, view:"stock", n:"Lark II", def:B.fromClass("Custom", C["Lark II"]), grades:{}, m:"la", t:{ dice:"ace", evasion:"evasion+1" } });
+  let S = null;
+  const cls = () => S.n ? C[S.n] : { ...B.toClass(S.def), grades:{ ...S.grades } }, all = () => Object.values(S.t).filter(Boolean), worth = (c, n, t = all()) => N.one({ c, n, traits:t });
+
+  // ---- the display on top: the three numbers, and two comparisons. 100% is just as strong; the bars run from 0 to 200%, the yellow mark is 100%
+  function readout(c) {
+    const v = worth(c, S.n), alone = worth(c, S.n, []), best = STOCK.map(n => [n, worth(C[n], n)]).sort((a, b) => b[1] - a[1])[0], kind = c.tank ? "TANK" : c.pilotFront ? "MULE" : "SLAB", pp = all().reduce((a, t) => a + price(t), 0);
+    mod(0, 0, 8, 6.5); const [x, y, w, h] = cell(0, 0, 8, 6.5), l = x + 14, r = x + w - 14; win(x, y, w, h);
+    vfd(l, y + 21, 18, S.n ? S.n.toUpperCase() : "CUSTOM SLAB"); if (!Object.values(c.mounts).some(Boolean)) vfd(r, y + 21, 14, "NO WEAPON", { al:1, c:RED });
+    vfd(l, y + 66, 34, c.pts), vfd(l + 98, y + 66, 34, pp), vfd(r, y + 60, 56, num(v), { al:1 });
+    vfd(l, y + 99, 12, kind + " POINTS", { a:.7 }), vfd(l + 98, y + 99, 12, "PILOT POINTS", { a:.7 }), vfd(r, y + 99, 12, "STRENGTH", { al:1, a:.7 });
+    [[`SAME ${kind}, STANDARD PILOT`, num(alone), v / alone], ["BEST STOCK, SAME PILOT", `${best[0].toUpperCase()} ${num(best[1])}`, v / best[1]]].forEach(([what, who, much], i) => { const t = y + 128 + 49 * i, k = (r - l + 3) / 20; vfd(l, t, 12, what, { a:.7 }), vfd(l + width(what, 12) + 12, t, 12, who), vfd(r, t - 1, 20, Math.round(much * 100) + "%", { al:1 });
+      for (let n = 0; n < 20; n++) { const X = Math.round(l + k * n), on = n < Math.round(much * 10); cells(X, Math.round(t + 15), Math.round(l + k * (n + 1)) - 3 - X, 12, V, on ? 1 : .2, on ? 5 : 0); }
+      cells(Math.round((l + r) / 2) - 1, Math.round(t + 12), 2, 18, AMBER); }); }
+
+  // ---- the three sheets, from row 8 on
+  const at = (c, r, cs, rs, f) => { const q = cell(c, r, cs, rs); return f(...q, q[0] + q[2] / 2, q[1] + q[3] / 2); };
+  function stock() {
+    mod(0, 8, 8, 11); LINES.forEach((l, i) => at(1.6 * i, 8, 1.6, 1, (x, y, w, h, m, my) => word(m, my, 13, l.toUpperCase(), LABEL, { al:.5 })));
+    const unit = (n, t, c, r, cs) => at(c, r, cs, 2, (x, y, w, h, m) => { const k = key(x, y, w, h, "take " + n, { on:S.n === n }); word(m, y + 24, 15, t, k, { al:.5, room:w - 14 }), word(m, y + 45, 13, num(N.slab({ c:C[n], n })), k, { al:.5, a:.8 }); });
+    TIERS.forEach((t, j) => LINES.forEach((l, i) => unit(`${l} ${t}`, t, 1.6 * i, 9 + 2 * j, 1.6))); MORE.forEach((n, i) => i < 4 ? unit(n, n.toUpperCase(), 2 * i, 15, 2) : unit(n, n.toUpperCase(), (i - 4) * 8 / 3, 17, 8 / 3)); }
+  const step = (k, d) => { const o = copy(S.def); if (k === "mp") { o.mp += d; return o.mp in B.RULES.mpCost ? o : null; }      // one of the body's four settings, a step on: null at its end
+    if (k === "armor") { const w = WEIGHTS[WEIGHTS.indexOf(o.armorWeight) + d]; if (!w) return null; const p = B.RULES.distro[w]; o.armorWeight = w, Object.assign(o.armor, { la:p.arm, ra:p.arm, ll:p.leg, rl:p.leg, eng:p.eng }), o.omit = []; return o; }
+    o.upgrades[k] += d; return o.upgrades[k] >= 0 && o.upgrades[k] <= B.RULES.upgrades[k].max ? o : null; };
+  function slab() {
+    const d = S.def, k = B.cost(d), W = CMRules.WEAPONS, now = d.mounts[S.m] || "", opt = Object.fromEntries(B.mountOptions(d, S.m).map(o => [o.code || "", o]));
+    mod(0, 8, 8, 5); MOUNTS.forEach(([m, t], i) => at(2 * i, 8, 2, 2, (x, y, w, h, mx) => { const u = d.mounts[m], g = u && S.grades[m] || 0, shut = m === "bk2" && !d.dualBack, on = m === S.m; if (on) soft(x, y, w, h, 10, 0xa0ffeb, .5); win(x, y, w, h, shut ? .7 : 1); if (!shut) spot(x, y, w, h, "mount " + m);
+      dim(shut ? .45 : 1, () => { vfd(mx, y + 18, 12, t, { al:.5, a:.8 }); if (!u) return vfd(mx, y + 44, 16, "-", { al:.5 }); const s = `${SYM(u)} ${code(u)}`, z = g ? 15 : 18, a = width(s, z), l = mx - (a + (g ? 6 + width(GRADE[g], 11.5) : 0)) / 2; vfd(l, y + 44, z, s); if (g) vfd(l + a + 6, y + 44, 11.5, GRADE[g], { c:GRC[g] }); }); if (on) chosen(x, y, w, h); }));
+    GUNS.forEach((u, i) => at(4 / 3 * (i % 6), 10 + 1.5 * Math.floor(i / 6), 4 / 3, 1.5, (x, y, w, h, m, my) => { const o = opt[u], on = now === u; if (o && o.ok) spot(x, y, w, h, "gun " + u);
+      dim(o && o.ok ? 1 : .38, () => { win(x, y, w, h); if (on) soft(x + 3, y + 3, w - 6, h - 6, 6, V, .4), cells(Math.round(x) + 3, Math.round(y) + 3, Math.round(w) - 6, Math.round(h) - 6, V); const T = (t, z, b) => vfd(m, b, z, t, { al:.5, c:on ? 0x06211f : V, room:w - 12 }); u ? (T(SYM(u), 17, y + 16), T(`${code(u)} ${o ? o.cost : ""}`, 12, y + 34)) : T("NONE", 12, my); }); }));
+    mod(0, 13, 8, 1.5); GRADE.forEach((t, i) => at(2 * i, 13, 2, 1.5, (x, y, w, h, m, my) => { const on = !!now && i === (S.grades[S.m] || 0), c = key(x, y, w, h, "grade " + i, { on, off:!now }); word(m, my, 15, t, on && i ? GRC[i] : c, { al:.5, a:now ? 1 : .45 }); }));
+    HOLDOUT.panel(k.draw, MOUNTS.reduce((a, [m]) => { const u = W[d.mounts[m]]; return !u || u.melee ? a : a + u.dmg * (u.pellets ? u.pellets[0] : u.shots || 1) + (S.grades[m] > 1 ? 1 : 0); }, 0), k.battery, k.gen, 14.5);
+    [["armor", "ARMOR", d.armorWeight], ["mp", "SPEED", d.mp], ["generator", "POWER", "+" + k.gen], ["battery", "BATTERY", k.battery]].forEach(([id, t, v], i) => { mod(2 * i, 17.5, 2, 3.5); at(2 * i, 17.5, 2, 2, (x, y, w, h, m) => { win(x, y, w, h), vfd(m, y + 17, 12, t, { al:.5, a:.8 }), vfd(m, y + 44, 23, v, { al:.5 }); });
+      [["-", -1], ["+", 1]].forEach(([s, n], j) => at(2 * i + j, 19.5, 1, 1.5, (x, y, w, h, m, my) => { const ok = !!step(id, n); word(m, my, 22, s, key(x, y, w, h, `${id} ${n}`, { off:!ok }), { al:.5, a:ok ? 1 : .45 }); })); });
+    [["jets", "JUMP", d.jets, B.cost({ ...d, jets:true }).jets], ["dualBack", "2X BACK", d.dualBack, B.RULES.dualBack.cost]].forEach(([id, t, on, p], i) => { mod(4 * i, 21, 4, 2); at(4 * i, 21, 2, 2, (x, y, w, h, m) => { const [c, [,,,, dx, dy]] = setKey("both", x, y, "flip " + id, { on }); word(m, y + (on ? 15 : 12.5), 12.5, t, c, { al:.5 }), vfd(dx, dy, 18, on ? "ON" : "OFF", { al:.5 }); });
+      at(4 * i + 2, 21, 2, 2, (x, y, w, h, m) => { win(x, y, w, h), vfd(m, y + 18, 12, "COSTS", { al:.5, a:.8 }), vfd(m, y + 44, 17, `${p} PT`, { al:.5 }); }); }); }
+  function pilot(c) {
+    const t = all(), n = S.n, whole = worth(c, n) / worth(c, n, []) - 1; mod(0, 8, 8, 1.5);
+    at(0, 8, 8, 1.5, (x, y, w, h, m, my) => { win(x, y, w, h); const pair = (l, a, b, o = {}) => { vfd(l, my, 12, a, { a:.7 }), vfd(l + width(a, 12) + 9, my, 18, b, o); }, s = pct(whole); pair(x + 13, "SKILLS", `${t.length} OF ${MAX}`), pair(x + 188, "PP", t.reduce((a, q) => a + price(q), 0)), pair(x + w - 13 - width("STRENGTH", 12) - 9 - width(s, 18), "STRENGTH", s, whole < -.004 ? { c:RED } : {}); });
+    mod(0, 9.5, 8, 13.5); FAM.forEach((f, i) => { const r = 9.5 + 1.35 * i, now = S.t[f.id] || "", k = f.ids.indexOf(now), zero = f.ids.indexOf(""), rest = t.filter(q => q !== now), base = worth(c, n, rest), full = !now && t.length >= MAX, next = f.ids[k + 1], no = !N.uses(c, now || next), eff = now ? worth(c, n) / base - 1 : full ? null : worth(c, n, [...rest, next]) / base - 1;
+      at(0, r, 6, 1.35, (x, y, w, h, m, my) => { win(x, y, w, h); const a = now ? 1 : .62; vfd(x + 11, my, 12, f.name, { a }), vfd(x + 94, my, 12, f.says[k], { a });
+        f.ids.forEach((q, j) => { const X = x + 179 + 13 * (j - zero), on = q && (j > zero ? j <= k : j >= k); if (j === zero) return hex(X, my, 4, on ? V : 0x2b7a6c); hex(X, my, 11.5, on ? V : 0x2b7a6c); if (!on) hex(X, my, 8, 0x020a0a); });
+        if (now) vfd(x + 240, my, 12, price(now), { al:1 }); no ? vfd(x + w - 11, my, 12, "NO USE", { al:1, a:.5 }) : eff == null || vfd(x + w - 11, my, 12, pct(eff), { al:1, a:now ? 1 : .5, c:now && eff < -.004 ? RED : V }); });
+      [-1, 1].forEach((d, j) => at(6 + j, r, 1, 1.35, (x, y, w, h, m, my) => { const ok = !full && f.ids[k + d] !== undefined; word(m, my, 22, d < 0 ? "-" : "+", key(x, y, w, h, `skill ${f.id} ${d}`, { off:!ok }), { al:.5, a:ok ? 1 : .45 }); })); }); }
+
+  const view = () => page("s-" + S.view, () => { const c = cls(); push("B", "metal"), corner(cell(0, 0)[0], "title", "back", true), corner(cell(7, 0)[0], "burger", "menu", true), name(74, 68, 292, 44, "COMBINED STRENGTH", 25); readout(c);
+    mod(0, 6.5, 8, 1.5); [["stock", "STOCK"], ["build", "SLAB"], ["pilot", "PILOT"]].forEach(([id, t], i) => at(8 / 3 * i, 6.5, 8 / 3, 1.5, (x, y, w, h, m, my) => word(m, my, 17, t, key(x, y, w, h, "view " + id, { on:S.view === id }), { al:.5 })));
+    ({ stock, build:slab, pilot })[S.view](c); }, { sheet:"metal" });
+
+  // ---- what happens. The SLAB sheet starts from the stock SLAB on the display; any change to its body or a weapon makes the unit a custom one
+  const buildable = c => !c.tank && !c.pilotFront && Object.values(c.mounts).every(w => !w || GUNS.includes(w)), base = () => { if (S.n && buildable(C[S.n])) S.def = B.fromClass("Custom", C[S.n]), S.grades = {}; }, custom = () => { base(); S.n = ""; };
+  function tap(id) { const [a, b, d] = [id.split(" ")[0], id.slice(id.indexOf(" ") + 1), +id.split(" ").pop()];
+    if (a === "title") return { act:"title" };
+    if (a === "view") { S.view = b; if (b === "build" && S.n) custom(); return; }
+    if (a === "take") { S.n = b; return base(); }
+    if (a === "skill") { const f = FAM.find(q => q.id === b.split(" ")[0]), now = S.t[f.id] || "", to = f.ids[f.ids.indexOf(now) + d]; if (to !== undefined && (now || all().length < MAX)) S.t[f.id] = to; return; }
+    custom(); if (a === "mount") return void (S.m = b);
+    if (a === "gun") S.def.mounts[S.m] = b || null; if (a === "grade" && S.def.mounts[S.m]) S.grades[S.m] = d; if (a === "flip") { S.def[b] = !S.def[b]; if (!S.def.dualBack) { S.def.mounts.bk2 = null; if (S.m === "bk2") S.m = "back"; } }
+    if (["armor", "mp", "generator", "battery"].includes(a)) S.def = step(a, d) || S.def;
+    S.def = B.normalize(S.def); for (const m in S.grades) if (!S.def.mounts[m]) S.grades[m] = 0; }
+  // what was kept, as far as the game still knows it
+  function known(o) { const s = { ...start(), ...o }; try { if (!["stock", "build", "pilot"].includes(s.view) || s.n && !C[s.n] || !MOUNTS.some(q => q[0] === s.m)) return start(); s.def = B.normalize(s.def), s.t = Object.fromEntries(FAM.map(f => [f.id, f.ids.includes(s.t[f.id]) ? s.t[f.id] : ""])), N.one({ c:s.n ? C[s.n] : B.toClass(s.def), n:s.n, traits:Object.values(s.t).filter(Boolean) }); return s; } catch (_) { return start(); } }
+  S = start();
+  return { tap, view, open() {}, back:() => ({ act:"title" }), settle() {}, get state() { return S; }, set state(o) { if (o && o.v === 1) S = known(o); } };
 })();
 
 ;// Made by tools/take_line.cjs from the web arena. Do not edit.
@@ -8702,7 +8892,7 @@ globalThis.LASV = (() => {
 ;// The pages' calls, as src/ui/pages.cpp makes them. Each answers with the page to draw, and with what the app has to do or keep.
 (() => {
   let chapter = null, kept = "", mine = "";
-  const CHAPTERS = { holdout:() => HOLDOUT, garage:() => GARAGE, hunt:() => HUNT, lasv:() => LASV }, now = () => CHAPTERS[chapter]();
+  const CHAPTERS = { holdout:() => HOLDOUT, garage:() => GARAGE, hunt:() => HUNT, strength:() => STRENGTH, lasv:() => LASV }, now = () => CHAPTERS[chapter]();
   // What is worth keeping goes out only when it changed.
   function answer(more) { const out = { ...(more || {}), ...(chapter ? now().view() : {}) }, all = JSON.stringify(Object.fromEntries(Object.keys(CHAPTERS).map(k => [k, CHAPTERS[k]().state]))); if (all !== kept) out.keep = kept = all; const own = JSON.stringify(GARAGE.mine()); if (own !== mine) mine = own, out.mine = GARAGE.mine(); return JSON.stringify(out); }
   globalThis.__calls = {

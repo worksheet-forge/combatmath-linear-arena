@@ -823,7 +823,7 @@ body:has(#battle.casinoFight:not(.hidden)) #bgc{display:none}
         <button class="btn hidden" id="betCashOut">CASH OUT DEBTS</button>
         <div class="betCardControls"><button class="btn hidden" id="betNextNight"></button><label>Format <select class="btn" id="betFormat"><option value="1">1v1 · Singles</option><option value="2">2v2 · Doubles</option></select></label><button class="btn" id="betSeason">Start season</button><button class="btn" id="betNewCard">New card</button><label>Replay card code <input id="betCodeInput" maxlength="5" autocomplete="off"></label><button class="btn" id="betLoadCode">Load</button></div><div id="betCodeError" role="alert"></div>
         <details><summary>Casino regulars · Records</summary><div id="betStandings"></div></details>
-        <p class="betFootnote">Arena game v4.32 · render 43d5c246 · <span id="betRev"></span> · Fictional credits · Season starts at 250 cr. <span id="betTerms"></span> Loading a code starts a new card in the selected format.</p></div>
+        <p class="betFootnote">Arena game v4.43 · render 5e86d7fb · <span id="betRev"></span> · Fictional credits · Season starts at 250 cr. <span id="betTerms"></span> Loading a code starts a new card in the selected format.</p></div>
     </section>
     <section data-sheet="bettor" class="betSheet hidden"><div class="betPanel betBettor" id="betBettor"></div><div id="betDots" class="betDots"></div></section>
     <section data-sheet="pilots" class="betSheet hidden"><div class="betTwo" id="betPilots"></div></section>
@@ -854,7 +854,7 @@ body:has(#battle.casinoFight:not(.hidden)) #bgc{display:none}
   <div id="banner" class="panel hidden"></div>
 </div>
 <!--GAME3D-->
-<script>window.CM_RENDER_VERSION = "43d5c246";</script>
+<script>window.CM_RENDER_VERSION = "5e86d7fb";</script>
 <script>
 // =================== CombatMath hex geometry (module split step 3, 2026-12-16) ===================
 // Hex grid math and the 2D view constants, shared by the board engine, the renderers (low2d, lowflat, lit2d, high3d),
@@ -9831,11 +9831,13 @@ function h3dTexU(){
     const data = new Uint8Array(S*S*4*N.length), t = new THREE.DataArrayTexture(data, S, S, N.length);
     t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 8;
     if (srgb) t.colorSpace = THREE.SRGBColorSpace;
-    N.forEach((n, i) => { H3D_TU.left++; const im = new Image(); im.onload = () => {
-      const c = document.createElement("canvas"); c.width = c.height = S; const g = c.getContext("2d", { willReadFrequently: true });
-      g.translate(0, S); g.scale(1, -1); g.drawImage(im, 0, 0, S, S); data.set(g.getImageData(0, 0, S, S).data, i*S*S*4);   // row 0 = v 0
-      if (--H3D_TU.left === 0){ H3D_TU.arr.needsUpdate = H3D_TU.nrm.needsUpdate = true; if (Renderers.high3d.last) Renderers.high3d.kick(); } };
-      im.src = H3D_TEXU[n + suf]; });
+    // One picture after the other on one canvas: all at once took 100 MB more while a battle opens, and an iPhone closed the page there (Dao 2026-12-28)
+    H3D_TU.left += N.length; const c = document.createElement("canvas"); c.width = c.height = S; const g = c.getContext("2d", { willReadFrequently: true }); g.translate(0, S); g.scale(1, -1);   // row 0 = v 0
+    const next = i => { if (i === N.length){ c.width = c.height = 0; return; }
+      const im = new Image(); im.onload = () => { g.clearRect(0, 0, S, S); g.drawImage(im, 0, 0, S, S); data.set(g.getImageData(0, 0, S, S).data, i*S*S*4); im.removeAttribute("src");
+        if (--H3D_TU.left === 0){ H3D_TU.arr.needsUpdate = H3D_TU.nrm.needsUpdate = true; if (Renderers.high3d.last) Renderers.high3d.kick(); } next(i + 1); };
+      im.src = H3D_TEXU[N[i] + suf]; };
+    next(0);
     return t; };
   H3D_TU.arr = mk("", 1024, true); H3D_TU.nrm = mk("_n", 512, false); return H3D_TU;
 }
@@ -10756,8 +10758,9 @@ function h3dPaint(map, mnx, mnz, w, h, props, night, city){
           if (!o || gg < o.g) open.set(K(nt), { t: nt, g: gg, f: gg + h3dHexDist(nt, e), p: best }); } }
       return null; };
     const XR = typeof h3dCrossRoadPts === "function" ? h3dCrossRoadPts(map) : [];
-    if (XR.length){ g.filter = `blur(${Math.round(0.4*M)}px)`; g.strokeStyle = "rgba(255,0,0,1)"; g.lineWidth = 6.2*M; g.lineCap = g.lineJoin = "round";
-      for (const P of XR){ g.beginPath(); P.forEach(([x, z], i) => i ? g.lineTo(X(x), Y(z)) : g.moveTo(X(x), Y(z))); g.stroke(); } g.filter = "none"; }
+    if (XR.length){ g.save(); g.beginPath(); for (const t of tiles){ const c = h3dW(t.q, t.r, 0), R = H3D_M*1.005; for (let k = 0; k < 6; k++) g[k ? "lineTo" : "moveTo"](X(c.x + R*Math.cos(k*Math.PI/3)), Y(c.z + R*Math.sin(k*Math.PI/3))); g.closePath(); } g.clip("nonzero");   /* the bare earth beside the road stops with it at the board's edge */
+      g.filter = `blur(${Math.round(0.4*M)}px)`; g.strokeStyle = "rgba(255,0,0,1)"; g.lineWidth = 6.2*M; g.lineCap = g.lineJoin = "round";
+      for (const P of XR){ g.beginPath(); P.forEach(([x, z], i) => i ? g.lineTo(X(x), Y(z)) : g.moveTo(X(x), Y(z))); g.stroke(); } g.filter = "none"; g.restore(); }
     else if (edge.length > 6){
       const pick = k => edge[Math.floor(h3dRnd(seed + k*7.7)*edge.length)], hub = tiles.reduce((b, t) => { const d = (Math.abs(t.q - 1) + Math.abs(t.r + 1) + Math.abs(t.q + t.r))/2; return t.ter !== "water" && t.ter !== "bldg" && d < b.d ? { t, d } : b; }, { t: tiles[0], d: 1e9 }).t;
       const ends = [pick(0), pick(1), pick(2)];
@@ -10777,7 +10780,7 @@ function h3dPaint(map, mnx, mnz, w, h, props, night, city){
       const gr = g.createRadialGradient(X(x), Y(z), 0, X(x), Y(z), r*M); gr.addColorStop(0, "rgba(0,0,230,1)"); gr.addColorStop(1, "rgba(0,0,0,1)"); g.fillStyle = gr; g.fillRect(X(x) - r*M, Y(z) - r*M, 2*r*M, 2*r*M); } }
   for (const v of [...props.leaf, ...props.pine]){ const r = 2.6*v[3]; const gr = g.createRadialGradient(X(v[0]), Y(v[2]), 0, X(v[0]), Y(v[2]), r*M);   // leaf / needle litter under trees
     gr.addColorStop(0, "rgba(0,110,0,1)"); gr.addColorStop(1, "rgba(0,0,0,1)"); g.fillStyle = gr; g.fillRect(X(v[0]) - r*M, Y(v[2]) - r*M, 2*r*M, 2*r*M); }
-  g.globalCompositeOperation = "source-over";
+  g.globalCompositeOperation = "source-over"; g.strokeStyle = "#000"; g.lineWidth = 8; g.strokeRect(0, 0, S, S);      /* past its edge the ground repeats the outermost pixels: a road that reached it went on as a second, wrong band */
   const img = g.getImageData(0, 0, S, S).data, t = new THREE.CanvasTexture(c); t.colorSpace = THREE.NoColorSpace;
   H3D.paint = { at: (x, z) => { const i = Math.max(0, Math.min(S - 1, Math.round(X(x)))), j = Math.max(0, Math.min(S - 1, Math.round(Y(z)))), o = (j*S + i)*4; return [img[o]/255, img[o + 1]/255, img[o + 2]/255]; } };
   (H3D.paintU || (H3D.paintU = { value: null })).value = t;
@@ -12667,6 +12670,7 @@ function h3dTerrain(map, meta, night){
     if (t.tall && !(H3D.q === "max" && window.H3D_TEXU) && !h3dFeat("trees")) for (let i = 0; i < 16; i++){ const a = rr(i + 170)*6.28, d = Math.sqrt(rr(i + 190))*R*1.05, x = c.x + Math.cos(a)*d, z = c.z + Math.sin(a)*d;   /* tall grass on the cheapest tier: big tufts */
       props.tuft.push([...at(x, z), 2.6 + rr(i + 210)*0.9, rr(i + 230)*6.28]); }
   }
+  if (H3D.roadH) for (const k of ["tuft", "rock"]) props[k] = props[k].filter(v => !H3D.roadH.has(h3dRoadKey(v[0], v[2])));      /* nothing grows on the paved road */
   // instanced props
   const inst = (geo, mat, list, f) => { if (!list.length) return; const im = new THREE.InstancedMesh(geo, mat, list.length), o = new THREE.Object3D();
     list.forEach((v, i) => { f(o, v); o.updateMatrix(); im.setMatrixAt(i, o.matrix); }); im.castShadow = im.receiveShadow = true; G.add(im); };
@@ -12771,6 +12775,29 @@ function h3dCrossAxis(t){                                  // the direction inde
     const land = n => !n ? -1 : n.ter === "water" || n.bridge ? (n.ford ? 0.5 : 0) : 1, v = land(a) + land(b) + (land(a) > 0.9 && land(b) > 0.9 ? 2 : 0); if (v > bv){ bv = v; best = d; } }
   return best;
 }
+/* The two directions (0-5) a bridge leads to. Opposite each other where both of those hexes are dry land; where the river bends, the two banks are around a corner
+   (Dao 2026-12-28: "the bridge terminates into the water"), and the deck bends with them. Banks are runs of dry hexes around the bridge; the widest angle between two of them counts. */
+function h3dBridgeEnds(t){
+  const dry = DIRS.map(d => { const n = rtile(t.q + d[0], t.r + d[1]); return !!n && n.ter !== "water" && !n.bridge && n.ter !== "bldg"; }), ax = h3dCrossAxis(t); if (dry[ax] && dry[ax + 3]) return [ax, ax + 3];
+  let best = null; for (let a = 0; a < 6; a++) for (let b = a + 2; b < 6; b++){ const w = Math.min(b - a, a + 6 - b); if (w < 2 || !dry[a] || !dry[b]) continue;
+    const joined = [a, b].some((s, i) => { const e = i ? a + 6 : b; for (let k = s; k <= e; k++) if (!dry[k % 6]) return false; return true; }); if (!joined && (!best || w > best[2])) best = [a, b, w]; }
+  return best ? best.slice(0, 2) : [ax, ax + 3]; }
+/* The bent deck: the same bridge as the straight one, in two halves that meet in a mitred corner over the middle of the hex. P: put with x, z from the hex centre; e: unit vectors to the two banks. */
+function h3dBentDeck(P, e, half, W, top, M){
+  const [a, b] = e, side = Math.sign(a[0]*b[1] - a[1]*b[0]), cos = a[0]*b[0] + a[1]*b[1], tan = Math.sqrt((1 + cos)/(1 - cos));      // tan of half the turn
+  /* v > 0: towards the inside of the bend. A line at offset v starts at v*tan from the centre on both halves. */
+  const at = (h, u, v) => { const d = e[h], s = h ? -side : side; return [d[0]*u - d[1]*s*v, d[1]*u + d[0]*s*v]; }, turn = h => -Math.atan2(e[h][1], e[h][0]);
+  const slab = (m, w, thick, y) => { const S = new THREE.Shape(), end = half + 0.15, pts = [at(0, end, w), at(0, w*tan, w), at(1, end, w), at(1, end, -w), at(0, -w*tan, -w), at(0, end, -w)]; pts.forEach(([x, z], i) => i ? S.lineTo(x, -z) : S.moveTo(x, -z));
+    P(m, new THREE.ExtrudeGeometry(S, { depth: thick, bevelEnabled: false }).rotateX(-Math.PI/2), 0, y - thick/2, 0); };
+  const bar = (m, h, v, u1, hy, hz, y) => { const u0 = v*tan, [x, z] = at(h, (u0 + u1)/2, v); P(m, new THREE.BoxGeometry(u1 - u0 + hz*tan, hy, hz), x, y, z, turn(h)); };
+  slab(M.conc, W/2 + 0.25, 0.55, top - 0.3); slab(M.deck, W/2 - 0.2, 0.06, top);
+  for (const h of [0, 1]){ const ry = turn(h), box = (m, x, y, z, w, hh, d, r = 0) => { const [X, Z] = at(h, x, z); P(m, new THREE.BoxGeometry(w, hh, d), X, y, Z, ry + r); };
+    for (const s of [-1, 1]){ bar(M.conc, h, s*(W/2 + 0.05), half, 0.28, 0.3, top + 0.11); bar(M.steel, h, s*(W/2 + 0.08), half - 0.2, 0.12, 0.08, top + 1.12); bar(M.steel, h, s*(W/2 + 0.08), half - 0.2, 0.06, 0.06, top + 0.68); bar(M.paintW, h, s*(W/2 - 0.45), half, 0.015, 0.12, top + 0.04);
+      const u0 = s*(W/2 + 0.08)*tan, n = Math.max(2, Math.round((half - 0.3 - u0)/1.15)); for (let i = h ? 1 : 0; i <= n; i++) box(M.steel, u0 + (half - 0.3 - u0)*i/n, top + 0.7, s*(W/2 + 0.08), 0.1, 0.9, 0.1);
+      box(M.conc, half - 1.2, top - 1.1, s*(W/2 + 0.6), 2.2, 1.8, 0.35, (h ? -side : side)*s*0.5); }
+    for (let i = 0; i < 3; i++) box(M.paintY, 0.75 + i*(half - 1.35)/2, top + 0.04, 0, 0.8, 0.015, 0.1);
+    box(M.conc, H3D_M*0.42, top - 2.6, 0, 0.7, 4.2, W - 0.6); box(M.conc, H3D_M*0.42, top - 0.7, 0, 1.4, 0.4, W + 0.2); box(M.conc, half - 0.4, top - 1.6, 0, 1.2, 2.6, W + 1.0); }
+}
 function h3dCrossBuild(map, night){
   const G = new THREE.Group(); G.userData.cross = true; const R = H3D_M, tex = H3D.q === "max" && window.H3D_TEXU;
   const conc = tex ? h3dTriMat(6, { scale: 2.0, bump: 0.03, tint: night ? [0.45, 0.47, 0.55] : [0.9, 0.9, 0.88] }) : h3dPropMat(night ? 0x3b3d44 : 0x9b9890, 0.9);
@@ -12783,7 +12810,9 @@ function h3dCrossBuild(map, night){
   const rnd = (a, b, k) => { const n = Math.sin((a*127.1 + b*311.7 + k*74.7)*0.0173)*43758.5453; return n - Math.floor(n); };
   for (const t of map.values()){
     const c = h3dW(t.q, t.r, 0), d = h3dCrossAxis(t), nb = h3dW(t.q + DIRS[d][0], t.r + DIRS[d][1], 0), th = Math.atan2(nb.z - c.z, nb.x - c.x);
-    if (t.bridge){                                          // concrete girder bridge: deck, kerbs, guard rails, two piers, abutments into the banks
+    const ends = t.bridge && h3dBridgeEnds(t);
+    if (ends && ends[1] !== ends[0] + 3) h3dBentDeck(fr(c.x, 0, c.z, 0), ends.map(k => { const n = h3dW(t.q + DIRS[k][0], t.r + DIRS[k][1], 0), l = Math.hypot(n.x - c.x, n.z - c.z); return [(n.x - c.x)/l, (n.z - c.z)/l]; }), R*Math.cos(Math.PI/6) + 1.6, 4.4, H3D_BRIDGE_Y, { conc, deck, steel, paintY, paintW });
+    else if (t.bridge){                                     // concrete girder bridge: deck, kerbs, guard rails, two piers, abutments into the banks
       const P = fr(c.x, 0, c.z, th), half = R*Math.cos(Math.PI/6) + 1.6, W = 4.4, top = H3D_BRIDGE_Y;
       P(conc, new THREE.BoxGeometry(half*2, 0.55, W + 0.5), 0, top - 0.3, 0); P(deck, new THREE.BoxGeometry(half*2, 0.06, W - 0.4), 0, top + 0.0, 0);
       for (const s of [-1, 1]){ P(conc, new THREE.BoxGeometry(half*2, 0.28, 0.3), 0, top + 0.11, s*(W/2 + 0.05));            /* kerb */
@@ -12842,15 +12871,15 @@ if (typeof window.cmCrossRoads !== "function") window.cmCrossRoads = function(ma
     line.tiles = tiles; return line; };
   const out = [];
   for (const br of tiles.filter(t => t.bridge)){
-    let ax = 0, bv = -1; for (let d = 0; d < 3; d++){ const a = rtile(br.q + DIRS[d][0], br.r + DIRS[d][1]), b = rtile(br.q + DIRS[d + 3][0], br.r + DIRS[d + 3][1]); const v = (wet(a) ? 0 : 1) + (wet(b) ? 0 : 1); if (v > bv){ bv = v; ax = d; } }
+    const [ax, bx] = h3dBridgeEnds(br);
     const side = d => { const bank = rtile(br.q + DIRS[d % 6][0], br.r + DIRS[d % 6][1]); if (wet(bank)) return [];
       const o = xy(br), v = xy(bank), dx = v.x - o.x, dy = v.y - o.y, L = Math.hypot(dx, dy);
       const ok = t => { if (ring(t) < rad) return false; const w = xy(t), ex = w.x - o.x, ey = w.y - o.y; return (ex*dx + ey*dy)/(Math.hypot(ex, ey)*L) > 0.75; };   /* an edge hex roughly straight ahead */
       const run = rtile(bank.q + DIRS[d % 6][0], bank.r + DIRS[d % 6][1]);                                                         /* leave the bridge straight for one more hex */
       if (run && !wet(run) && cost(run) < 1e9 && ring(bank) < rad){ const p = astar(run, ok) || astar(run, t => ring(t) >= rad); if (p) return [bank, ...p]; }
       return astar(bank, ok) || astar(bank, t => ring(t) >= rad) || [bank]; };
-    const A = side(ax), B = side(ax + 3), rd = { bridge: br, axis: ax, hexes: [...A.reverse(), br, ...B] };
-    rd.lines = [taut(br, ax, B), taut(br, ax + 3, A.slice().reverse())].filter(Boolean); out.push(rd);
+    const A = side(ax), B = side(bx), rd = { bridge: br, axis: ax, hexes: [...A.reverse(), br, ...B] };
+    rd.lines = [taut(br, ax, B), taut(br, bx, A.slice().reverse())].filter(Boolean); out.push(rd);
   }
   Object.assign(C, { m: map, n: tiles.length, h: tiles.filter(t => t.bridge).map(t => t.q + "," + t.r).join(), r: out }); return out;
 };
@@ -12862,20 +12891,37 @@ function h3dCrossRoadPts(map){                             // world polylines, o
     out.push(S); }
   return out;
 }
+/* Triangles (9 numbers each) cut off along the outline of the board: nothing of a road is drawn past the map (Dao 2026-12-28). */
+function h3dClipBoard(v){ const out = [], on = (x, z) => { const h = h3dHex(x, z); return !!rtile(h.q, h.r); };
+  for (let i = 0; i < v.length; i += 9){ const T = [0, 3, 6].map(k => [v[i + k], v[i + k + 1], v[i + k + 2]]);
+    if (T.every(a => on(a[0], a[2]))){ for (const a of T) out.push(...a); continue; }
+    const near = new Map(), put = (q, r) => { const t = rtile(q, r); if (t) near.set(t, t); };
+    for (const a of T){ const h = h3dHex(a[0], a[2]); put(h.q, h.r); for (const d of DIRS) put(h.q + d[0], h.r + d[1]); }
+    for (const t of near.values()){ const c = h3dW(t.q, t.r, 0); let P = T;                                 /* the part inside each hex */
+      for (const d of DIRS){ const n = h3dW(t.q + d[0], t.r + d[1], 0), nx = n.x - c.x, nz = n.z - c.z, m = (nx*nx + nz*nz)/2, f = a => (a[0] - c.x)*nx + (a[2] - c.z)*nz - m, N = [];
+        for (let k = 0; k < P.length; k++){ const a = P[k], b = P[(k + 1) % P.length], fa = f(a), fb = f(b); if (fa <= 0) N.push(a); if ((fa < 0 && fb > 0) || (fa > 0 && fb < 0)){ const w = fa/(fa - fb); N.push([0, 1, 2].map(j => a[j] + (b[j] - a[j])*w)); } }
+        P = N; if (P.length < 3) break; }
+      for (let k = 1; k < P.length - 1; k++) out.push(...P[0], ...P[k], ...P[k + 1]); } }
+  return out; }
 function h3dCrossRoads(G, map, night){
   const lines = h3dCrossRoadPts(map); if (!lines.length) return;
-  const mat = (hex, r) => { const m = h3dPropMat(hex, r).clone(); m.polygonOffset = true; m.polygonOffsetFactor = -2; m.polygonOffsetUnits = -2; return m; };
-  const conc = mat(night ? 0x3b3d44 : 0x9b9890, 0.9), asph = mat(night ? 0x1d1f22 : 0x46484b, 0.95), wl = mat(night ? 0x5b5f63 : 0xe4e4dc, 0.7), yl = mat(night ? 0x5a4718 : 0xd6b23a, 0.7);
+  /* The layers lie 3 cm apart, too little to tell from far away: each one is also pulled a step further to the front, or the lines come out ragged. */
+  const mat = (hex, r, up) => { const m = h3dPropMat(hex, r).clone(); m.polygonOffset = true; m.polygonOffsetFactor = -2 - up; m.polygonOffsetUnits = -2 - up*24; return m; };
+  const conc = mat(night ? 0x3b3d44 : 0x9b9890, 0.9, 0), asph = mat(night ? 0x1d1f22 : 0x46484b, 0.95, 1), wl = mat(night ? 0x5b5f63 : 0xe4e4dc, 0.7, 2), yl = mat(night ? 0x5a4718 : 0xd6b23a, 0.7, 2);
   const W = 4.4, top = H3D_BRIDGE_Y + 0.03, bags = new Map(), add = (m, v) => (bags.get(m) || bags.set(m, []).get(m)).push(...v);
-  for (const S of lines){
+  const board = ([x, z]) => { const h = h3dHex(x, z); return !!rtile(h.q, h.r); };
+  for (const L of lines){ let end = L.length - 1; while (end > 0 && !board(L[end])) end--;
+    const S = L.slice(0, end + 16);                                                              /* about 10 m past the edge, so the cut below goes right across */
     let s = 0; const nrm = [], dist = [];
     for (let k = 0; k < S.length; k++){ const a = S[Math.max(0, k - 1)], b = S[Math.min(S.length - 1, k + 1)], tx = b[0] - a[0], tz = b[1] - a[1], l = Math.hypot(tx, tz) || 1; nrm.push([-tz/l, tx/l]);
       if (k) s += Math.hypot(S[k][0] - S[k - 1][0], S[k][1] - S[k - 1][1]); dist.push(s); }
     const base = [], bs = []; let last = 0;                                                    /* graded road bed: the height of the road's own hexes, smoothed along it */
     for (const [x, z] of S){ const h = h3dHex(x, z), t = rtile(h.q, h.r);
       if (!t) last = h3dHf0(x, z); else if (!(t.deep || t.ford || t.bridge || t.ter === "water")){ const w = h3dW(h.q, h.r, 0); last = Math.max(0, h3dHf(w.x, w.z)); } base.push(last); }   /* off the board: the out-of-bounds ground (level 1) */
-    for (let k = 0; k < S.length; k++){ let a = 0, n = 0; for (let j = Math.max(0, k - 7); j <= Math.min(S.length - 1, k + 7); j++){ a += base[j]; n++; } bs.push(Math.max(a/n, base[k])); }   /* never under its own bed: climbs the board-edge step as an embankment */
-    const Y = (k, x, z, lift) => Math.max(bs[k] + lift, top + lift - 0.03 - dist[k]*0.12);   /* ramps down off the deck, then follows the bed (a low causeway over dips) */
+    /* never under its own bed, and no steps: each point first takes the highest bed within about 6 m, then that is smoothed, so the road ramps up ahead of a rise and of the board's edge */
+    const high = base.map((_, k) => Math.max(...base.slice(Math.max(0, k - 8), k + 9)));
+    for (let k = 0; k < S.length; k++){ let a = 0, n = 0; for (let j = Math.max(0, k - 7); j <= Math.min(S.length - 1, k + 7); j++){ a += high[j]; n++; } bs.push(a/n); }   /* never under its own bed: climbs the board-edge step as an embankment */
+    const Y = (k, x, z, lift) => Math.max(Math.min(bs[k], H3D_BRIDGE_Y + dist[k]*0.35) + lift, top + lift - 0.03 - dist[k]*0.12);   /* ramps down off the deck, then follows the bed (a low causeway over dips) */
     const strip = (m, w0, w1, lift, on) => { for (let k = 0; k < S.length - 1; k++){ if (on && !on(dist[k], dist[k + 1])) continue; const v = [];
       for (const j of [k, k + 1]) for (const w of [w0, w1]){ const x = S[j][0] + nrm[j][0]*w, z = S[j][1] + nrm[j][1]*w; v.push([x, Y(j, x, z, lift), z]); }
       const [p0, p1, p2, p3] = v; add(m, [...p0, ...p1, ...p2, ...p2, ...p1, ...p3]); } };
@@ -12885,13 +12931,16 @@ function h3dCrossRoads(G, map, night){
     for (let k = 0; k < S.length - 1; k++){ const L = dist[k + 1] - dist[k], n = Math.max(1, Math.ceil(L/0.25));
       for (let i = 0; i <= n; i++){ const f = i/n, cx = S[k][0] + (S[k + 1][0] - S[k][0])*f, cz = S[k][1] + (S[k + 1][1] - S[k][1])*f,
           nx = nrm[k][0] + (nrm[k + 1][0] - nrm[k][0])*f, nz = nrm[k][1] + (nrm[k + 1][1] - nrm[k][1])*f, y = Y(k, cx, cz, 0.1) + (Y(k + 1, cx, cz, 0.1) - Y(k, cx, cz, 0.1))*f;
-        for (let w = -W/2 - 0.3; w <= W/2 + 0.3001; w += 0.2) h3dRoadSet(cx + nx*w, cz + nz*w, y); } }
+        for (let w = -W/2 - 0.3; w <= W/2 + 0.3001; w += 0.2) if (board([cx + nx*w, cz + nz*w])) h3dRoadSet(cx + nx*w, cz + nz*w, y); } }
     for (const sg of [-1, 1]) for (let k = 0; k < S.length - 1; k++){ const v = [];                            /* concrete shoulder walls down into the ground */
       for (const j of [k, k + 1]){ const x = S[j][0] + nrm[j][0]*sg*(W/2 + 0.3), z = S[j][1] + nrm[j][1]*sg*(W/2 + 0.3), y = Y(j, x, z, 0.07); v.push([x, y, z], [x, Math.min(y - 0.3, h3dHf(x, z) - 0.2), z]); }
       const [p0, p1, p2, p3] = v; add(conc, [...p0, ...p1, ...p2, ...p2, ...p1, ...p3]); } strip(asph, -W/2 + 0.2, W/2 - 0.2, 0.1);
-    for (const sg of [-1, 1]) strip(wl, sg*(W/2 - 0.51), sg*(W/2 - 0.39), 0.12);
+    /* The edge lines stop where they meet in a sharp bend: a piece nearer to another part of the road's middle than its own offset is left out. */
+    const E = W/2 - 0.45, clear = (k, sg) => { const x = S[k][0] + nrm[k][0]*sg*E, z = S[k][1] + nrm[k][1]*sg*E; for (let j = Math.max(0, k - 30); j <= Math.min(S.length - 1, k + 30); j++) if (Math.hypot(S[j][0] - x, S[j][1] - z) < E - 0.12) return false; return true; };
+    for (const sg of [-1, 1]){ const ok = S.map((_, k) => clear(k, sg)), at = new Map(dist.map((d, k) => [d, k])); strip(wl, sg*(E - 0.06), sg*(E + 0.06), 0.12, a => ok[at.get(a)] && ok[at.get(a) + 1]); }
     strip(yl, -0.05, 0.05, 0.12, (a) => (a % 2.4) < 1.0); }
-  for (const [m, v] of bags){ const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(v, 3)); g.computeVertexNormals();
+  for (const [m, all] of bags){ const v = h3dClipBoard(all); for (let i = 0; i < v.length; i += 9) if ((v[i + 5] - v[i + 2])*(v[i + 6] - v[i]) - (v[i + 3] - v[i])*(v[i + 8] - v[i + 2]) < -1e-6) for (let k = 3; k < 6; k++){ const o = v[i + k]; v[i + k] = v[i + k + 3]; v[i + k + 3] = o; }      /* folded over in a sharp bend: turned back up, or it is drawn black */
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(v, 3)); g.computeVertexNormals();
     const p = g.attributes.position, n = g.attributes.normal; for (let i = 0; i < n.count; i++) if (n.getY(i) < -0.5) n.setXYZ(i, -n.getX(i), -n.getY(i), -n.getZ(i));
     const me = new THREE.Mesh(g, m); m.side = THREE.DoubleSide; me.receiveShadow = true; G.add(me); }
 }
@@ -13357,41 +13406,65 @@ function h3dArmPort(model, mount, frame, index, fallback) {
   return ports?.length ? frame.localToWorld(ports[index%ports.length].clone()) : fallback;
 }
 
-// Arm-only launch. 'bore' is the aimed tube's world direction at discharge.
-// Keep the existing 14%, 70% and 100% boundaries, and the original glide
-// control and dive point. Build coefficients once, then use Horner's rule.
-function h3dArmLaunch(a, bore, p1, cg, hz, Dh) {
-  const cut = 0.30, d = Math.min(1.25, Dh * 0.12);
-  if (!bore || d < 0.05) return null;
-  const out = a.clone().addScaledVector(bore, d);
-  const v = bore.clone().multiplyScalar(d * (1-cut)/cut);
-  // The stock glide starts with derivative 2 * 2.2 * (cg - p1) / 0.56.
-  // Match it to the end of this cubic, which lasts 0.14 * (1-cut).
-  const scale = 2 * 2.2 * 0.14 * (1-cut) / 0.56;
-  const first = out.clone().addScaledVector(v, 1/3);
-  const second = p1.clone().lerp(cg, -scale/3);
-  // On long shots, ease the join forward just enough to avoid doubling back.
-  const offset = Math.max(0, first.sub(second).dot(hz) + 0.15) / (1 + scale/3);
-  p1.addScaledVector(hz, offset);
-  const endV = cg.clone().sub(p1).multiplyScalar(scale);
-  const delta = p1.clone().sub(out);
-  const c2 = delta.clone().multiplyScalar(3).addScaledVector(v,-2).sub(endV);
-  const c3 = delta.multiplyScalar(-2).add(v).add(endV);
-  return {cut, d, bore, out, v, c2, c3};
+/* Dao 2026-12-28: "the initial boost should provide all of the acceleration, then a glide/slowing until the top attack", "missile should be
+   ballistic when the motor cuts off until the top attack phase". The three legs share their speed and heading where they meet:
+   1 boost: a constant push from the tube. An arm's missile first leaves straight along its bore.
+   2 coast: gravity and drag only, no push. It slows all the way and is level, at its slowest, at p2, above and just short of the target.
+   3 top attack: a constant push down until the second motor is out, then it falls on at that speed and lands from straight above.
+   T = seconds of flight, burn = h3dMissileBurn(). Everything is solved from a, p2, b and the times, so nothing is stepped. */
+const H3D_MSL_KEEP = 0.42;   // the share of its forward speed the drag leaves it at p2
+const H3D_MSL_EJECT = 0.15;  // speed out of a back tube, as a share of the speed at burnout
+/* steep: 0 as usual, to 1 almost straight up and down over a wall close by; top: the highest thing on the way */
+const h3dMissileKeep = steep => H3D_MSL_KEEP + (0.04 - H3D_MSL_KEEP)*steep, h3dMissileLean = steep => H3D_MSL_EJECT - (0.2 + H3D_MSL_EJECT)*steep;
+function h3dMissilePath(a, p2, b, T, burn, bore, steep = 0){
+  const [KB, KT, KE] = burn, tb = KB*T, tg = (KT - KB)*T, td = (1 - KT)*T, e = KE*T - KT*T, E = h3dMissileKeep(steep), c = -Math.log(E)/tg;
+  const Cx = (1 - E)/c, Ky = Cx/(1 - E) - tg/(1/E - 1);      // metres coasted for each m/s at burnout: along, and up (v.y = 0 at p2)
+  const from = a.clone(); let v0 = null, tube = 0, d = 0;
+  if (bore){ const D = Math.hypot(p2.x - a.x, p2.z - a.z); tube = tb*0.3; d = Math.min(0.7, D*0.03)*(1 - 0.6*steep); v0 = bore.clone().multiplyScalar(2*d/tube); from.addScaledVector(bore, d); }
+  const t1 = tb - tube, go = p2.clone().sub(from), v1 = new THREE.Vector3();
+  const lean = h3dMissileLean(steep), rise = H3D_MSL_EJECT + 0.7*steep;      // a steep one goes up first, leaning back a little, and turns under power
+  for (const x of ["x", "y", "z"]){ const K = x === "y" ? Ky : Cx, share = x === "y" ? rise : lean; v1[x] = v0 ? (go[x] - t1*v0[x]/2)/(t1/2 + K) : go[x]/(t1*(1 + share)/2 + K); }
+  if (!v0) v0 = new THREE.Vector3(v1.x*lean, v1.y*rise, v1.z*lean);
+  const push = v1.clone().sub(v0).multiplyScalar(1/t1), p1 = from.clone().addScaledVector(v0, t1/2).addScaledVector(v1, t1/2);
+  const v2 = new THREE.Vector3(v1.x*E, 0, v1.z*E), S = e*e/2 + e*(td - e);
+  const pull = b.clone().sub(p2).addScaledVector(v2, -td).multiplyScalar(1/S);
+  return { a:a.clone(), from, bore:bore ? bore.clone() : null, d, tube, tb, tg, td, e, c, g:v1.y*c/(1/E - 1), v0, v1, p1, v2, p2:p2.clone(), push, pull };
 }
-function h3dArmSample(a, h, u, p, dir) {
-  if (u <= h.cut) {
-    p.copy(a).addScaledVector(h.bore, h.d * u/h.cut);
-    dir.copy(h.bore);
-    return;
-  }
-  const t = (u-h.cut)/(1-h.cut);
-  p.copy(h.c3).multiplyScalar(t).add(h.c2).multiplyScalar(t).add(h.v).multiplyScalar(t).add(h.out);
-  dir.copy(h.c3).multiplyScalar(3*t).addScaledVector(h.c2, 2).multiplyScalar(t).add(h.v).normalize();
+/* where it is (p) and its velocity (v) t seconds after launch */
+function h3dMissileAt(h, t, p, v){
+  if (t < h.tube){ p.copy(h.a).addScaledVector(h.bore, h.d*(t/h.tube)**2); v.copy(h.bore).multiplyScalar(2*h.d*Math.max(t, 1e-4)/h.tube**2); return; }
+  if (t < h.tb){ t -= h.tube; p.copy(h.from).addScaledVector(h.v0, t).addScaledVector(h.push, t*t/2); v.copy(h.v0).addScaledVector(h.push, t); return; }
+  t -= h.tb;
+  if (t < h.tg){ const q = Math.exp(-h.c*t), w = (1 - q)/h.c, f = h.g/h.c;
+    p.copy(h.p1).addScaledVector(h.v1, w); p.y += f*w - f*t; v.copy(h.v1).multiplyScalar(q); v.y -= f*(1 - q); return; }
+  t = Math.min(t - h.tg, h.td); const u = Math.min(t, h.e);
+  p.copy(h.p2).addScaledVector(h.v2, t).addScaledVector(h.pull, u*u/2 + u*(t - u)); v.copy(h.v2).addScaledVector(h.pull, u);
+}
+/* p2 for a flight from a to b: high enough to climb at 35 to 60 degrees, and short of b by what it still drifts while it turns down */
+function h3dMissileTop(a, b, hz, Dh, T, burn, steep = 0, top = 0){
+  const [KB, KT, KE] = burn, Hd = Math.max(9, Math.min(22, 8 + a.distanceTo(b)*0.22)), R0 = Math.max(Hd + b.y - a.y, Dh*0.42, Math.min(20, Dh*0.58), 6);
+  const R = R0 + (Math.max(R0, top + 8 - a.y, Dh) - R0)*Math.min(1, steep*2);
+  const E = h3dMissileKeep(steep), tg = (KT - KB)*T, Cx = tg*(1 - E)/-Math.log(E), drift = E*(KE - KT)*T/2;      // drift: metres for each m/s at burnout
+  const v = Dh/(KB*T*(1 + h3dMissileLean(steep))/2 + Cx + drift);
+  return b.clone().addScaledVector(hz, -v*drift).setY(a.y + R);
+}
+
+/* The flattest way that clears roofs and ground (Dao's native app does the same; trees don't count): { p2, steep }. aside moves p2, bore as in h3dMissilePath. */
+function h3dMissileWay(a, b, hz, Dh, T, burn, aside, bore){
+  const lift = (steep, top) => ({ steep, bore, p2:h3dMissileTop(a, b, hz, Dh, T, burn, steep, top).add(aside) }), usual = lift(0, 0);
+  const at = (x, z) => { const h = h3dHex(x, z); return rtile(h.q, h.r); }, home = at(a.x, a.z), goal = at(b.x, b.z), p = new THREE.Vector3(), v = new THREE.Vector3();
+  const roof = t => (t.ter === "bldg" ? t.elev : h3dElevOf(t))*H3D_LM;      // h3dElevOf gives the street under a building
+  const clear = w => { const h = h3dMissilePath(a, w.p2, b, T, burn, bore, w.steep);
+    for (let i = 1; i < 90; i++){ h3dMissileAt(h, T*i/90, p, v); const t = at(p.x, p.z); if (t && t !== home && t !== goal && p.y < roof(t) + 0.8) return false; }
+    return true; };
+  if (clear(usual)) return usual;
+  let top = -1e9; for (let i = 0; i <= 60; i++){ const t = at(a.x + (b.x - a.x)*i/60, a.z + (b.z - a.z)*i/60); if (t) top = Math.max(top, roof(t)); }
+  let w; for (let i = 1; i < 14; i++) if (clear(w = lift(Math.min(1, i/8), top + 14*Math.max(0, i - 8)))) return w;
+  return bore ? h3dMissileWay(a, b, hz, Dh, T, burn, aside, null) : lift(1, top);      // a level tube right before a wall: thrown up out of it instead
 }
 
 function h3dSetRail(f) {
-  const {from, mm, i, flash, smoke, hz, Dh} = f.rail;
+  const {from, mm, i, flash, smoke, hz, Dh, aside} = f.rail;
   f.rail = null;
   const frame = h3dRec(from)?.obj?.children[0]?.userData?.arms?.[mm]?.g;
   const model = h3dModel(from);
@@ -13399,9 +13472,9 @@ function h3dSetRail(f) {
   const a = h3dArmPort(model, mm, frame, i, null);
   if (!a) return;
   const bore = new THREE.Vector3(1,0,0).transformDirection(frame.matrixWorld);
-  const h = h3dArmLaunch(a, bore, f.p1, f.cg, hz, Dh);
-  if (!h) return;
-  f.armLaunch = h;
+  if (Dh < 0.5) return;
+  const w = h3dMissileWay(a, f.b, hz, Dh, f.dur, f.burn, aside, bore); f.p2.copy(w.p2);      // again, as the arm really points
+  f.path = h3dMissilePath(a, w.p2, f.b, f.dur, f.burn, w.bore, w.steep);
   f.a.copy(a);
   flash.p.copy(a);
   smoke.p.copy(a).addScaledVector(bore, 0.16);
@@ -13554,33 +13627,24 @@ function h3dEventNow(e, P){
     h3dKickStart(from, mm, "missile", d);
     const s = e.hit ? h3dSurface(to, a, aim) : null, b = s ? s.p : h3dMissPoint(a, aim, e), fwd = h3dForward(from);
     const L = a.distanceTo(b), fl = h3dMissileFlight(L);
-    /* Dao (2026-12-14): a "real" ground attack missile in three legs, not one arc. 1 fire out: a hard straight boost up and toward the target.
-       2 glide: motor out, it coasts to a point above the target, slowing, while the body rotates nose-down on its thrusters.
-       3 top attack: a second motor drives it close to straight down. p1 = end of boost, cg = glide control point, p2 = point above the target. */
+    /* Dao (2026-12-14): a "real" ground attack missile in three legs, not one arc: boost, coast, top attack. The physics: h3dMissilePath. */
     const hz = b.clone().sub(a).setY(0), Dh = hz.length(); if (Dh > 1e-3) hz.multiplyScalar(1/Dh); else hz.copy(fwd).setY(0).normalize();
-    const Hd = Math.max(9, Math.min(22, 8 + L*0.22)), jx = (Math.random() - .5)*1.6, jz = (Math.random() - .5)*1.6, Lb = Math.min(7, Dh*0.3) + 2;
-    const p1 = a.clone().addScaledVector(hz, Lb*0.64).add(new THREE.Vector3(jx*0.3, Lb*0.77, jz*0.3));
-    const p2 = b.clone().addScaledVector(hz, -Hd*0.05).add(new THREE.Vector3(jx*0.25, Hd, jz*0.25)); if (s && s.n) p2.addScaledVector(new THREE.Vector3(s.n.x, 0, s.n.z), 0.6);
-    const cg = p1.clone().lerp(p2, 0.55).add(new THREE.Vector3(jx, 0, jz)); cg.y = Math.max(p1.y, p2.y) + 1.5 + Math.max(0, p2.y - p1.y)*0.3;
+    const burn = h3dMissileBurn(), aside = new THREE.Vector3((Math.random() - .5)*0.9, (Math.random() - .5)*0.8, (Math.random() - .5)*0.9);
     // Fan back salvos before the existing roof ray. The hit event and its damage target are unchanged.
-    const rack = !U.inf && !["la", "ra"].includes(mm) && /^Missile [23]$/.test(e.weapon);
-    if (rack){
-      const lane = (e.weapon === "Missile 3" ? 1 : 0.5) - i;
-      const side = new THREE.Vector3(-hz.z, 0, hz.x);
-      const offset = Math.max(-1, Math.min(1, lane))*Math.min(1, Dh/16);
-      p1.addScaledVector(side, offset*0.34);
-      cg.addScaledVector(side, offset*1.16).addScaledVector(hz, offset*0.63);
-      p2.addScaledVector(hz, offset*1.27);
+    if (!U.inf && !["la", "ra"].includes(mm) && /^Missile [23]$/.test(e.weapon)){
+      const lane = (e.weapon === "Missile 3" ? 1 : 0.5) - i, offset = Math.max(-1, Math.min(1, lane))*Math.min(1, Dh/16);
+      aside.addScaledVector(new THREE.Vector3(-hz.z, 0, hz.x), offset*1.3); aside.y += offset*0.7;
     }
-    const c1 = p1, c2 = p2;
+    const arm = !U.inf && (mm === "la" || mm === "ra") && /^Missile [12]$/.test(e.weapon), { p2, steep } = h3dMissileWay(a, b, hz, Dh, fl, burn, aside, null);
     const flash = h3dFlash(a, [1, 0.75, 0.4], 1.8, 0.1, 5, d);
     const smoke = h3dSmoke(a.clone().addScaledVector(fwd, -0.8), 3, 0.9, 0.9, d, 0.4, 0.8);
-    const rail = !U.inf && (mm === "la" || mm === "ra") && /^Missile [12]$/.test(e.weapon) ? {from, mm, i, flash, smoke, hz, Dh} : null;
+    const rail = arm ? {from, mm, i, flash, smoke, hz, Dh, aside} : null;
     /* outside v3.14 review: the top attack comes down from p2, so the blast goes on the first armour it meets on the way down (one extra ray per hit).
        Damage location, limb loss, the part's heat mark and the contact time are unchanged; only the missile's end point and the blast move. */
     let sv = s; if (s){ const s2 = h3dSurface(to, p2, b); if (s2 && s2.obj && s2.p.distanceTo(p2) < b.distanceTo(p2) - 0.05) sv = s2; }
     if (rail){ flash.size = 0.86; flash.light = 2.4; smoke.size = 0.62; }
-    h3dAdd({ kind:"missile", rail, a: a.clone(), p1, cg, p2, c:c1, c2, b:sv ? sv.p.clone() : b, dur:fl, delay:d, burn:h3dMissileBurn() });
+    const end = sv ? sv.p.clone() : b;
+    h3dAdd({ kind:"missile", rail, a: a.clone(), p2, b:end, path:h3dMissilePath(a, p2, end, fl, burn, null, steep), dur:fl, delay:d, burn });
     const t = d + fl; impactAt(t); if (D) h3dDamageFx(D, s, t);
     if (sv){ h3dAdd({ kind:"fireball", p:sv.p.clone(), size:1.85, dur:0.43, delay:t });
       h3dFlash(sv.p, [1,0.83,0.42], 1.6, 0.085, 4, t);
@@ -13611,7 +13675,7 @@ function h3dDamageFx(e, s, d){
     const V = h3dUnit(e.id); if (!V) return;
     const la = H3D.lastAtk && H3D.lastAtk[e.id];
     if (!s){ const src = la && h3dNow() - la.t < 4 ? h3dCentre(la.from, 2.6) : null;
-      const aim = V.inf ? h3dCentre(e.id, 0.8) : h3dLocAim(e.id, e.loc);
+      const aim = V.inf ? h3dCentre(e.id, 0.8) : h3dLocAim(e.id, e.loc); if (!aim) return;   /* its model has already left */
       const fromP = src || aim.clone().add(new THREE.Vector3(Math.random()*6 - 3, 3, Math.random()*6 - 3));
       s = h3dSurface(e.id, fromP, aim) || { p: aim, n: fromP.clone().sub(aim).normalize() }; }
     if (d == null) d = la ? Math.max(0.02, Math.min(3, la.impact - h3dNow())) : 0.05;
@@ -13688,24 +13752,15 @@ function h3dBillboard(material){
 // Build a bounded trail in launch space once, after late binding the firing arm.
 // The two sets never interpolate across the unpowered climb, even on a slow frame.
 function h3dMotorTrail(f, rich){
-  const trail = [], p = new THREE.Vector3(), d = new THREE.Vector3();
-  const start = f.armLaunch ? 0.024 : 0.008;
-  const n = rich ? 15 : 9, m = rich ? 7 : 4;
-  for (let j=0; j<=n; j++){
-    const k = start+(0.14-start)*j/n;
-    if (f.armLaunch) h3dArmSample(f.a, f.armLaunch, k/0.14, p, d);
-    else {
-      p.copy(f.a).lerp(f.p1, Math.pow(k/0.14,0.85));
-      d.subVectors(f.p1,f.a).normalize();
-    }
-    trail.push({ p:p.clone().addScaledVector(d,-0.44), birth:k*f.dur });
-  }
-  d.subVectors(f.b,f.p2).normalize();
-  for (let j=0; j<=m; j++){
-    const u = 0.5*j/m;
-    p.copy(f.p2).lerp(f.b,u*u*0.75+u*0.25).addScaledVector(d,-0.44);
-    trail.push({ p:p.clone(), birth:(0.7+u*0.3)*f.dur });
-  }
+  const trail = [], p = new THREE.Vector3(), d = new THREE.Vector3(), [KB, KT, KE] = f.burn;
+  const start = f.path.bore ? 0.024 : 0.008;
+  // the missile speeds up while a motor burns, so equal times would leave gaps: the times go with the square root of the way
+  const many = (from, to, least) => Math.min(rich ? 36 : 20, Math.max(least, Math.ceil(from.distanceTo(to)/(rich ? 0.75 : 1.2))));
+  h3dMissileAt(f.path, KE*f.dur, p, d);
+  const n = many(f.path.a, f.path.p1, rich ? 15 : 9), m = many(f.path.p2, p, rich ? 7 : 4);
+  const add = k => { h3dMissileAt(f.path, k*f.dur, p, d); trail.push({ p:p.clone().addScaledVector(k < KB ? d.normalize() : f.path.pull.clone().normalize(), -0.44), birth:k*f.dur }); };
+  for (let j=0; j<=n; j++) add(start+(KB-1e-4-start)*Math.sqrt(j/n));
+  for (let j=0; j<=m; j++) add(KT+(KE-KT)*Math.sqrt(j/m));
   return trail;
 }
 function h3dFxFrame(scene, t){
@@ -13958,20 +14013,14 @@ function h3dFxFrame(scene, t){
       if (k < 0.7) { const m = h3dPM(THREE.SpriteMaterial, { map: h3dGlowTex(), color: 0x6d5e4a, transparent: true, opacity: 0.45*(1 - k/0.7), depthWrite: false }); const sp = h3dBillboard(m); sp.position.copy(f.p).setY(f.p.y + 0.4 + k); sp.scale.setScalar(big*(0.8 + k*2)); G.add(sp); } }
     if (f.kind === "miniDrone" || f.kind === "mortarShell"){ h3dHeavyFrame(f, age, { G, glow, streak, mist, lights, rich }); continue; }
     if (f.kind === "missile"){
-      const [KB, KT, KE] = f.burn; let p, dir, nose;
-      if (f.rail) h3dSetRail(f);
-      if (k < KB && f.armLaunch){
-        p = new THREE.Vector3(); dir = new THREE.Vector3();
-        h3dArmSample(f.a, f.armLaunch, k/KB, p, dir); nose = dir;
-      } else if (k < KB){ const w = Math.pow(k/KB, 0.85); p = f.a.clone().lerp(f.p1, w); dir = f.p1.clone().sub(f.a).normalize(); nose = dir; }                       /* 1 fire out: straight, hard */
-      else if (k < KT){ const kk = (k - KB)/(KT - KB), w = 1 - Math.pow(1 - kk, 2.2), v = 1 - w;                                                              /* 2 glide: slows to almost nothing over the target */
-        const q = (ww) => { const vv = 1 - ww; return new THREE.Vector3(vv*vv*f.p1.x + 2*vv*ww*f.cg.x + ww*ww*f.p2.x, vv*vv*f.p1.y + 2*vv*ww*f.cg.y + ww*ww*f.p2.y, vv*vv*f.p1.z + 2*vv*ww*f.cg.z + ww*ww*f.p2.z); };
-        p = q(w); dir = q(Math.min(1, w + 0.01)).sub(q(Math.max(0, w - 0.01))).normalize(); void v;
-        const rt = h3dSmooth((kk - 0.35)/0.6); nose = dir.clone().lerp(f.b.clone().sub(f.p2).normalize(), rt).normalize(); }   /* the body swings nose-down while it still drifts forward */
-      else { const kk = (k - KT)/(1 - KT), w = kk*kk*0.75 + kk*0.25; p = f.p2.clone().lerp(f.b, w); dir = f.b.clone().sub(f.p2).normalize(); nose = dir; }     /* 3 top attack: straight down, accelerating */
+      const [KB, KT, KE] = f.burn; if (f.rail) h3dSetRail(f);
+      const p = new THREE.Vector3(), nose = new THREE.Vector3(); let dir;
+      h3dMissileAt(f.path, k*f.dur, p, nose); nose.normalize();      /* it points where it flies ... */
+      const over = k < KT ? h3dSmooth(((k - KB)/(KT - KB) - 0.55)/0.45) : 1 - h3dSmooth((k - KT)/(KE - KT));
+      if (k > KB && over > 0) nose.lerp(f.path.pull.clone().normalize(), over).normalize();      /* ... until its thrusters turn it down, late in the coast, for the second motor */
       const m = new THREE.Mesh(R.missile, R.mMat); m.position.copy(p); m.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), nose); m.castShadow = true; G.add(m); dir = nose;
       const trail = f.motorTrail || (f.motorTrail = h3dMotorTrail(f, rich));
-      const tail = p.clone().addScaledVector(dir,-0.44), ignition = f.armLaunch ? 0.024 : 0.008;
+      const tail = p.clone().addScaledVector(dir,-0.44), ignition = f.path.bore ? 0.024 : 0.008;
       const boost = k < KB && k >= ignition, dive = k >= KT && k < KE;
       if (boost || dive){
         const phase = boost ? (k-ignition)/(KB-ignition) : (k-KT)/(KE-KT);
@@ -13983,7 +14032,7 @@ function h3dFxFrame(scene, t){
         lights.push({ p:tail, c:[1,0.68,0.32], i:4.5*burn, d:9 });
       } else if (k > KB && k < KT){
         // Two brief attitude-jet taps while the nose pitches over.
-        const tap = Math.max(0,1-Math.min(Math.abs(k-0.43),Math.abs(k-0.535))/0.024);
+        const tap = Math.max(0,1-Math.min(Math.abs(k-KB-(KT-KB)*0.62),Math.abs(k-KB-(KT-KB)*0.9))/0.024);
         if (tap > 0){
           const axis = new THREE.Vector3().crossVectors(dir,up).cross(dir).normalize();
           streak(tail,tail.clone().addScaledVector(axis,0.58*tap),0.067,[0.8,0.91,1],tap);
@@ -16506,13 +16555,40 @@ const SFX = (() => {
   // ---------- Tank main gun (Dao 2026-12-18): a hard supersonic crack, a chest thump and a rolling low report ----------
   const isGun = w => /Cannon|\dmm|\bGun\b/.test(String(w || "")) && !/Machine/.test(String(w || ""));
   const gunSize = w => /Desolator|12\dmm/.test(w) ? 1.3 : /Dreadnought/.test(w) ? 1.15 : 1;
+  // Dao 2026-12-28 on the West guns: "too much like drumbeats and not explosions". The thump was one sliding low tone, which is how a drum is made.
+  // Now all noise: a crack, then a blast in eight octaves with a report that rolls on for two seconds (blast(), levels in BLAST).
   function cannon(p = 0, k = 1){
     if (!ok()) return; const dest = pan(p, atk), t = now();
-    const c = gain(0, dest); env(c, t, 0.0005, 0.9, 0.05); noise(filt("highpass", 2200, 0.7, c), t, 0.06);              // muzzle crack
-    const b = gain(0, dest); env(b, t, 0.002, 0.9*k, 0.28); noise(filt("lowpass", 1400, 0.8, b), t, 0.3, 0.6);             // blast body
-    const th = gain(0, dest); env(th, t, 0.003, 1.0, 0.45*k); osc("sine", 95, th, t, 0.5*k).frequency.exponentialRampToValueAtTime(32, t + 0.4*k);   // thump
-    const r = gain(0, dest); r.gain.setValueAtTime(0.0001, t + 0.05); r.gain.exponentialRampToValueAtTime(0.35*k, t + 0.14); r.gain.exponentialRampToValueAtTime(0.0001, t + 1.3*k);
-    const rf = filt("lowpass", 380, 0.7, r); noise(rf, t + 0.05, 1.3*k, 0.5);                                              // report rolling off the hills
+    const c = gain(0, dest); env(c, t, 0.0005, 0.7, 0.03); noise(filt("highpass", 2200, 0.7, c), t, 0.05);              // muzzle crack
+    blast("gun", t, dest, 20 * Math.log10(k) - 4, 0.9 + 0.3 * (k - 1));
+  }
+  function shellHit(p = 0, k = 1, hitIt = true){          // the shell goes off on the target or in the dirt: brighter and shorter than the gun, scraps come down after it
+    if (!ok()) return; const t = now(), d = pan(p); duck(t, 0.5, 0.15); if (hitIt) crack(p, 1.3);
+    blast("burst", t, d, (hitIt ? -4 : -8) + 20 * Math.log10(k), 0.8); grit(t + 0.2, d, hitIt ? 8 : 5, 0.9, 0.14);
+  }
+
+  // East tanks fire railguns (Dao: "East should be a railgun, West a proper cannon"; "a longer charge sound followed by a feeling that the air is ripping").
+  // Charge: rises for as long as the picture gives it. Shot: a crack and a long tear, noise chopped by faster noise while its pitch falls. Hit: a hard slug in steel or dirt, nothing explodes.
+  const eastGun = u => { if (!u) return false; try { if (typeof h3dMN === "function") return /^P_/.test(h3dMN(u) || ""); } catch (_){} return ((typeof window !== "undefined" && window.CM_SIDE_ART) || { B:"P" })[u.team] === "P"; };
+  const RAIL_MS = 70;                                     // the picture's own charge before the bolt, in page ms (high3d.js)
+  function railCharge(p = 0, len = 0.4){
+    if (!ok() || len < 0.03) return; const t = now(), dest = pan(p, atk), g = gain(0, dest);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.03, t + len * 0.25); g.gain.exponentialRampToValueAtTime(0.3, t + len); g.gain.linearRampToValueAtTime(0.0001, t + len + 0.012);
+    const bp = filt("bandpass", 700, 1.2, g); bp.frequency.setValueAtTime(700, t); bp.frequency.exponentialRampToValueAtTime(3400, t + len);
+    [160, 241].forEach(f => osc("sawtooth", f, bp, t, len).frequency.exponentialRampToValueAtTime(f * 5, t + len)); noise(filt("highpass", 3000, 0.7, gain(0.25, g)), t, len);
+  }
+  function railgun(p = 0, k = 1){
+    if (!ok()) return; const t = now(), dest = pan(p, atk), dur = 0.75 + 0.35 * (k - 1);
+    const c = gain(0, dest); env(c, t, 0.0004, 0.8, 0.035); noise(filt("highpass", 2600, 0.7, c), t, 0.05);
+    blast("rail", t, dest, 20 * Math.log10(k));
+    const g = gain(0, dest); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(k, t + 0.02); g.gain.exponentialRampToValueAtTime(0.38 * k, t + dur * 0.45); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    const am = ctx.createGain(); am.gain.value = 0.35; am.connect(g); const cr = gain(5); cr.disconnect(); noise(filt("lowpass", 85, 0.7, cr), t, dur); cr.connect(am.gain);                    // the tear: uneven, not a buzz
+    const bp = filt("bandpass", 5200, 0.8, am); bp.frequency.setValueAtTime(5200, t); bp.frequency.exponentialRampToValueAtTime(750, t + dur); noise(bp, t, dur);
+  }
+  function railHit(p = 0, k = 1, hitIt = true){
+    if (!ok()) return; const t = now(), d = pan(p); duck(t, 0.5, 0.15);
+    if (hitIt){ crack(p, 1.2); const r = gain(0, d); env(r, t, 0.001, 0.2, 0.35); [431, 688, 1130].forEach(f => osc("triangle", f * R(0.97, 1.03), r, t, 0.4)); }      // the hull rings
+    blast("slug", t, d, (hitIt ? -1 : -4) + 20 * Math.log10(k)); grit(t + 0.12, d, hitIt ? 6 : 9, 0.8, 0.12);
   }
 
   // ---------- 30mm Cannon (Dao 2026-12-20): one round per event, between the MG and the tank gun: a sharp bark, short thump, no long roll ----------
@@ -16638,11 +16714,11 @@ const SFX = (() => {
     if (!ok()) return; const t = now(), dest = pan(p);
     const g = gain(0, dest); env(g, t, 0.004, 0.22, 0.18); noise(filt("lowpass", 900, 0.7, g), t, 0.2, 0.8);
   }
-  function ram(p = 0){                                // melee without blades: servos wind up, then the hull drives in
-    if (!ok()) return; const t = now(), dest = pan(p, atk), d = 0.38;
-    const g = gain(0, dest); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.28, t + 0.08); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+  function ram(p = 0, k = 1){                                // melee without blades: servos wind up, then the hull drives in
+    if (!ok()) return; const t = now(), dest = pan(p, atk), d = 0.38 / k;   /* k: how fast the page runs, so that the run-up ends at the hit */
+    const g = gain(0, dest); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.28, t + 0.08 / k); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
     const o = osc("sawtooth", 140, filt("lowpass", 900, 1, g), t, d); o.frequency.exponentialRampToValueAtTime(330, t + d);
-    const f = gain(0, dest); env(f, t + 0.15, 0.05, 0.35, 0.25); noise(filt("bandpass", 300, 1, f), t + 0.15, 0.3);   // feet driving
+    const f = gain(0, dest); env(f, t + 0.15 / k, 0.05 / k, 0.35, 0.25 / k); noise(filt("bandpass", 300, 1, f), t + 0.15 / k, 0.3 / k);   // feet driving
   }
   function crunch(p = 0){                             // ram contact: a heavy steel collision on top of the thump
     if (!ok()) return; const t = now(), dest = pan(p);
@@ -16658,9 +16734,9 @@ const SFX = (() => {
     if (/Medium/.test(w)) return scorch(1.2, p);
     return scorch(0.8, p);
   }
-  function blade(p = 0, ring = true){   // v3 (Dao): a missed melee is just the whoosh, no ring                               // melee attack (Dao): knife drawn from a scabbard, "shhing"
-    if (!ok()) return; const t = now(), dest = pan(p, atk), d = 0.2;   // v3: quicker draw so the ring is clear of the hit thump (Dao)
-    const g = gain(0, dest); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.35, t + 0.05);
+  function blade(p = 0, ring = true, k = 1){   // v3 (Dao): a missed melee is just the whoosh, no ring                               // melee attack (Dao): knife drawn from a scabbard, "shhing"
+    if (!ok()) return; const t = now(), dest = pan(p, atk), d = 0.2 / k;   // v3: quicker draw so the ring is clear of the hit thump (Dao)
+    const g = gain(0, dest); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.35, t + 0.05 / k);
     g.gain.linearRampToValueAtTime(0.5, t + d); g.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.06);
     const bp = filt("bandpass", 1800, 4, g); bp.frequency.setValueAtTime(1800, t); bp.frequency.exponentialRampToValueAtTime(6500, t + d);
     noise(bp, t, d + 0.08);                                                      // the scrape, rising
@@ -16728,10 +16804,10 @@ const SFX = (() => {
     const k = gain(0, dest); env(k, t + 0.01, 0.001, m.clank ? 0.18 : 0.08, 0.05);   // metal foot click
     osc("triangle", R(1400, 1900), k, t + 0.01, 0.06);
   }
-  function move(cls, hexes = 3, p = 0){
+  function move(cls, hexes = 3, p = 0, len = 0){      // len: seconds the walk takes on the screen; the steps end with it
     if (!ok()) return; const dest = pan(p), t0 = now();
     if (cls === "Infantry" || cls === "MRAP") return diesel(hexes, p);
-    const m = MOVE[baseOf(cls)] || MOVE.Picket, steps = Math.max(2, Math.min(12, Math.round(hexes * 2)));
+    const m = MOVE[baseOf(cls)] || MOVE.Picket, steps = Math.max(2, Math.min(12, Math.round(hexes * 2), len ? Math.floor(len / m.gap) : 12));
     for (let i = 0; i < steps; i++){
       const t = t0 + i * m.gap;
       servo(t, m.servo * (i % 2 ? 1 : 0.9), m.gap * 0.9, 0.09, dest);
@@ -16747,8 +16823,8 @@ const SFX = (() => {
     noise(filt("lowpass", 250, 0.7, gain(0.25, g)), t, dur);
     for (let i = 0; i < 6; i++){ const tt = t + 0.1 + i * 0.16 + R(0, 0.05), b = gain(0, dest); env(b, tt, 0.002, 0.12, 0.05); noise(filt("bandpass", 900, 1.5, b), tt, 0.06); }
   }
-  function jump(cls = "Lark", p = 0){                  // jets: ignition + roar + landing
-    if (!ok()) return; const t = now(), dest = pan(p), dur = 1.1;
+  function jump(cls = "Lark", p = 0, dur = 1.1){                  // jets: ignition + roar + landing
+    if (!ok()) return; const t = now(), dest = pan(p);
     const g = gain(0, dest); env(g, t, 0.08, 0.5, dur);
     const lp = filt("lowpass", 1200, 0.7, g); lp.frequency.setValueAtTime(600, t); lp.frequency.linearRampToValueAtTime(2200, t + 0.3); lp.frequency.exponentialRampToValueAtTime(500, t + dur);
     noise(lp, t, dur, 0.8);
@@ -16790,14 +16866,20 @@ const SFX = (() => {
     h.os.forEach((o, i) => glide(o.frequency, HUM_F[i])); glide(h.bp.frequency, HUM_BP); glide(h.lfo.frequency, 16);
     const w = h.want || 0.012; h.g.gain.cancelScheduledValues(t); h.g.gain.setTargetAtTime(w * 1.8, t, 0.12); h.g.gain.setTargetAtTime(w, hold, 0.35); h.up = hold + 1.2;
   }
-  function strike(p = 0, delay = 0, hitIt = true){
+  /* Dao 2026-12-28: "we're getting all of the explosions first then, the breaking drone bodies after". The page's clock can run faster than real time
+     (the board game's speeds), and the sounds after the dive did not. So the dive takes its length from the caller, and all of the burst starts together, at the contact. */
+  function dive(p = 0, delay = 0, len = 1.15, soft = delay){
     if (!ok()) return; const t = now() + delay, dest = pan(p);
-    const w = gain(0, dest); env(w, t, 0.3, 0.12 / (1 + 2 * delay), 0.9); const bp = filt("bandpass", 1400, 3, w);   /* v3.24: later divers in a wave whine softer, so a wave does not pile up */
-    [240, 252].forEach(f => osc("sawtooth", f, bp, t, 1.15).frequency.exponentialRampToValueAtTime(f * 1.7, t + 1.1));
-    const tf = t + 1.15, c = gain(0, dest); env(c, tf, 0.001, 0.95, 0.06); noise(filt("highpass", 2400, 0.8, c), tf, 0.08);
-    const j = gain(0, dest); env(j, tf, 0.002, 0.5, 0.22); noise(filt("bandpass", 3200, 1.2, j), tf, 0.25, 1.6);   /* the jet's hiss */
-    const b = tf + 0.05 - now(); setTimeout(() => { duck(now(), 0.3, 0.2); boom(hitIt ? 0.55 : 0.4, p); if (hitIt) ping(p); }, Math.max(0, b * 1000));
+    const w = gain(0, dest); env(w, t, 0.3 * len / 1.15, 0.12 / (1 + 2 * soft), 0.78 * len); const bp = filt("bandpass", 1400, 3, w);   /* v3.24: later divers in a wave whine softer, so a wave does not pile up */
+    [240, 252].forEach(f => osc("sawtooth", f, bp, t, len).frequency.exponentialRampToValueAtTime(f * 1.7, t + 0.96 * len));
   }
+  function strikeHit(p = 0, hitIt = true){
+    if (!ok()) return; const t = now(), dest = pan(p); duck(t, 0.3, 0.2);
+    const c = gain(0, dest); env(c, t, 0.001, 0.95, 0.06); noise(filt("highpass", 2400, 0.8, c), t, 0.08);
+    const j = gain(0, dest); env(j, t, 0.002, 0.5, 0.22); noise(filt("bandpass", 3200, 1.2, j), t, 0.25, 1.6);   /* the jet's hiss */
+    boom(hitIt ? 0.55 : 0.4, p); if (hitIt) ping(p);
+  }
+  function strike(p = 0, delay = 0, hitIt = true){ if (!ok()) return; dive(p, delay); setTimeout(() => strikeHit(p, hitIt), (delay + 1.2) * 1000); }
   function pop(p = 0, delay = 0){
     if (!ok()) return; const t = now() + delay, dest = pan(p);
     const g = gain(0, dest); env(g, t, 0.001, 0.6, 0.12); noise(filt("bandpass", 1800, 1.1, g), t, 0.14, 1.2);
@@ -16810,7 +16892,10 @@ const SFX = (() => {
   // Dao 02:18Z on the first Swarm and Mortar sounds: "pretty “cartoony”". So: no sliding tones, no whistle, no beeps. Blasts are noise in eight octaves,
   // each with its own rise and fall, set from levels measured on real mortar, cannon and rotor recordings (no recording is in here).
   const OCT = [63, 125, 250, 500, 1000, 2000, 4000, 8000], BT = [0.004, 0.03, 0.1, 0.17, 0.28, 0.45, 0.7, 1.1, 1.7];       // octaves, and the moments their levels stand for
-  const BLAST = {   /* dB per octave at BT; short rows die away after their last level */
+  const BLAST = {   rail:  ["-28 -30 -18 -23 -36 -50 -60 -72", "-19 -11 -22 -32 -40 -46 -52 -66", "-12 -15 -24 -28 -32 -36 -40 -52", "-20 -18 -24 -27 -30 -33 -38 -50", "-24 -20 -25 -27 -29 -32 -38 -50", "-24 -20 -26 -29 -31 -35 -42 -54", "-24 -21 -28 -31 -34 -39 -46 -58", "-26 -23 -29 -33 -38 -44 -50 -62"],
+    slug:  ["-26 -21 -17 -22 -33 -42 -52", "-15 -14 -21 -28 -33 -40 -50", "-15 -16 -24 -32 -37 -42 -52", "-19 -17 -25 -33 -39 -44 -54", "-19 -18 -27 -35 -41 -46 -56", "-19 -18 -27 -35 -40 -46 -56", "-19 -20 -29 -37 -42 -48 -58", "-21 -23 -33 -41 -46 -52 -62"],
+    gun:   ["-14 -13 -15 -20 -24 -28 -34 -44 -56", "-10 -12 -15 -19 -23 -29 -36 -45 -58", "-15 -12 -15 -18 -22 -31 -37 -49 -65", "-18 -13 -17 -20 -25 -33 -41 -54 -70", "-21 -15 -20 -24 -29 -35 -45 -59 -76", "-23 -17 -21 -26 -32 -38 -48 -65 -80", "-23 -20 -26 -32 -38 -42 -50 -68 -82", "-28 -24 -32 -39 -48 -50 -57 -72 -84"],
+    /* dB per octave at BT; short rows die away after their last level */
     burst: ["-24 -11 -17 -20 -23 -35 -42 -50 -70", "-17 -14 -20 -16 -20 -33 -40 -53 -68", "-22 -17 -16 -16 -22 -31 -34 -48 -67", "-20 -17 -20 -18 -22 -33 -35 -47 -70", "-18 -18 -21 -23 -26 -32 -37 -48 -72", "-19 -21 -25 -25 -28 -30 -36 -43 -74", "-20 -23 -26 -28 -34 -31 -36 -41 -75", "-24 -27 -33 -36 -42 -36 -39 -45 -78"],
     small: ["-26 -19 -18 -24 -33 -50 -57 -80", "-17 -15 -22 -23 -33 -38 -51 -80", "-28 -20 -25 -29 -35 -46 -60 -82", "-26 -21 -27 -30 -37 -54 -68", "-22 -22 -29 -31 -41 -57 -72", "-22 -21 -29 -33 -43 -55 -68", "-19 -20 -29 -33 -43 -53 -62", "-19 -23 -32 -38 -50 -54 -65"],
     tube:  ["-14 -5 -12 -20 -30 -38 -48 -66", "-10 -5 -13 -21 -31 -39 -50 -68", "-18 -14 -22 -29 -37 -44 -56 -72", "-25 -23 -31 -37 -43 -48 -60", "-31 -30 -37 -43 -49 -54 -66", "-28 -36 -43 -48 -54 -60", "-34 -43 -48 -52 -58", "-40 -50 -54 -58"],
@@ -16891,6 +16976,7 @@ const SFX = (() => {
       const game = window.CM_SCENE;
       const rate = typeof H3D !== "undefined" && H3D.playRate ? H3D.playRate() : 1;
       const later = (fn,ms) => setTimeout(() => { if (window.CM_SCENE === game) fn(); }, ms/rate);
+      const real = rate === 1 && window.CM_REALNOW ? (window.CM_SOUND_RATE?.() || 1) : rate;      /* page seconds in one real second. A sound's own seconds are real ones: divide a delay by this when it must match the picture */
       const atContact = (fn,ms) => {
         if (e.cmShot && window.CM_MOTION) return CM_MOTION.arrival(e.cmShot,fn);
         if (e.cmShot && typeof h3dPlayback !== "undefined" && h3dPlayback.listen(e.cmShot,fn)) return;
@@ -16898,20 +16984,24 @@ const SFX = (() => {
       };
       if ((e.type === "fire" || e.type === "missile" || e.type === "droneShot") && !e._aimW && window.CM_AIM_WAIT){      /* 3D: the shot waits for the arms / turret to swing (Dao 2026-12-15) */
         let W = 0; try { W = window.CM_AIM_WAIT(e) || 0; } catch (_){}
-        if (W > 0){ const e2 = Object.assign({}, e, { _aimW: 1 }); later(() => H(e2), W); return; } }
+        if (W > 0){ if (isGun(e.weapon) && eastGun(unit(e.from))) railCharge(panOf(unit(e.from)), (W + RAIL_MS) / 1000 / real);
+          const e2 = Object.assign({}, e, { _aimW: 1 }); later(() => H(e2), W); return; } }
       const u = unit(e.id ?? e.from), tg = e.to != null ? unit(e.to) : null, p = panOf(u);
       let own = false; if (e.gun && (e.type === "fire" || e.type === "missile")){ const at = e.q != null ? e : tg || u, hx = u && at ? (Math.abs(u.q - at.q) + Math.abs(u.r - at.r) + Math.abs(u.q + u.r - at.q - at.r))/2 : 5;
-        own = heavy(e, p, e.q != null ? panOf({ q:e.q, r:e.r }) : panOf(tg), hx, later, atContact, 0.001/(rate === 1 && window.CM_REALNOW ? (window.CM_SOUND_RATE?.() || 1) : rate)); }
+        own = heavy(e, p, e.q != null ? panOf({ q:e.q, r:e.r }) : panOf(tg), hx, later, atContact, 0.001/real); }
+      const going = how => { const M = window.CM_MOVE_MS, P = e.path || []; return !M || P.length < 2 ? undefined : Math.max(0.2, (how === "jump" ? M.jump(P) - 50 : P.slice(1).reduce((n, b, i) => n + (b.q === P[i].q && b.r === P[i].r ? M.turn || 0 : M.step), 0)) / 1000 / real); };      /* seconds this way takes on the screen */
       switch (own ? "" : e.type){
-        case "move":  move(clsOf(u), (e.path || []).length - 1, p); break;
-        case "jump":  jump(clsOf(u), p); break;
+        case "move":  move(clsOf(u), (e.path || []).length - 1, p, going("move")); break;
+        case "jump":  jump(clsOf(u), p, going("jump")); break;
         case "fire":
           if (/Scatter/.test(e.weapon)){                 // one event per pellet (e.pellet 0..n-1): blast on the first, a tick per pellet
             if (!e.pellet) sg(p); const pt = panOf(tg); atContact(() => e.hit ? (duck(now(), 0.15, 0.08), pelt(pt)) : pelt(pt, false), 110 + 55*(e.pellet || 0)); break; }
           if (/Flam/.test(e.weapon)){ flamer(p); if (e.hit) atContact(() => scorch(panOf(tg)), 300); break; }   /* Flamer: the roar carries it; a sizzle where it lands */
           if (/30mm/.test(e.weapon)){ const d = 170*(e.pellet || 0); later(() => autocannon(p), d);          /* one event = one round, steady cadence like the renderer */
             atContact(() => e.hit ? (crack(panOf(tg), 0.9), boom(0.22, panOf(tg))) : boom(0.15, panOf(tg)), d + 120); break; }
-          if (isGun(e.weapon)){ cannon(p, gunSize(e.weapon)); atContact(() => e.hit ? (crack(panOf(tg), 1.3), boom(0.55*gunSize(e.weapon), panOf(tg))) : boom(0.35, panOf(tg)), 130); break; }   /* tank shell: explodes on the target or in the dirt */
+          if (isGun(e.weapon) && eastGun(u)){ if (!e._aimW) railCharge(p, RAIL_MS / 1000 / real); later(() => railgun(p, gunSize(e.weapon)), RAIL_MS);
+            atContact(() => railHit(panOf(tg), gunSize(e.weapon), !!e.hit), RAIL_MS + 20); break; }
+          if (isGun(e.weapon)){ cannon(p, gunSize(e.weapon)); atContact(() => shellHit(panOf(tg), gunSize(e.weapon), !!e.hit), 130); break; }   /* tank shell: explodes on the target or in the dirt */
           if (/Machine/.test(e.weapon)) mg(p);
           else laser(/Large/.test(e.weapon) ? "LL" : /Medium/.test(e.weapon) ? "ML" : "SL", p);
           atContact(() => e.hit ? hit(e.weapon, panOf(tg)) : miss(panOf(tg)), 140);
@@ -16921,7 +17011,7 @@ const SFX = (() => {
           const MT = window.CM_MISSILE_T, hx = u && tg ? (Math.abs(u.q - tg.q) + Math.abs(u.r - tg.r) + Math.abs(u.q + u.r - tg.q - tg.r))/2 : 5, tm = MT ? MT(hx*6.58, i) : null;   /* 3D renderer: top-attack timing by range */
           if (tm){
             // Synth scheduling is in real seconds. Board virtual time is already scaled.
-            const scale = rate === 1 && window.CM_REALNOW ? (window.CM_SOUND_RATE?.() || 1) : rate;
+            const scale = real;
             if (scale !== 1) for (const field of ["launch","burn","dive","diveEnd","impact"]) if (tm[field] != null) tm[field] /= scale;
             missile(p, [tm], panOf(tg));
           } else if (e.cmIndex != null) missile(p, [{ launch:220*i/rate, burn:280/rate, dive:(420+220*i)/rate, impact:(650+220*i)/rate }], panOf(tg));
@@ -16929,25 +17019,28 @@ const SFX = (() => {
           atContact(() => e.hit ? hit(e.weapon, panOf(tg)) : boom(0.25, panOf(tg)), tm ? tm.impact : 650 + 220 * i); break; }   // misses still blow up in the dirt
         case "melee": setTimeout(() => {               // after melee() has set meleeBlades: Blades = scabbard draw, none = ram
             const a = unit(e.from), bl = !!(a && a.meleeBlades), hitMs = (window.CM_MELEE_HIT_MS || 330);
-            if (bl) blade(p, !!e.hit); else ram(p);
+            if (bl) blade(p, !!e.hit, real); else ram(p, real);
             atContact(() => { if (e.hit){ duck(now(), 0.35, 0.15); thump(panOf(tg)); if (!bl) crunch(panOf(tg)); else crack(panOf(tg), 0.7); } }, hitMs);
           }, 0); break;
         case "fall":  fall(p); break;
         case "wreck": setTimeout(() => death(clsOf(u), p), 250); break;
         case "cleared": if (pool.has(e.id)) setTimeout(() => death("MRAP", p), 250); break;
         case "droneMove": swarm((e.moves || []).length, 0); break;
-        case "droneStrike": { const k = Math.floor(performance.now() / 400) === attach.sk?.w ? ++attach.sk.k : (attach.sk = { w: Math.floor(performance.now() / 400), k: 0 }).k;   /* matches the 3D renderer's 0.2 s stagger */
-          const tg2 = unit(e.target); strike(panOf(tg2), Math.min(3, 0.2 * k), !!e.hit); break; }
-        case "droneIntercept": { const k = Math.floor(performance.now() / 400) === attach.ik?.w ? ++attach.ik.k : (attach.ik = { w: Math.floor(performance.now() / 400), k: 0 }).k, d = Math.min(2, 0.08 * k);   /* matches the 3D dive */
-          if (k < 6) swarm(2, 0); pop(0, d + 0.75); if (e.hit !== false) pop(0, d + 0.78); break; }
+        case "droneStrike": { const q = attach.sk, tn = performance.now(), k = q && tn - q.t < 400 ? q.k + 1 : 0, d = Math.min(3, 0.2 * k); attach.sk = { t: tn, k };   /* matches the 3D renderer's 0.2 s stagger */
+          const pt = panOf(unit(e.target)); let once = 0; const burst = () => { if (!once++) strikeHit(pt, !!e.hit); };
+          dive(pt, d / real, 1.15 / real, d); atContact(burst, (d + 1.2) * 1000); if (e.cmShot) later(burst, (d + 2.2) * 1000); break; }   /* the second one: a drone whose target has left the board never reports a contact */
+        case "droneIntercept": { const q = attach.ik, tn = performance.now(), k = q && tn - q.t < 400 ? q.k + 1 : 0, d = Math.min(2, 0.08 * k), pt = e.tq != null ? panOf({ q:e.tq, r:e.tr }) : 0; attach.ik = { t: tn, k };   /* matches the 3D dive */
+          if (k < 6) swarm(2, 0); later(() => { pop(pt); if (e.hit !== false) pop(pt, 0.03); }, (d + 0.75) * 1000); break; }
         case "droneShot": { const m = u && u.mounts ? String(u.mounts[e.mount] || "") : "", ky = e.id + e.mount, prev = attach.ds[ky], k = prev && performance.now() - prev.t < 500 ? prev.k + 1 : 0; attach.ds[ky] = { t: performance.now(), k };
-          const d = 0.22 * k + 0.05; setTimeout(() => { if (/MG|Machine/.test(m)) mg(p); else if (/SG|Scatter/.test(m)) sg(p); else laser(/LL|Large/.test(m) ? "LL" : /ML|Medium/.test(m) ? "ML" : "SL", p); }, d * 1000);
-          pop(0, d + 0.13); break; }
+          const d = 0.22 * k + 0.05; later(() => { if (/MG|Machine/.test(m)) mg(p); else if (/SG|Scatter/.test(m)) sg(p); else laser(/LL|Large/.test(m) ? "LL" : /ML|Medium/.test(m) ? "ML" : "SL", p); }, d * 1000);
+          later(() => pop(e.q != null ? panOf({ q:e.q, r:e.r }) : 0), (d + 0.13) * 1000); break; }
       }
       // infantry soldiers lost: pool 4 = 3 soldiers + MRAP
+      const fallen = [];
       for (const [id, prev] of pool){ const q = unit(id); const cur = q ? q.hp.pool : 0;
-        if (cur < prev){ for (let k = Math.max(cur, 1); k < Math.min(prev, 4); k++) rattle(panOf(q), 0.2 + 0.25 * (k - cur)); }
+        if (cur < prev){ for (let k = Math.max(cur, 1); k < Math.min(prev, 4); k++) fallen.push([panOf(q), 0.2 + 0.25 * (k - cur)]); }
         if (!q) pool.delete(id); else pool.set(id, cur); }
+      if (fallen.length) atContact(() => { for (const [x, d] of fallen) rattle(x, d); }, 0);      /* they fall when the shot lands, not when the dice do */
       if (u && u.inf && !pool.has(u.id)) pool.set(u.id, u.hp.pool);
       if (tg && tg.inf && !pool.has(tg.id)) pool.set(tg.id, tg.hp.pool);
     };
@@ -16957,7 +17050,7 @@ const SFX = (() => {
   // reset(): close and forget the AudioContext (iPhone audio recovery, Prototype v2.50); the next unlock() builds a new one. Mute is kept.
   function reset(){ if (hum){ try { hum.stop(); } catch(_){} hum = null; } const c = ctx; ctx = master = atk = noiseBuf = null; try { if (c && c.close) c.close(); } catch(_){} }
   return { unlock, reset, get ctx(){ return ctx; }, attach, miss, crack, ram, crunch, get muted(){ return muted; }, set muted(v){ muted = !!v; }, get volume(){ return level; }, set volume(v){ level = Math.max(0, Math.min(1, +v || 0)); if (master) master.gain.value = level; },
-           laser, mg, sg, flamer, pelt, missile, hit, scorch, ping, boom, blade, thump, rattle, move, diesel, jump, fall, death, swarm, strike, pop, humSet, cannon, heavy, blast, swarmOut, swarmHit, mortarOut, mortarHit, focusPulse, focusBeam, focusHit };
+           laser, mg, sg, flamer, pelt, missile, hit, scorch, ping, boom, blade, thump, rattle, move, diesel, jump, fall, death, swarm, dive, strike, strikeHit, shellHit, railCharge, railgun, railHit, pop, humSet, cannon, heavy, blast, swarmOut, swarmHit, mortarOut, mortarHit, focusPulse, focusBeam, focusHit };
 })();
 if (typeof module !== "undefined") module.exports = SFX;
 
@@ -18350,37 +18443,42 @@ return { mount, radio };
     if (!gl) throw new Error("no WebGL2");
     const questions = [], c = core(o.files, (which, call, argument) => questions.push([which, call, argument]));
     const build = (v, f) => { const p = gl.createProgram(); for (const [t, s] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) { const h = gl.createShader(t); gl.shaderSource(h, s); gl.compileShader(h); if (!gl.getShaderParameter(h, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(h)); gl.attachShader(p, h); } gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p)); return p; };
-    const flat = build(VERT, FRAG), show = build(FULL, SHOW), premul = build(FULL, PREMUL), at = (p, n) => gl.getUniformLocation(p, n);
+    let flat, show, premul, font, vbo, vao, none, fbo, screen = null, sw = 0, sh = 0, menus = null, menusAsked = false, faceKey = "", life = 0;      // life: how often the browser took the graphics away
+    const at = (p, n) => gl.getUniformLocation(p, n);
     const soft = (t, mips) => { gl.texParameteri(t, gl.TEXTURE_MIN_FILTER, mips ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR); gl.texParameteri(t, gl.TEXTURE_MAG_FILTER, gl.LINEAR); gl.texParameteri(t, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(t, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); };
-    const [fw, fh, spread] = c.json("fontFacts"), font = gl.createTexture();
-    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-    gl.bindTexture(gl.TEXTURE_2D, font); { const p = c.call("font"); gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, fw, fh, 0, gl.RED, gl.UNSIGNED_BYTE, c.bytes().subarray(p, p + fw * fh)); } gl.generateMipmap(gl.TEXTURE_2D); soft(gl.TEXTURE_2D, true);
-    const FOLD = o.fold || 5284, vbo = gl.createBuffer(), vao = gl.createVertexArray(), none = gl.createVertexArray(), sheets = new Map(), fbo = gl.createFramebuffer();
-    gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
-    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 32, 0);
-    gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.UNSIGNED_BYTE, true, 32, 16);
-    gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 2, gl.FLOAT, false, 32, 20);
-    gl.enableVertexAttribArray(3); gl.vertexAttribIPointer(3, 1, gl.UNSIGNED_INT, 32, 28);
+    const [fw, fh, spread] = c.json("fontFacts"), FOLD = o.fold || 5284, sheets = new Map();
+    // Everything on the graphics chip that doesn't come from a picture file: at the start, and again when the browser gives the graphics back.
+    function make() {
+      flat = build(VERT, FRAG), show = build(FULL, SHOW), premul = build(FULL, PREMUL), font = gl.createTexture();
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+      gl.bindTexture(gl.TEXTURE_2D, font); { const p = c.call("font"); gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, fw, fh, 0, gl.RED, gl.UNSIGNED_BYTE, c.bytes().subarray(p, p + fw * fh)); } gl.generateMipmap(gl.TEXTURE_2D); soft(gl.TEXTURE_2D, true);
+      vbo = gl.createBuffer(), vao = gl.createVertexArray(), none = gl.createVertexArray(), fbo = gl.createFramebuffer();
+      gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+      gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 32, 0);
+      gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.UNSIGNED_BYTE, true, 32, 16);
+      gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 2, gl.FLOAT, false, 32, 20);
+      gl.enableVertexAttribArray(3); gl.vertexAttribIPointer(3, 1, gl.UNSIGNED_INT, 32, 28);
+    }
+    make();
     const load = async name => { const i = new Image(); i.crossOrigin = "anonymous"; i.src = await o.url(name); await i.decode(); return i; };
     const picture = (i, mips = true) => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE); gl.texImage2D(gl.TEXTURE_2D, 0, gl.SRGB8_ALPHA8, gl.RGBA, gl.UNSIGNED_BYTE, i); if (mips) gl.generateMipmap(gl.TEXTURE_2D); soft(gl.TEXTURE_2D, mips); return t; };
-    const sheet = name => { let s = sheets.get(name); if (!s) { sheets.set(name, s = { t:null }); load(name).then(i => { s.w = o.sizes[name][0], s.h = o.sizes[name][1], s.t = picture(i), s.image = i; ui.changed = true; if (name === LAYOUTS[tubes.layout]) tubes.put(); }, e => { sheets.delete(name); console.warn("native UI: " + name, e); }); } return s; };
+    const sheet = name => { let s = sheets.get(name); if (!s) { sheets.set(name, s = { t:null }); load(name).then(i => { s.w = o.sizes[name][0], s.h = o.sizes[name][1], s.image = i, s.t = gl.isContextLost() ? null : picture(i); ui.changed = true; if (name === LAYOUTS[tubes.layout]) tubes.put(); }, e => { sheets.delete(name); console.warn("native UI: " + name, e); }); } return s; };
     const full = (p, layer, x, y, w, h) => { gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, menus, 0, layer); gl.viewport(x, y, w, h); gl.disable(gl.BLEND); gl.bindVertexArray(none); gl.drawArrays(gl.TRIANGLES, 0, 3); };
-    let menus = null, menusAsked = false, faceKey = "";
     async function readMenus() {
-      const i = await load("menus"), w = o.sizes.menus[0], k = i.naturalWidth / w, high = Math.round(FOLD * k);
+      const mine = life, i = await load("menus"), w = o.sizes.menus[0], k = i.naturalWidth / w, high = Math.round(FOLD * k); if (mine !== life) return;
       menus = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D_ARRAY, menus); gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 6, gl.SRGB8_ALPHA8, w, FOLD, 2); soft(gl.TEXTURE_2D_ARRAY, true);
       gl.useProgram(premul); gl.uniform1i(at(premul, "from"), 0); gl.uniform1f(at(premul, "gray"), 0); gl.activeTexture(gl.TEXTURE0);
       for (const l of [0, 1]) {
-        const part = await createImageBitmap(i, 0, l * high, i.naturalWidth, Math.min(high, i.naturalHeight - l * high), { premultiplyAlpha:"none", colorSpaceConversion:"none" }), t = picture(part, false);
+        const part = await createImageBitmap(i, 0, l * high, i.naturalWidth, Math.min(high, i.naturalHeight - l * high), { premultiplyAlpha:"none", colorSpaceConversion:"none" }); if (mine !== life) return part.close(); const t = picture(part, false);
         gl.useProgram(premul); gl.uniform4f(at(premul, "part"), 0, 0, 1, 1); full(premul, l, 0, 0, w, Math.round(part.height / k)); gl.deleteTexture(t); part.close();
       }
-      gl.bindTexture(gl.TEXTURE_2D_ARRAY, menus); gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
+      gl.bindTexture(gl.TEXTURE_2D_ARRAY, menus); gl.generateMipmap(gl.TEXTURE_2D_ARRAY); i.removeAttribute("src");      // 84 MB open: the graphics chip has it now
       ui.changed = true;
     }
     const facePictures = new Map();
     async function putFaces(faces) {
       const all = await Promise.all(faces.map(f => { if (!facePictures.has(f.file)) facePictures.set(f.file, load("faces/" + f.file)); return facePictures.get(f.file); }));
-      if (JSON.stringify(faces) !== faceKey) return;
+      if (!menus || JSON.stringify(faces) !== faceKey) return;
       faces.forEach((f, n) => { const i = all[n], [x, y, w, h] = f.to, l = +(y >= FOLD), t = picture(i, false); gl.useProgram(premul); gl.uniform1i(at(premul, "from"), 0); gl.uniform1f(at(premul, "gray"), f.file.startsWith("v-") ? 2 : 1);      /* The Las V's people (v-) have no background: as much as they shine, they cover */ gl.uniform4f(at(premul, "part"), f.from[0] / i.naturalWidth, f.from[1] / i.naturalHeight, w / i.naturalWidth, h / i.naturalHeight); full(premul, l, x, y - l * FOLD, w, h); gl.deleteTexture(t); });
       gl.bindTexture(gl.TEXTURE_2D_ARRAY, menus); gl.generateMipmap(gl.TEXTURE_2D_ARRAY); ui.changed = true;
     }
@@ -18395,8 +18493,8 @@ return { mount, radio };
         const q = c.call("battleFace", p, this.layout), size = w * h * 4, all = c.bytes().slice(q, q + 3 * size); c.call("done", p); for (let n = 0; n < all.length; n += 4) { const blue = all[n]; all[n] = all[n + 2], all[n + 2] = blue; }
         gl.bindTexture(gl.TEXTURE_2D, s.t); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); for (let color = 0; color < 3; color++) gl.texSubImage2D(gl.TEXTURE_2D, 0, x + i * w, y + color * row, w, h, gl.RGBA, gl.UNSIGNED_BYTE, all.subarray(color * size, (color + 1) * size)); this.own = true; });
       gl.bindTexture(gl.TEXTURE_2D, s.t); gl.generateMipmap(gl.TEXTURE_2D); ui.changed = true; } };
-    let screen = null, sw = 0, sh = 0;
     function paint(count, name) {
+      if (gl.isContextLost()) return;
       const w = canvas.width, h = canvas.height;
       if (!screen || sw !== w || sh !== h) { if (screen) gl.deleteTexture(screen); screen = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, screen); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.SRGB8_ALPHA8, w, h); soft(gl.TEXTURE_2D, false); sw = w, sh = h; }
       const s = name ? sheet(name) : { t:null }, p = c.call("vertices");
@@ -18424,7 +18522,7 @@ return { mount, radio };
       menu:{
         draw(seconds) {      // returns what the page has to know: see README.md
           answer(); const act = c.call("menuListen", seconds); 
-          if (!menusAsked) menusAsked = true, readMenus().catch(e => { menusAsked = false; console.warn("native UI: menus", e); });
+          if (!menusAsked && !gl.isContextLost()) menusAsked = true, readMenus().catch(e => { menusAsked = false; console.warn("native UI: menus", e); });
           const n = c.call("menuDraw", canvas.width, canvas.height, seconds), s = c.json("menuState"), key = JSON.stringify(s.faces);
           if (menus && s.faces.length && key !== faceKey) faceKey = key, putFaces(s.faces);
           paint(n, s.sheet); s.act = act; return s;
@@ -18436,6 +18534,9 @@ return { mount, radio };
       },
       ready:() => [...sheets.values()].every(s => s.t) && (!menusAsked || !!menus),
     };
+    // A phone may take the graphics away while the page is in the background, and give them back later.
+    canvas.addEventListener("webglcontextlost", e => { e.preventDefault(); life++; for (const s of sheets.values()) s.t = null; menus = screen = null, menusAsked = false, faceKey = "", tubes.own = false; });
+    canvas.addEventListener("webglcontextrestored", () => { make(); for (const s of sheets.values()) if (s.image) s.t = picture(s.image); tubes.put(); ui.changed = true; });
     return ui;
   }
   // Which layout a window gets, or null while it is not built yet: then the page keeps the controls it had. To bring in another one, set it to true here, once Dao has
@@ -23710,6 +23811,22 @@ function duoOf(){
   if (s){ const same = duo && duo.ids[0] === s.from && duo.ids[1] === s.to; duo = { ids:[s.from, s.to], until:t + 1700, since:same ? duo.since : performance.now() }; } else if (duo && t >= duo.until && !R3.playback.pending() && !G.winner) duo = null;   // the last hit keeps its close picture until the results
   return duo;
 }
+// Missiles climb and strike from above (render pin 5e86d7fb): from the attacker's first step until the last one is down, the camera also leaves room for their way, as on the board.
+let sky = null;
+function skyOf(){
+  if (!speed) return sky;
+  const t = playTime3(); let s = cur && shot3(cur) ? cur : null;
+  if (!s) for (const e of queue){ if (shot3(e)){ s = e; break; } if (e.type === "activate" || e.type === "round" || e.type === "win") break; }
+  if (s && s.type === "missile") sky = { from:s.from, to:s.to, until:t + 1700 };
+  else if (sky && t >= sky.until && !(H3D.fx || []).some(f => f.kind === "missile")) sky = null;
+  return sky;
+}
+// The highest point of a flight, a little short of the target: the renderer's h3dMissileTop on open ground, with the launcher's height and the last climb.
+function skyPoint(m){
+  const at = id => { const u = snap.find(x => x.id === id), rec = H3D.units.get(id); return rec ? rec.obj.position : u ? h3dW(u.x, -(u.lane || 0), u.lane ? 1 : 0) : null; }, a = at(m.from), b = at(m.to); if (!a || !b) return null;
+  const D = Math.hypot(a.x - b.x, a.z - b.z), R = Math.max(9, Math.min(22, 8 + D*0.22), D*0.42, Math.min(20, D*0.58));
+  return [a.x + (b.x - a.x)*0.85, a.y + 6 + 0.95*R, a.z + (b.z - a.z)*0.85, 0];
+}
 function camFit(now){
   const t = performance.now(), dt = camT ? Math.min(1000, t - camT) : 16; camT = t;
   const c = R3.cam, L = H3D.gl; if (!L || !c.target) return; let x0 = 1e9, x1 = -1e9, z = 0, n = 0;
@@ -23722,19 +23839,21 @@ function camFit(now){
   /* QC v3.08 visual review: fit both axes. The horizontal fit above let the rear lane's name labels leave the top of a short
      2v2 view and pushed feet past the sides on desktop 1v1. Check feet and name anchors on a scratch camera and raise the aim
      or pull back until they fit (names 18 px from the top, 40 px from the sides, feet 10 px above the bottom). */
-  const fit = camFitBoth(c, L, mid, mz, want0, who), want = fit.d;
+  const way = now ? null : skyOf(), fit = camFitBoth(c, L, mid, mz, want0, who, way && skyPoint(way)), want = fit.d;
   c.target.x += (mid - c.target.x)*k; c.target.z += (mz - c.target.z)*k; c.target.y += (fit.y - c.target.y)*k; c.dist += (want - c.dist)*k; c.fitDist = Math.max(c.fitDist, c.dist);
 }
 const camS = { cam: null, v: null };
-function camFitBoth(c, L, mx, mz, d0, who = snap){
+function camFitBoth(c, L, mx, mz, d0, who = snap, high = null){
   if (!camS.cam){ camS.cam = new THREE.PerspectiveCamera(); camS.v = new THREE.Vector3(); }
   const C = camS.cam, v = camS.v, el = L.r.domElement, W = el.clientWidth || 800, H = el.clientHeight || 400;
   C.copy(L.cam); const s = Math.sin(c.yaw), co = Math.cos(c.yaw), ce = Math.cos(c.elev), se = Math.sin(c.elev);
   const mxT = 1 - 2*18/H, mnB = -1 + 2*10/H, sx = 1 - 2*40/W, fx = 1 - 2*6/W;
   const pts = []; for (const u of who){ const rec = H3D.units.get(u.id), p = rec ? rec.obj.position : h3dW(u.x, -(u.lane || 0), u.lane ? 1 : 0); pts.push([p.x, p.y, p.z, u.inf ? 3.4 : 5.6]); }
+  if (high) pts.push(high);
   const ok = (d, ty) => { C.position.set(mx + s*ce*d, ty + se*d, mz + co*ce*d); C.up.set(0, 1, 0); C.lookAt(mx, ty, mz); C.updateMatrixWorld(); C.updateProjectionMatrix();
     for (const [x, y, z, h] of pts){ v.set(x, y, z).project(C); if (v.y < mnB || Math.abs(v.x) > fx) return false; v.set(x, y + h, z).project(C); if (v.y > mxT || Math.abs(v.x) > sx) return false; } return true; };
-  for (let m = 1; m <= 1.6001; m += 0.05) for (const ty of [0, 0.8, 1.6]) if (ok(d0*m, ty)) return { d: d0*m, y: ty };
+  for (let m = 1; m <= (high ? 3.0001 : 1.6001); m += 0.05) for (const ty of high ? [0, 0.8, 1.6, 3, 4.5, 6, 7.5, 9, 11, 13] : [0, 0.8, 1.6]) if (ok(d0*m, ty)) return { d: d0*m, y: ty };
+  if (high) return camFitBoth(c, L, mx, mz, d0, who);
   return { d: d0*1.6, y: 1.6 };
 }
 // move animation in the renderer's own path format; timings from its CM_MOVE_MS

@@ -38,6 +38,9 @@ const WEAPONS = {
   MS1:{ name:"Missile 1", wt:"light", bands:[[2,5],[6,6],[7,7]], dmg:1, strain:1, shots:1, missile:true },
   MS2:{ name:"Missile 2", wt:"light", bands:[[2,5],[6,6],[7,7]], dmg:1, strain:2, shots:2, missile:true },
   AC:{ name:"30mm Cannon", wt:"heavy", bands:[[1,2],[3,4],[5,6]], dmg:1, strain:2, shots:3, pellets:[3,2,1] },
+  // Combo: Machine Gun and Flamer in one light mount (Dao 2026-12-29): always fires both (first shot gun, second flame); at drones only the gun, 0 energy (droneDraw).
+  // vs.inf.dmgs = damage of each shot; dmg there is the average, for the AI
+  CB:{ name:"Combo", wt:"light", bands:[[1,1],[2,2],null], dmg:1, strain:2, shots:2, parts:["gun", "flame", "flame"], fxs:["Machine Gun", "Flamer", "Flamer"], droneDraw:0, armOnly:true, vs:{ inf:{ dmg:2.5, dmgs:[1,4] }, Mule:{ shots:3 } } },
   FL:{ name:"Flamer", wt:"light", bands:[[1,1],[2,2],null], dmg:1, strain:2, flame:true, vs:{ inf:{ dmg:4 }, Mule:{ shots:2 } } },
 };
 // per-target weapon stats (v1.79): the Flamer's damage depends on what it hits; every other weapon is returned as is
@@ -114,7 +117,7 @@ const MAX_STRAIN = 6;
 const capOf = u => u.cap || MAX_STRAIN;
 // v0.78 (Dao): mount types and weapon weights. Arms are light mounts (light weapons only); the back is the heavy mount
 // (light or heavy). Large Laser and Missile 3 are heavy, everything else light. Blades are arm-only. Replaces the v0.59 cost rule.
-const WCOST = { SG:2, SL:1, ML:2, BL:1, LL:3, M2:3, MG:1, FL:1, MS1:1, MS2:2, AC:3 };
+const WCOST = { CB:2, SG:2, SL:1, ML:2, BL:1, LL:3, M2:3, MG:1, FL:1, MS1:1, MS2:2, AC:3 };
 // v2.96 (Dao 2026-12-20): dual back adaptor = a second back slot "bk2" (back arc). 1 pt plus each weapon; holds TWO LIGHT weapons
 // (back and bk2 both light, no Blades); stock suits need 16+ pts, custom builds any value (Dao 20:01Z). Unit defs: mounts.bk2.
 const DUAL_BACK = { pts:1, minPts:16, bat:2 };   // bat: it brings 2 battery cells for the same point (Dao 2026-12-28)
@@ -122,7 +125,7 @@ const batteryOf = C => MAX_STRAIN + (C.bat || 0) + (C.dualBack ? DUAL_BACK.bat :
 const MOUNT_TYPE = { la:"light", ra:"light", back:"heavy", bk2:"light" };
 for (const [n, C] of Object.entries(CLASSES)) for (const m of ["la","ra","back","bk2"]){ const W = WEAPONS[C.mounts[m]]; if (!W) continue;
   if (MOUNT_TYPE[m]==="light" && W.wt==="heavy") console.error(`${n}: ${W.name} is heavy and needs the heavy (back) mount`);
-  if ((m==="back" || m==="bk2") && W.melee) console.error(`${n}: Blades are arm-only`);
+  if ((m==="back" || m==="bk2") && (W.melee || W.armOnly)) console.error(`${n}: ${W.name} is arm-only`);
   if (m==="bk2" && WEAPONS[C.mounts.back]?.wt==="heavy") console.error(`${n}: the dual back adaptor holds two light weapons`);
   if (m==="bk2" && !C.custom && (C.pts ?? 99) < DUAL_BACK.minPts) console.error(`${n}: the dual back adaptor needs a 16+ pt suit`); }
 // hit location table: index by 2d6 total, columns Front / Rear / Left / Right ("torso" = 1d6: 1-4 engine, 5-6 pilot)
@@ -150,7 +153,7 @@ const LIMBS = ["la","ra","ll","rl"];
 const OPP = { la:"ra", ra:"la", ll:"rl", rl:"ll" }, DOWN = { la:"ll", ra:"rl", ll:"la", rl:"ra" };
 for (const [n, C] of Object.entries(CLASSES)) for (const m of ["la","ra","back","bk2"]){ const W = WEAPONS[C.mounts[m]]; if (!W) continue;
   if (MOUNT_TYPE[m]==="light" && W.wt==="heavy") console.error(`${n}: ${W.name} is heavy and needs the heavy (back) mount`);
-  if ((m==="back" || m==="bk2") && W.melee) console.error(`${n}: Blades are arm-only`);
+  if ((m==="back" || m==="bk2") && (W.melee || W.armOnly)) console.error(`${n}: ${W.name} is arm-only`);
   if (m==="bk2" && WEAPONS[C.mounts.back]?.wt==="heavy") console.error(`${n}: the dual back adaptor holds two light weapons`);
   if (m==="bk2" && !C.custom && (C.pts ?? 99) < DUAL_BACK.minPts) console.error(`${n}: the dual back adaptor needs a 16+ pt suit`); }
 
@@ -189,7 +192,7 @@ function actionMod(u){ return u.act==="hold" ? (u.inf ? 0 : -1) : u.act==="jump"
 const PILOT = { eye:null, tracks:false };
 const PILOT_RANKS = { rookie:"Rookie", vet:"Veteran", ace:"Ace", legend:"Legend" };
 const PILOT_DICE = { ace:1, legend:2, rookie:-1 };               // extra dice rolled: + keeps the best two, - keeps the worst two
-const PILOT_WT = { SL:"energy", ML:"energy", LL:"energy", MG:"ballistic", SG:"ballistic", AC:"ballistic", FL:"ballistic", MS1:"missile", MS2:"missile", M2:"missile", S6:"missile", M4:"ballistic", FX:"energy", TG4:"ballistic", TG6:"ballistic", TG8:"ballistic" };   // Dao 2026-12-27: "Yes, use these types" for the special guns; 2026-12-28: "Tanks are ballistic", "For guns"
+const PILOT_WT = { CB:"ballistic", SL:"energy", ML:"energy", LL:"energy", MG:"ballistic", SG:"ballistic", AC:"ballistic", FL:"ballistic", MS1:"missile", MS2:"missile", M2:"missile", S6:"missile", M4:"ballistic", FX:"energy", TG4:"ballistic", TG6:"ballistic", TG8:"ballistic" };   // Dao 2026-12-27: "Yes, use these types" for the special guns; 2026-12-28: "Tanks are ballistic", "For guns"
 const PILOT_LEVELS = { energy:2, ballistic:2, missile:2, melee:2, evasion:2, jump:2, sprint:2, precision:1 };
 const NO_MODS = Object.freeze({ energy:0, ballistic:0, missile:0, melee:0, evasion:0, jump:0, sprint:0, precision:0, range:null, dice:0 });
 const pilotCache = new Map();
@@ -279,8 +282,8 @@ function rangedParts(u, f){
   if (f.code) parts.push(...pilotGunParts(u, f.code, f.band)); if (f.mount) parts.push(...CM_GRADE.parts(u, f.mount));
   return parts;
 }
-// Dao 2026-12-27: melee without a working Blade gets +2 ATK, whatever the target ("a flat bonus, against total DEF for melee"; the same 2 as PUNCH_EV).
-// Engines that use it pass f.plain (no working Blade).
+// Dao 2026-12-27 and 2026-12-29: melee without Blades, gone or turned off, gets +2 ATK, whatever the target ("a flat bonus, against total DEF for melee"; the same 2 as PUNCH_EV).
+// Engines that use it pass f.plain (no Blade swings).
 const MELEE_ATK = 2;
 // Melee ignores low power and sensor loss on purpose (Dao, 2026-12-14: closeness). f: { ev, higher, wreck, plain }
 function meleeParts(u, f){
@@ -947,6 +950,7 @@ function weaponState(u, mount, tgt){
     const ms = CM_GRADE.melee(meleeState(u, tgt, true), u, [mount]); if (!ms.ok || u.meleed) return { W, ok:false, why: u.meleed ? "melee made" : ms.why==="not adjacent" ? "melee only" : ms.why };
     return { W, ok:true, band:0, tn:ms.tn, parts:ms.parts, melee:true };
   }
+  if (W.armOnly && (mount === "back" || mount === "bk2")) return { W, ok:false, why:"arms only" };   // the Combo (Dao 2026-12-29)
   if (W.big && u.meleed) return { W, ok:false, why:"not in a melee turn" };
   if (W.ammo && (u.ammo[mount] ?? 0) <= 0) return { W, ok:false, why:"out of ammo" };   // v2.96: ammo per mount (light missiles on arms / both back slots)
   const rb = CMRules.rangeBand(W, d); if (rb.why) return { W, ok:false, why: rb.why }; const band = rb.band; if (W.dmgB) W = Object.assign({}, W, { dmg:W.dmgB[band] });
@@ -1009,10 +1013,10 @@ function fire(){
     for (let s=0; s<shots; s++){
       if (!units.includes(tgt)) break;
       const auto = !!tgt.wreck, tn = auto ? CMRules.AUTO : CMRules.shotTn(ws.W, ws.tn, s), r = auto ? null : atkRoll(u), hit = auto || hits(r, tn);   // Dao 2026-12-26: a wreck is always hit, no roll; also by the rest of the volley that wrecked it
-      const line = `${u.id} ${ws.W.name}${shots>1?` ${ws.W.big ? ws.W.dmgB ? "beam" : ws.W.mortar ? "shell" : "drone" : ws.W.pellets ? "pellet" : ws.W.flame ? "burst" : ws.W.tankGun ? "shot" : "missile"} ${s+1}`:""} vs ${tgt.id}: ${auto ? "always hits a wreck, " : `${atkTxt(r)} needs ${tn}+ `}`;
-      const shot = { cmIndex:s, type: ws.W.top && ws.W.big || ws.W.shots && !ws.W.pellets && !ws.W.flame && !ws.W.tankGun ? "missile" : "fire", from:u.id, to:tgt.id, weapon:ws.W.fx || ws.W.name, gun:ws.W.name, mount:ws.mount, hit, pellet: ws.W.pellets && !(ws.W.dmgB && shots === 1) ? s : undefined, atk: r ? r.t : undefined, def: r ? tn : undefined }; if (!auto) statShot(u.id, hit);
+      const line = `${u.id} ${ws.W.name}${shots>1?` ${ws.W.parts ? "" : ws.W.big ? ws.W.dmgB ? "beam" : ws.W.mortar ? "shell" : "drone" : ws.W.pellets ? "pellet" : ws.W.flame ? "burst" : ws.W.tankGun ? "shot" : "missile"}${ws.W.parts ? ws.W.parts[s] : " " + (s+1)}`:""} vs ${tgt.id}: ${auto ? "always hits a wreck, " : `${atkTxt(r)} needs ${tn}+ `}`;
+      const shot = { cmIndex:s, type: ws.W.top && ws.W.big || ws.W.shots && !ws.W.pellets && !ws.W.flame && !ws.W.tankGun && !ws.W.fxs ? "missile" : "fire", from:u.id, to:tgt.id, weapon:ws.W.fxs ? ws.W.fxs[s] : ws.W.fx || ws.W.name, gun:ws.W.name, mount:ws.mount, hit, pellet: ws.W.pellets && !(ws.W.dmgB && shots === 1) ? s : undefined, atk: r ? r.t : undefined, def: r ? tn : undefined }; if (!auto) statShot(u.id, hit);
       if (!hit){ cmRoll(shot, "miss", s); log(line + `<span class="miss">miss</span>`); continue; }
-      const pd = CMRules.pilotDmg(u, ws.W.dmg + CM_GRADE.first(u, ws.mount, ws.W, landed), landed++, shots > 1);
+      const pd = CMRules.pilotDmg(u, (ws.W.dmgs ? ws.W.dmgs[s] : ws.W.dmg) + CM_GRADE.first(u, ws.mount, ws.W, landed), landed++, shots > 1);
       if (!pd){ cmRoll(shot, auto ? "absorb" : "empty", s); log(line + `<span class="miss">glancing hit (Precision -1): no damage</span>`); continue; }
       const L = tgt.inf ? { loc:"pool", txt:"squad" } : ws.melee ? meleeLoc(side, tgt) : locFor(side, tgt);
       if (ws.legCover && !auto && !tgt.inf && (L.loc==="ll" || L.loc==="rl")){ cmRoll(shot, "cover", s); log(line + `<span class="miss">hit the ${LOCN(tgt, L.loc).toLowerCase()}, but the legs are behind cover (${L.txt}): miss</span>`); continue; }
@@ -1036,7 +1040,9 @@ const meleeDmg = u => CMRules.meleeDamage(u.fired ? 0 : selBlades(u).length);   
 // for the screens: "3+3" (limb + body) for n Blades against a SLAB, one number for everything else
 const meleeSays = (n, t) => n && !(t && (t.inf || t.wreck || TKC(t))) ? CMRules.bladeHit(n) + "+" + CMRules.bladeHit(n) : String(CMRules.meleeDamage(n));
 const bladeSays = (u, t) => CM_GRADE.says(u, CM_GRADE.working(u), t, meleeSays(Math.max(1, CMRules.bladeCount(u)), t));   // on a Blade's own row: what all its working Blades do together
-function meleeState(u, tgt, forBlade){
+// bare: no Blade swings (Dao 2026-12-29: a SLAB with its Blades turned off gets the +2 ATK of plain melee too). Left out: a Blade's own row swings them, the active SLAB swings the ones
+// that are on, and one that isn't up counts with all it has. Without a working Blade it is always bare.
+function meleeState(u, tgt, forBlade, bare = !forBlade && u === active && (!!u.fired || !selBlades(u).length)){
   // Dao 2026-12-14: no melee across a cliff (2+ level difference), Blades included (was a mapgen_rules.js patch)
   if (!u.inf && hexDist(u, tgt) === 1 && Math.abs(tile(u.q,u.r).elev - tile(tgt.q,tgt.r).elev) >= 2) return { ok:false, why:"cliff between" };
   if (u.inf) return { ok:false, why:"infantry can't melee" };
@@ -1046,7 +1052,7 @@ function meleeState(u, tgt, forBlade){
   if (!legs(u)) return { ok:false, why:"no legs" };   // Dao 2026-12-26: a SLAB with both legs gone can't melee, Blades included
   if (!forBlade && u.meleed) return { ok:false, why:"already made a melee attack" };
   if (!forBlade && (u.fired||0) > 1) return { ok:false, why:"fired more than one weapon" };
-  const parts = CMRules.meleeParts(u, { plain: !["la","ra"].some(m => u.mounts[m] === "BL" && u.hp[m] > 0), ev: evasionOf(tgt), punched: punchedOf(tgt), pev: CMRules.pilotEv(tgt, legs(tgt)), higher: tile(u.q,u.r).elev > tile(tgt.q,tgt.r).elev, wreck: tgt.wreck });
+  const parts = CMRules.meleeParts(u, { plain: bare || !CMRules.bladeCount(u), ev: evasionOf(tgt), punched: punchedOf(tgt), pev: CMRules.pilotEv(tgt, legs(tgt)), higher: tile(u.q,u.r).elev > tile(tgt.q,tgt.r).elev, wreck: tgt.wreck });
   return CM_GRADE.melee({ ok:true, tn: CMRules.tnOf(parts), parts }, u, forBlade || u !== active || u.fired ? [] : selBlades(u));   // v2.16 (QC L5): TN cap 12 (a 12 always hits)
 }
 // melee hit location: the normal hit table (Dao 2026-12-25). Wrecks keep the old limb roll, infantry its pool.
@@ -1320,11 +1326,11 @@ function zocCheck(u, path){
       rolled();   // v2.16 (QC H2), whole activation too since v4.12: ZoC rolls dice, so neither the step nor the move can be taken back (no free re-roll, no healing)
       let landed = 0;
       for (let s2=0; s2<shots; s2++){ const r = atkRoll(x), tnS = CMRules.shotTn(best.W, tn, s2);
-        const line = `${x.id} zone-of-control ${best.W.name} vs ${u.id}: ${atkTxt(r)} needs ${tnS}+ `;
+        const line = `${x.id} zone-of-control ${best.W.name}${best.W.parts ? " " + best.W.parts[s2] : ""} vs ${u.id}: ${atkTxt(r)} needs ${tnS}+ `;
         statShot(x.id, hits(r, tnS));
         if (window.CM_SHOW) emit({ type:"zoc", from:x.id, to:u.id, mount:best.mount, weapon:best.code, hit:hits(r, tnS), atk:r.t, def:tnS, step:j });   // for the native app, which plays the walk afterwards
         if (!hits(r, tnS)){ log(line+"miss"); continue; }
-        const pd = CMRules.pilotDmg(x, best.W.dmg + CM_GRADE.first(x, best.mount, best.W, landed), landed++, (best.W.shots || 1) > 1); if (!pd){ log(line+"glancing hit (Precision -1): no damage"); continue; }
+        const pd = CMRules.pilotDmg(x, (best.W.dmgs ? best.W.dmgs[s2] : best.W.dmg) + CM_GRADE.first(x, best.mount, best.W, landed), landed++, (best.W.shots || 1) > 1); if (!pd){ log(line+"glancing hit (Precision -1): no damage"); continue; }
         const L = u.inf ? {loc:"pool",txt:"squad"} : locFor(side, Object.assign({}, u, {f:b.f}));
         // v2.38 (QC2 L2): same rules as fire(): leg cover, and a hit on a missing part does nothing
         if (Lz.legCover && !u.inf && (L.loc==="ll" || L.loc==="rl")){ log(line+`<span class="miss">hit the ${LOCN(u, L.loc).toLowerCase()}, but the legs are behind cover: miss</span>`); continue; }
@@ -1533,13 +1539,13 @@ function droneDefense(f){
   u.f = hf;
   rolled(); let draw = 0, killed = 0; const guns = [], gone = new Set();
   for (const m of Object.keys(plan.mounts)){ const ids = plan.mounts[m].filter(id => !gone.has(id)); if (!ids.length) continue;
-    const W = WEAPONS[u.mounts[m]], r = d6(), k = 1 + ((r - 1) % 3), kill = ids.slice(0, k); draw += W.strain || 0; for (const id of kill) gone.add(id); guns.push({ m, W, k, kill }); }
+    const W = WEAPONS[u.mounts[m]], r = d6(), k = 1 + ((r - 1) % 3), kill = ids.slice(0, k); draw += W.droneDraw ?? (W.strain || 0); for (const id of kill) gone.add(id); guns.push({ m, W, k, kill }); }
   // each shot names all of them and the facing, so the 3D view can turn the body once for the whole volley (Dao 2026-12-28)
   const volley = guns.flatMap(g => g.kill.map(id => { const s = drones.find(d => d.id === id); return { mount:g.m, drone:id, q:s.q, r:s.r }; }));
   for (const { m, W, k, kill } of guns){
     for (const v of volley) if (v.mount === m) fx({ type:"droneShot", id:u.id, ...v, f:u.f, volley });
     drones = drones.filter(s => !kill.includes(s.id)); killed += kill.length; st(u.id).droneKills = (st(u.id).droneKills || 0) + kill.length;
-    log(`${u.id} ${W.name} drone defense: 1d3 = ${k}, <span class="hit">${kill.length} drone${kill.length === 1 ? "" : "s"} shot down</span>.`); }
+    log(`${u.id} ${W.name}${W.parts ? " " + W.parts[0] : ""} drone defense: 1d3 = ${k}, <span class="hit">${kill.length} drone${kill.length === 1 ? "" : "s"} shot down</span>.`); }
   u.fired = 1; u.attacked = true; u.firedMounts = Object.keys(plan.mounts); u.left = 0; addStrain(u, draw);
   checkWin(); endActivation(); return killed;
 }
@@ -1692,7 +1698,7 @@ function objSpawn(){
 }
 // summoned units can move but not attack the round they arrive
 { const ws = weaponState; weaponState = function(u, mount, tgt){ const r = ws(u, mount, tgt); return r && u && u.summoned === round ? { ...r, ok:false, why:"just arrived" } : r; };
-  const ms = meleeState; meleeState = function(u, tgt, fb){ const r = ms(u, tgt, fb); return r && u && u.summoned === round ? { ...r, ok:false, why:"just arrived" } : r; };
+  const ms = meleeState; meleeState = function(u, tgt, fb, bare){ const r = ms(u, tgt, fb, bare); return r && u && u.summoned === round ? { ...r, ok:false, why:"just arrived" } : r; };
   const cd = canDroneDefend; canDroneDefend = function(u){ return !(u && u.summoned === round) && cd(u); }; }
 
 // ---- mules.js ----
@@ -2019,7 +2025,7 @@ function attackInfo(u, tgt, sel){
     const tnX = ws && ws.ok && !ws.melee && ws.W.extra && NSHOTS(ws.W, ws.band) > 1 && !CMRules.isAuto(ws.tn) ? CMRules.shotTn(ws.W, ws.tn, 1) : null;   // v3.63: Scattergun pellets after the first
     out[m] = { code, name:W.name, weight:W.wt, lost, ok, on, why: lost ? "arm destroyed" : ws && !ws.ok ? ws.why : used && tgt ? "already used" : "",
       band: ws && ws.ok ? ws.band : null, melee: !!(ws && ws.melee), tn: ws && ws.ok ? ws.tn : null, pct: ws && ws.ok ? Math.round(CMRules.pilotP(u, ws.tn)*100) : null, tnX, pctX: tnX != null ? Math.round(CMRules.pilotP(u, tnX)*100) : null,
-      parts: ws && ws.ok ? ws.parts.slice(1) : null, dmg: (ws && ws.W || W).dmg, shots: NSHOTS(ws && ws.W || W, ws && ws.ok ? ws.band : 0), pellets: W.pellets || null, draw: W.strain || 0, bands: CM_GRADE.w(u, m, CMRules.pilotW(u, W)).bands || null, ammo: W.ammo ? (u.ammo[m] ?? null) : null };
+      parts: ws && ws.ok ? ws.parts.slice(1) : null, dmg: (ws && ws.W || W).dmg, dmgs: (ws && ws.W || W).dmgs || null, shots: NSHOTS(ws && ws.W || W, ws && ws.ok ? ws.band : 0), pellets: W.pellets || null, draw: W.strain || 0, bands: CM_GRADE.w(u, m, CMRules.pilotW(u, W)).bands || null, ammo: W.ammo ? (u.ammo[m] ?? null) : null };
   }
   const cap = capOf(u), now = cap - u.strain, after = Math.max(0, now - draw), next = Math.min(cap, after + u.cool);
   const seer = tgt && ["la","ra","back","bk2"].map(m => u.mounts[m] && weaponState(u, m, tgt)).find(s => s && s.spotter);
@@ -3136,7 +3142,7 @@ window.__cs = { play(v, sd){ Engine.do({ type:"newGame", setup:v, seed:sd }); },
 // Long guns = LL, M2, MS1, MS2. The 30mm is not one: its damage falls to 1 at long range, like the Scattergun.
 // shared/test_unit_role.cjs checks that all 18 stock suits come out with their hand-set roles.
 (function(root){
-  const PTS = { MG:1, FL:1, BL:1, SL:1, ML:2, SG:2, LL:3, M2:3, MS1:1, MS2:2, AC:3, S6:6, M4:6, FX:6 }, LONG = new Set(["S6", "M4", "FX", "LL", "M2", "MS1", "MS2"]);
+  const PTS = { CB:2, MG:1, FL:1, BL:1, SL:1, ML:2, SG:2, LL:3, M2:3, MS1:1, MS2:2, AC:3, S6:6, M4:6, FX:6 }, LONG = new Set(["S6", "M4", "FX", "LL", "M2", "MS1", "MS2"]);
   const HEAVY = 28;
   function armorOf(x){
     if (typeof x.armorWeight === "number" && isFinite(x.armorWeight)) return x.armorWeight;
@@ -3190,16 +3196,23 @@ const OWN_WEAPONS = {   // copy of the engine table (prototype v1.29) for standa
   MS1:{ name:"Missile 1",   wt:"light", bands:[[2,5],[6,6],[7,7]], dmg:1, strain:1, shots:1, missile:true },
   MS2:{ name:"Missile 2",   wt:"light", bands:[[2,5],[6,6],[7,7]], dmg:1, strain:2, shots:2, missile:true },
   AC:{ name:"30mm Cannon",  wt:"heavy", bands:[[1,2],[3,4],[5,6]], dmg:1, strain:2, pellets:[3,2,1] },
+  // Machine Gun and Flamer in one (Dao 2026-12-29, units/sim/weapon_value_24/handoff/HANDOFF.md): first shot gun, second flame; same shape as the game's table
+  CB:{ name:"Combo",        wt:"light", bands:[[1,1],[2,2],null], dmg:1, strain:2, shots:2, droneDraw:0, armOnly:true, vs:{ inf:{ dmg:2.5, dmgs:[1,4] }, Mule:{ shots:3 } } },
 };
-const OWN_WCOST = { SL:1, ML:2, BL:1, LL:3, M2:3, MG:1, SG:2, FL:1, MS1:1, MS2:2, AC:3 };
+const OWN_WCOST = { SL:1, ML:2, BL:1, LL:3, M2:3, MG:1, SG:2, FL:1, MS1:1, MS2:2, AC:3, CB:2 };
 // weapons the game's tables may not have yet (early look, Dao 2026-12-20): added from our own copy until rules/core.js has them
-const NEWW = ["MS1","MS2","AC"];
+const NEWW = ["MS1","MS2","AC","CB"];
 const G = (typeof globalThis !== "undefined" ? globalThis : root);
+// weapons Dao has not said yes to: left out of every list, also when the game's tables have them, unless the page sets window.CM_TRY_WEAPONS = ["CB"] (test copies: TRY=CB build_creator.py).
+// After Dao's yes: take the code out of HELD (Combo: 2026-12-29 06:57Z "Ship it, working as expected").
+const HELD = [], tried = k => !HELD.includes(k) || (G.CM_TRY_WEAPONS || []).includes(k);
 let INJ = null;   // tables handed over by the game (useRules) or window.CM_RULES
 function useRules(t){ INJ = t && typeof t === "object" ? t : null; }
 const TAB = k => (INJ && INJ[k]) || (G.CM_RULES && typeof G.CM_RULES === "object" && G.CM_RULES[k]) || null;
-const withNew = (t, own, memo) => { if (!t) return own; if (memo.t === t) return memo.v;
-  const miss = NEWW.filter(k => !(k in t)); memo.t = t; memo.v = miss.length ? Object.assign({}, t, Object.fromEntries(miss.map(k => [k, own[k]]))) : t; return memo.v; };
+const withNew = (t, own, memo) => { t = t || own; const held = HELD.filter(k => !tried(k)).join(); if (memo.t === t && memo.held === held) return memo.v;
+  const all = Object.assign({}, t); for (const k of NEWW) if (!(k in all)) all[k] = own[k];
+  for (const k of HELD) if (!tried(k)) delete all[k];
+  memo.t = t; memo.held = held; return memo.v = all; };
 const MW = {}, MC = {};
 const WEAPONS_ = () => withNew(TAB("WEAPONS"), OWN_WEAPONS, MW);
 const WCOST_ = () => withNew(TAB("WCOST"), OWN_WCOST, MC);
@@ -3216,11 +3229,11 @@ const RULES = {
   // energy discount (v0.21/v0.74): weapon draw above the suit's own generator costs half, rounded up
   //   -> discount = floor(max(0, draw - generator) / 2)
   mounts: { la:"light", ra:"light", back:"heavy", bk2:"light" },   // arms light, back heavy (takes light or heavy); bk2 = second back slot (dual adaptor)
-  armOnly: ["BL"],                                    // Blades: arms only (never on either back slot, Dao 2026-12-20)
+  armOnly: ["BL","CB"],                               // Blades and the Combo (Dao 2026-12-29): arms only (never on either back slot, Dao 2026-12-20)
   // Dual back adaptor (Dao 2026-12-20): 1 pt + each weapon; two LIGHT weapons on the back (back + bk2).
   // Dao 20:01Z: the 16+ pt rule is for stock suits only; custom builds may fit it at any points value.
   dualBack: { cost:1, cells:2 },   // the adaptor brings 2 battery cells for its point (Dao 2026-12-28; DUAL_BACK.bat in rules/core.js). Never written into `bat`: the game adds them itself
-  bladeBonus: 2, meleeBase: 2, plainAtk: 2,           // Melee 2 dmg, +2 per Blade (v1.17); +2 ATK without a working Blade (Dao 2026-12-27, MELEE_ATK in rules/core.js)
+  bladeBonus: 2, meleeBase: 2, plainAtk: 2,           // Melee 2 dmg, +2 per Blade (v1.17); +2 ATK without Blades, gone or turned off (Dao 2026-12-27, MELEE_ATK in rules/core.js)
   // ARMOR (Dao 2026-12-14): pick an armor weight (16-40 boxes, 4 per pt); it comes with a pre-distribution from the
   // formula (Lark = floor): sensor 1, pilot 4 always (the 4th box is free, Dao 2026-12-16); arms 2+; legs = arms or arms + 1 (Dao dropped the limb vs engine rule).
   // Up to 28 the steps are the starters' own (Lark, Talon, Picket/Howler/Gunslinger, Bulwark); the engine goes past 6
@@ -3240,7 +3253,7 @@ const MOUNTNAME = { la:"Left Arm", ra:"Right Arm", back:"Back", bk2:"Back 2" };
 // why a weapon can't go on a mount ("" = it can); one rule for clean, the picker and validate
 function mountWhy(d, m, code, W){ const w = W[code]; if (!w) return "unknown weapon";
   if (m === "bk2" && !d.dualBack) return "fit the dual back adaptor first";
-  if ((m === "back" || m === "bk2") && RULES.armOnly.includes(code)) return "Blades mount on arms only";
+  if ((m === "back" || m === "bk2") && RULES.armOnly.includes(code)) return `${code === "BL" ? "Blades mount" : w.name + " mounts"} on arms only`;
   if (RULES.mounts[m] === "light" && w.wt === "heavy") return "heavy weapon: back mount only";
   if (m === "back" && d.dualBack && w.wt === "heavy") return "the dual adaptor takes light weapons only";
   return ""; }
@@ -3415,7 +3428,7 @@ function stats(d){
   d = normalize(d); const W = WEAPONS_(), c = cost(d);
   const blades = ["la","ra"].filter(m => d.mounts[m] === "BL").length;
   const weapons = MOUNTS.filter(m => d.mounts[m]).map(m => { const w = W[d.mounts[m]];
-    return { mount:m, code:d.mounts[m], name:w.name, dmg:w.dmg, shots:w.pellets ? w.pellets[0] : (w.shots || 1), pellets:w.pellets || null, extra:w.extra || 0, draw:w.strain || 0, melee:!!w.melee, vs:w.vs || null,
+    return { mount:m, code:d.mounts[m], name:w.name, dmg:w.dmg, shots:w.pellets ? w.pellets[0] : (w.shots || 1), pellets:w.pellets || null, extra:w.extra || 0, ...(w.droneDraw !== undefined ? { droneDraw:w.droneDraw } : {}), draw:w.strain || 0, melee:!!w.melee, vs:w.vs || null,
              range:w.bands ? w.bands.map(b => b ? (b[0] === b[1] ? `${b[0]}` : `${b[0]}-${b[1]}`) : "-").join("/") : "melee" }; });
   return { walk:d.mp, run:Math.floor(d.mp*1.5), jump:d.jets ? d.mp : 0, climb:d.jets ? jetClimb(d.mp) : 1,
            battery:c.battery, gen:c.gen, draw:c.draw, melee:RULES.meleeBase + blades*RULES.bladeBonus,   // game rule (core meleeDamage): +2 per working Blade, one or two
@@ -3978,14 +3991,14 @@ York Zambesi Zealous Zebra Zephyr Zest `;
 // columns from this file, so the two can't drift apart. Source: units/sim/combined_strength/strength.js; copies: FOX HILL's src/. Refit after changes of rules or prices.
 (() => {
 const W=typeof window!=="undefined"?window:globalThis,model=()=>W.CMStrengthModel;
-const P={SL:1,ML:2,LL:3,M2:3,BL:1,MG:1,SG:2,FL:1,MS1:1,MS2:2,AC:3,S6:6,M4:6,FX:6,TG4:6,TG6:6,TG8:6},DR={SL:1,ML:2,LL:3,M2:3,SG:2,FL:2,MS1:1,MS2:2,AC:2,S6:6,M4:6,FX:6};
-const T={SL:"en",ML:"en",LL:"en",FX:"en",MG:"ba",SG:"ba",AC:"ba",FL:"ba",M4:"ba",TG4:"ba",TG6:"ba",TG8:"ba",MS1:"ms",MS2:"ms",M2:"ms",S6:"ms"},MULTI=["SG","AC","MS2","M2","S6","M4","FX"],CLOSE=["SL","MG","FL","SG","BL"];
+const P={CB:2,SL:1,ML:2,LL:3,M2:3,BL:1,MG:1,SG:2,FL:1,MS1:1,MS2:2,AC:3,S6:6,M4:6,FX:6,TG4:6,TG6:6,TG8:6},DR={CB:2,SL:1,ML:2,LL:3,M2:3,SG:2,FL:2,MS1:1,MS2:2,AC:2,S6:6,M4:6,FX:6};
+const T={CB:"ba",SL:"en",ML:"en",LL:"en",FX:"en",MG:"ba",SG:"ba",AC:"ba",FL:"ba",M4:"ba",TG4:"ba",TG6:"ba",TG8:"ba",MS1:"ms",MS2:"ms",M2:"ms",S6:"ms"},MULTI=["CB","SG","AC","MS2","M2","S6","M4","FX"],CLOSE=["CB","SL","MG","FL","SG","BL"];
 // they only count where the guns outdraw the generator: elsewhere they changed no result (units/sim/dual_back/cells)
 const sum=a=>a.reduce((x,y)=>x+y,0),kind=(c,n)=>c.tank?"T_"+n:c.pilotFront?"Mule":c.inf?"Infantry":c.drone||n==="Drones"?"Drones":null;
 function parts(c,n){const f={},k=kind(c,n);if(k){f["is_"+k]=1;return f}const CELLS=API.cells;
   const ws=Object.values(c.mounts).filter(Boolean),g=sum(ws.map(w=>P[w])),draw=sum(ws.map(w=>DR[w]||0)),gen=3+(c.gen||0),own=6+(c.bat||0),bat=own+(c.dualBack?CELLS:0),a=c.armorWeight/4-7,m=c.mp-4,j=c.jets?1:0,cnt=w=>ws.filter(x=>x===w).length;
   Object.assign(f,{one:1,"ln pts":Math.log(c.pts/16),armor:a,armor2:a*a,mp:m,mp2:m*m,jets:j,"jets*mp":j*m,"jets*armor":j*a,guns:g-5,guns2:(g-5)**2,"armor*guns":a*(g-5),over:Math.max(0,draw-gen),short:Math.max(0,draw-gen-bat/4),battery:own/3-2,"battery*over":(bat/3-2)*Math.min(1,Math.max(0,draw-gen)/3),spare:Math.max(0,gen-draw),noarm:["la","ra"].filter(x=>!c.mounts[x]).length});
-  for(const w of ["SL","ML","LL","M2","BL","MG","SG","FL","MS1","MS2","AC","S6","M4","FX"])f["n_"+w]=cnt(w);
+  for(const w of ["SL","ML","LL","M2","BL","MG","SG","FL","MS1","MS2","AC","S6","M4","FX"])f["n_"+w]=cnt(w);f.n_SG+=cnt("CB");   // the Combo (Dao 2026-12-29) counts as a Scattergun until the model is fitted with it (balance thread)
   const t=x=>sum(ws.filter(w=>T[w]===x).map(w=>P[w]));
   Object.assign(f,{"blade*mp":cnt("BL")*m,"blade*armor":cnt("BL")*a,"two blades":cnt("BL")>1?1:0,"close*mp":sum(ws.filter(w=>CLOSE.includes(w)&&w!=="BL").map(w=>P[w]))*m,"jets*en":j*t("en"),"jets*ms":j*t("ms"),"jets*ba":j*t("ba"),"jets*blade":j*cnt("BL"),"missile only":t("ms")===g?1:0,"ms*mp":t("ms")*m,"en*mp":t("en")*m});
   // weapon grades (FOX HILL), as shares of the guns: silver reaches farther, gold adds 1 damage a gun, platinum 1 ATK; Blades add damage to a hit
@@ -4101,7 +4114,7 @@ const API={uses,parts,skills,columns,slab,factor,one,squad,chance,foeFor,correct
   const level = (p, f) => track(f).steps[p.lv[f]], next = (p, f) => { const n = track(f).steps[p.lv[f] + 1]; return n ? { ...n, cost: n.pp - level(p, f).pp } : null; };
   function dress(p) { p.traits = TRACKS.map(t => t.steps[p.lv[t.id]].id).filter(Boolean); p.rank = level(p, "dice").id || "vet"; return p; }   // the portrait and grade follow the dice track
   function train(S, i, f) { const p = S.pilots[i], n = next(p, f); if (!n || n.cost > p.pts) return false; p.pts -= n.cost; p.spent += n.cost; p.lv[f]++; dress(p); return true; }
-  const GUNS = { energy: ["SL", "ML", "LL", "FX"], ballistic: ["MG", "SG", "AC", "FL", "M4"], missile: ["M2", "MS1", "MS2", "S6"] };      // which weapons a skill family is for
+  const GUNS = { energy: ["SL", "ML", "LL", "FX"], ballistic: ["MG", "SG", "AC", "FL", "CB", "M4"], missile: ["M2", "MS1", "MS2", "S6"] };      // which weapons a skill family is for
   // does this family do anything in this suit?
   function matters(f, d) { const c = MOUNTS.map(m => d.mounts[m]).filter(Boolean), has = (...l) => l.some(w => c.includes(w));
     return { ...Object.fromEntries(Object.entries(GUNS).map(([f, l]) => [f, has(...l)])), jump: d.jets, range: c.some(w => w !== "BL") }[f] !== false; }
@@ -4557,21 +4570,23 @@ globalThis.PAGE = (() => {
     word(x + w / 2, y + h / 2 + .9, s, t, 0xffffff, { al:.5, a:.22 }), word(x + w / 2, y + h / 2 - 1.1, s, t, 0, { al:.5, a:.8 }), word(x + w / 2, y + h / 2, s, t, 0x8b8e87, { al:.5 }); }
   function chosen(x, y, w, h, r = 5) { const at = []; for (let c = 0; c < 4; c++) for (let i = 0; i <= 4; i++) { const a = (c - 1 + i / 4) * Math.PI / 2; at.push((c < 2 ? x + w - r : x + r) + r * Math.cos(a), (c % 3 ? y + h - r : y + r) + r * Math.sin(a)); } stroke(at, 2, 0xdffaf2); }      // a bright line round a display or a plate, along its corners
   const edge = (x, y, w, h, c, a = 1) => { [x, y, w, h] = [x, y, w, h].map(Math.round); cells(x, y, w, 1, c, a, 0), cells(x, y + h - 1, w, 1, c, a, 0), cells(x, y + 1, 1, h - 2, c, a, 0), cells(x + w - 1, y + 1, 1, h - 2, c, a, 0); };      // a frame of them
-  const sign = (name, x, y, size, c = V, a = 1) => { x = Math.round(x), y = Math.round(y), size = Math.round(size); soft(x - size * .4, y - size * .4, size * .8, size * .8, 7, c, .16 * a), icon(name, x, y, size, c, a); for (let i = 0; i <= size; i++) { const l = x - size / 2 + i, t = y - size / 2 + i; box(l - .13, y - size / 2, .26, size, 0x020c0b, .8), box(x - size / 2, t - .13, size, .26, 0x020c0b, .8); } };      // a picture on a display
+  const sign = (name, x, y, size, c = V, a = 1) => { x = Math.round(x), y = Math.round(y), size = 2 * Math.round(size / 2); soft(x - size * .4, y - size * .4, size * .8, size * .8, 7, c, .16 * a), icon(name, x, y, size, c, a); for (let i = 0; i <= size; i++) { const l = x - size / 2 + i, t = y - size / 2 + i; box(l - .13, y - size / 2, .26, size, 0x020c0b, .8), box(x - size / 2, t - .13, size, .26, 0x020c0b, .8); } };      // a picture on a display
   const cells = (x, y, w, h, c, a = 1, glow = 5) => push("c", x, y, w, h, 1, c, a * alpha, glow);      // lit cells of a display: they lie on the grid of the page, a point each
 
   const capMid = (y, h) => y + h / 2 - (h < 38 ? 2.3 : 0);      // the middle of a key's flat top: on a low one it lies above the key's own middle
-  const PLATED = 2.2, cell = (c, r, cs = 1, rs = 1) => [32 / 3 + 53 * c, 116 + 36 * r, 53 * cs - 5, 36 * rs - 5];
-  const mod = (c, r, cs, rs) => { const [x, y, w, h] = cell(c, r, cs, rs); plate(x - PLATED, y - PLATED, w + 2 * PLATED, h + 2 * PLATED); };      // a module is a plate of its own
+  const PLATED = 2.2, base = (x, y, w, h) => plate(x - PLATED, y - PLATED, w + 2 * PLATED, h + 2 * PLATED);
+  // Eight columns. The garage takes nearly the whole width; FOX HILL keeps the 24 points at the sides that its flat pages have (Dao 2026-12-24 of BAY: "narrow that up too", "to match the dead space around the contents that the other sheets have").
+  const grid = (left, step) => { const cell = (c, r, cs = 1, rs = 1) => [left + step * c, 116 + 36 * r, step * cs - 5, 36 * rs - 5];
+    return { cell, mod:(...at) => base(...cell(...at)), go:(c, r, cs, ...rest) => go(cell(c, r, cs, 2), ...rest) }; };      // a module is a plate of its own
   // Keys with a display set in them, drawn at their sizes (tools/menu_metal.py). Where the glass is in one: [size, glass], in points; a lit key is down, and its glass with it.
   const SET = { assign:[101, 58, 9, 6, 83, 26], target:[101, 103, 11, 27, 79, 62], both:[101, 67, 11, 23, 79, 30], who:[101, 67, 11, 8, 79, 45], place:[207, 67, 11, 8, 185, 45], plan:[154, 42, 40, 6, 105, 23], accept:[154, 31, 9, 5, 136, 15], go4:[207, 67, 16.4, 12, 174.2, 38], go8:[419, 67, 16.4, 12, 386.2, 38] };
-  function setKey(kind, x, y, id, o = {}) {           // o as in key(). Gives the ink for its face and [x, y, w, h, middle, middle] of its glass
-    const [w, h, a, b, c, d] = SET[kind], big = kind.startsWith("go"), down = o.on && !big ? 2.8 : 0; if (id) spot(x, y, w, h, id, o.off || o.quiet ? "dead" : o.on ? "in" : undefined);
+  function setKey(kind, x, y, id, o = {}) {           // o as in key(); size: [w, h] of a "go" key of another size, whose glass grows with it. Gives the ink for its face and [x, y, w, h, middle, middle] of its glass
+    const [w0, h0, a, b, c0, d0] = SET[kind], [w, h] = o.size || [w0, h0], c = c0 + w - w0, d = d0 + h - h0, big = kind.startsWith("go"), down = o.on && !big ? 2.8 : 0; if (id) spot(x, y, w, h, id, o.off || o.quiet ? "dead" : o.on ? "in" : undefined);
     if (o.on && !big) soft(x, y, w, h, 9, 0xbff7ea, .35);
     push("m", `k_${kind}${big ? o.off ? "_off" : "" : o.on ? "_on" : ""}`, x, y + (big ? 2.4 : 0), w, h - (big ? 2.4 : 0), o.off && !big ? .6 : 1);
     const X = Math.ceil(x + a), Y = Math.ceil(y + b + down); cells(X, Y, Math.floor(x + a + c) - X, Math.floor(y + b + d + down) - Y, V, .075, 0);
     return [o.on ? 0xffffff : KEYTEXT, [x + a, y + b + down, c, d, x + a + c / 2, y + b + down + d / 2]]; }
-  const go = (c, r, cs, t, id, o = {}) => { const [x, y] = cell(c, r, cs, 2), [, [,, w,, m, l]] = setKey("go4", x, y, id, { off:!id });      // the lit key, two rows like FIRE; dark while it can't be pressed
+  const go = ([x, y, wide, high], t, id, o = {}) => { const [, [,, w,, m, l]] = setKey("go4", x, y, id, { off:!id, size:[wide, high] });      // the lit key, two rows like FIRE; dark while it can't be pressed
     if (o.under) vfd(m, l - 8, 15, t, { al:.5, c:o.c, room:w - 16 }), vfd(m, l + 9, 10, o.under, { al:.5, c:o.c, room:w - 16 }); else vfd(m, l, 23, t, { al:.5, c:o.c, a:id ? 1 : .5, room:w - 16 }); };
   // ---- flat
   const skin = { ground:K, ink:W, dim:D, box:[0x1e2123, .92], line:[W, .26] };
@@ -4596,7 +4611,7 @@ globalThis.PAGE = (() => {
     if (id && !o.off) spot(x, y, w, h, id);
     dim(o.off ? .3 : 1, () => { if (o.on) cut(x, y, w, h, skin.ink); else cut(x, y, w, h, ...skin.box);
       const c = o.on ? skin.ground : skin.ink, s = o.size || 19, all = width(t, s) + (ic ? 29 : 0), at = x + (w - all) / 2; if (ic) icon(ic, at + 10, y + h / 2, 20, c); word(at + (ic ? 29 : 0), y + h / 2, s, t, c); }); }
-  function corner(x, id, ic, metal) {                 // the keys in the upper corners
+  function corner(x, id, ic, metal) {                 // the keys in the upper corners, at 24 and 368 on every page (Dao 2026-12-29: "buttons don\u2019t line up quite right")
     if (metal === "bare") { spot(x, 66, 48, 48, id); return ic === "back" ? word(x + 24, 90, 38, "\u2039", 0xdfe1e4, { al:.5 }) : icon(ic, x + 24, 90, 24, 0xdfe1e4); }
     const c = metal ? key(x, 66, 48, 48, id) : (spot(x, 66, 48, 48, id), hexKey(x + 24, 90, 48, null, false, 1.5, .55));
     if (ic === "back") word(x + 24, 90, 38, "\u2039", c, { al:.5 }); else icon(ic, x + 24, 90, 24, c); }
@@ -4627,20 +4642,20 @@ globalThis.PAGE = (() => {
     return { map:q.map, seed:q.seed, luck:q.luck, A:q.roster.A, B:q.roster.B, names:[(q.pilots.A || []).map(p => String(p && (p.callsign || p.last) || "").toUpperCase()), (q.pilots.B || []).map((p, i) => String((q.calls || [])[i] || p && (p.callsign || p.last) || "").toUpperCase())], leaders:(q.commanders || []).map(n => n.toUpperCase()), art, mounts, parts:made, more:rest.slice(1, -1), east:[false, true], computer:[false, true], ...more }; }
 
   const page = (id, draw, more = {}) => { ops = [], spots = [], alpha = 1; flat(!!more.white); if (more.white) push("G", PAPER); const v = { page:id, ...more }; delete v.white; const extra = draw(); return { ...v, ...(extra || {}), ops, spots }; };
-  return { chosen, cell, capMid, mod, go, setKey, W, K, D, V, AMBER, RED, PAPER, INK, LABEL, KEYTEXT, skin, push, spot, width, box, frame, word, vfd, note, art, pic, icon, line, shape, soft, dim, cover, face, plate, win, key, name, cells, edge, sign, flat, cut, rim, hex, hexKey, bar, mid, corner, page, fit, battle, nearest, parts,
+  return { chosen, capMid, base, grid, ...grid(32 / 3, 53), setKey, W, K, D, V, AMBER, RED, PAPER, INK, LABEL, KEYTEXT, skin, push, spot, width, box, frame, word, vfd, note, art, pic, icon, line, shape, soft, dim, cover, face, plate, win, key, name, cells, edge, sign, flat, cut, rim, hex, hexKey, bar, mid, corner, page, fit, battle, nearest, parts,
     set wide(w) { wide = w; } };
 })();
 
 ;// Holdout on the phone: fifteen waves in three acts and then endless ones, with four pilots, four suits and a support unit. The rules are the web's (run.js); this is its screens after the approved designs:
 // MARKET, BAY and SLABS on painted metal, the others flat. What a tap does is in tap().
 globalThis.HOLDOUT = (() => {
-  const { W, K, D, V, AMBER, RED, LABEL, KEYTEXT, skin, push, spot, width, box, frame, word, vfd, note, art, pic, icon, line, shape, soft, dim, face, plate, win, key, name, cell, capMid, chosen, mod, setKey, go:lit, cells, edge, sign, cut, rim, hex, bar, mid, corner, page, fit, battle, nearest } = PAGE;
+  const { W, K, D, V, AMBER, RED, LABEL, KEYTEXT, skin, push, spot, width, box, frame, word, vfd, note, art, pic, icon, line, shape, soft, dim, face, plate, win, key, name, capMid, chosen, base, setKey, cells, edge, sign, cut, rim, hex, bar, mid, corner, page, fit, battle, nearest } = PAGE, { cell, mod, go:lit } = PAGE.grid(24, 49.625);
   const R = CMRun, P = CMPilots, B = UnitBuild, WP = CMRules.WEAPONS, copy = o => JSON.parse(JSON.stringify(o)), plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
   let S = { v:1, step:"start", run:null, rep:null, mode:"standard", best:0, wins:0, waves:R.CFG.waves.length };
   // what is open just now and not worth keeping: the pilot and suit shown, the mount whose weapons are listed, planned skills, a new name, the box in the hand
   let picked = null, who = 0, bay = 0, slot = null, shown = "sale", plan = null, said = null, naming = null, held = null, sure = false;
 
-  const CODE = { M2:"MS3", S6:"SWM", M4:"MTR", FX:"FOC" }, SYM = { S6:"\ue010", M4:"\ue011", FX:"\ue012", SL:"\ue001", ML:"\ue002", LL:"\ue003", M2:"\ue004", BL:"\ue005", MG:"\ue006", SG:"\ue007", FL:"\ue008", MS1:"\ue00d", MS2:"\ue00e", AC:"\ue00f" };
+  const CODE = { M2:"MS3", S6:"SWM", M4:"MTR", FX:"FOC" }, SYM = { CB:"\ue013", S6:"\ue010", M4:"\ue011", FX:"\ue012", SL:"\ue001", ML:"\ue002", LL:"\ue003", M2:"\ue004", BL:"\ue005", MG:"\ue006", SG:"\ue007", FL:"\ue008", MS1:"\ue00d", MS2:"\ue00e", AC:"\ue00f" };
   const code = x => { const c = R.code(x); return CODE[c] || c; }, sym = x => SYM[R.code(x)] || "", GR = [null, "SLVR", "GOLD", "PLAT"], GRC = [0, 0xdfe6ea, 0xffc940, 0x8fe4ff];
   const PLACE = { la:"LA", back:"LB", bk2:"RB", ra:"RA" }, LONG = { la:"LEFT ARM", back:"LEFT BACK", bk2:"RIGHT BACK", ra:"RIGHT ARM" }, call = p => p.callsign || p.last;
   const MAPICON = { skirmish:"hills", city:"city", desert:"desert", steppe:"steppe", crossing:"cross" }, ORDER = CMPilots.LIST.map(f => f.id);
@@ -4649,19 +4664,21 @@ globalThis.HOLDOUT = (() => {
 
   // ---- parts of several sheets
   const TABS = [["store", "crate", "MARKET"], ["bay", "wrench", "BAY"], ["suits", "suit", "SLABS"], ["pilots", "one", "PILOTS"], ["mission", "map", "MISSION"]];
+  // Tabs and READY have one place and one size on every page (Dao 2026-12-29: "buttons don\u2019t line up quite right, larger buttons and spacing on military realism panel?").
   function tabs(on, look) {                           // look: flat, metal, bare (the market has them painted in)
+    if (look === "metal") base(24, 799, 392, 60);
     TABS.forEach(([id, ic, t], i) => { const x = 24 + 79.2 * i, lit = id === on, n = spare[id] ? spare[id](S.run) : 0; let c = W;
       if (look === "flat") { spot(x, 799, 75.2, 60, "go " + id), cut(x, 799, 75.2, 60, ...(lit ? [W] : skin.box)); c = lit ? K : W; }
-      else if (look === "metal") { const [X, Y, w2, h2] = cell(1.6 * i, 19, 1.6, 2); if (!i) mod(0, 19, 8, 2); c = key(X, Y, w2, h2, "go " + id, { on:lit }), icon(ic, X + w2 / 2, Y + 24, 25, c), word(X + w2 / 2, Y + 48, 13, t, c, { al:.5 }); if (n) { const w = width(n, 13) + 8, l = X + w2 - 4 - w; win(l - 2, Y + 5, w + 1, 20), vfd(l + 2.5, Y + 15, 13, n); } return; }
+      else if (look === "metal") { c = key(x, 799, 75.2, 60, "go " + id, { on:lit }), icon(ic, x + 37.6, 820.5, 25, c), word(x + 37.6, 843.5, 13, t, c, { al:.5 }); if (n) { const w = width(n, 13) + 8, l = x + 71.2 - w; win(l - 2, 803, w + 1, 20), vfd(l + 2.5, 813, 13, n); } return; }
       else spot(x, 799, 75.2, 60, "go " + id), c = lit ? 0xffffff : 0xdfe1e4;
       icon(ic, x + 37.6, 820.5, 26, c), word(x + 37.6, 843.5, 13, t, c, { al:.5 });
       if (n) { const w = width(n, 13) + 8, l = x + 71.2 - w; if (look === "flat") cut(l - 6, 803, w, 18, lit ? K : W, 1, 4), word(l - 2, 812, 13, n, lit ? W : K); else box(l, 803, w, 18, 0x020a0a, .92), vfd(l + 4, 812, 13, n); } }); }
   function ready(look, t = "READY", small = `WAVE ${S.run.wave}`, id = "ready", y = 864, h = 62) {
     if (look === "flat") return bar(24, y, 392, h, id, "play", t, { on:true, size:25, small });
-    if (look === "metal") { const [x, Y, w, H] = cell(0, 21, 8, 2); mod(0, 21, 8, 2); const [, [dx,, dw,,, dy]] = setKey("go8", x, Y, id); sign("play", dx + 24, dy, 26), vfd(dx + 48, dy, 24, t); if (small) vfd(dx + dw - 14, dy, 17, small, { al:1, a:.72 }); return; }
-    spot(24, y, 392, h, id); if (look === "metal") box(26, y + 2, 388, h - 4, 0x020a0a), win(24, y, 392, h);
+    if (look === "metal") { const [, [,,,,, dy]] = (base(24, y, 392, h), setKey("go8", 24, y, id, { size:[392, h] })); sign("play", 59, dy, 28), vfd(90, dy, 25, t); if (small) vfd(390, dy, 17, small, { al:1, a:.72 }); return; }
+    spot(24, y, 392, h, id);
     sign("play", 59, y + h / 2, 30), vfd(90, y + h / 2, 25, t); if (small) vfd(396, y + h / 2 + 1, 17, small, { al:1, a:.72 }); }
-  const home = look => corner(look === true ? cell(0, 0)[0] : 24, "leave", "back", look);      // between waves: to the start page, where CONTINUE comes back to this one (Dao 2026-12-28: "Missing return to Home Screen / back button")
+  const home = look => corner(24, "leave", "back", look);      // between waves: to the start page, where CONTINUE comes back to this one (Dao 2026-12-28: "Missing return to Home Screen / back button")
   function wavebars(x, look) {
     if (look === "metal") win(x, 66, 68, 48);
     for (let i = 0; i < 5; i++) { const h = look === "flat" ? 14.2 + 4.9 * i : 11.4 + 3.9 * i, w = look === "flat" ? 11 : 7.2, l = look === "flat" ? x + 15 * i : x + 10 + 10.2 * i, y = look === "flat" ? 107 - h : 104 - h, n = (S.run.wave - 1) % R.CFG.act;      // the waves of this act
@@ -4731,9 +4748,9 @@ globalThis.HOLDOUT = (() => {
       else bar(24, 778, 392, 76, "new", "play", "NEW RUN", { on:true, size:27 }), bar(24, 860, 392, 58, "title", "home", "HOME"); }),
     first: () => page("h-first", () => { corner(24, "go start", "back"), corner(368, "burger", "menu"), word(88, 90, 27, "YOUR PILOTS");
       people(122, S.run.pilots, { pick:"who", on:who, badge:(p, i) => planned(i).pts }), training(210);
-      if (change()) word(24, 802, 14, said ? stepText(...said) : ""), word(24, 821, 14, "NOT ACCEPTED YET", D), bar(223, 778, 193, 64, "accept", "tick", "ACCEPT SKILLS", { on:true, size:19 });
-      else bar(24, 778, 193, 64, "redraw", "redo", "NEW PILOT"), bar(223, 778, 193, 64, "crew", "two", "NEW FOUR");
-      bar(24, 848, 392, 70, "go squad", "suit", "SLABS AND SUPPORT", { on:!change(), size:25 }); return { faces:faces(S.run.pilots) }; }),
+      if (change()) word(24, 818, 14, said ? stepText(...said) : ""), word(24, 837, 14, "NOT ACCEPTED YET", D), bar(223, 794, 193, 64, "accept", "tick", "ACCEPT SKILLS", { on:true, size:19 });
+      else bar(24, 794, 193, 64, "redraw", "redo", "NEW PILOT"), bar(223, 794, 193, 64, "crew", "two", "NEW FOUR");
+      bar(24, 864, 392, 62, "go squad", "suit", "SLABS AND SUPPORT", { on:!change(), size:25 }); return { faces:faces(S.run.pilots) }; }),
     pilots: () => page("h-pilots", () => { home(), word(88, 90, 27, "PILOTS"), wavebars(283, "flat"), corner(368, "burger", "menu");
       people(122, S.run.pilots, { pick:"who", on:who, badge:(p, i) => planned(i).pts, fresh:p => p.after }), training(201);
       const p = S.run.pilots[who];
@@ -4789,9 +4806,9 @@ globalThis.HOLDOUT = (() => {
       if (goesOn(s)) bar(24, 772, 392, 76, "endless", "play", "ENDLESS WAVES", { on:true, size:27 }), bar(24, 854, 193, 64, "new", "redo", "NEW RUN"), bar(223, 854, 193, 64, "title", "home", "HOME");
       else bar(24, 772, 392, 76, "new", "redo", "NEW RUN", { on:true, size:27 }), bar(24, 854, 392, 64, "title", "home", "HOME"); return { faces:faces(r.squad.map(u => u.p)) }; }, { white:won }); },
 
-    squad: () => page("h-squad", () => { push("B", "metal"), corner(cell(0, 0)[0], "go first", "back", true), corner(cell(7, 0)[0], "burger", "menu", true), name(cell(2, 0)[0], 68, 207, 44, "SLABS"); four(0, 8), helpers(16, 5); ready("metal", "START WAVE 1", "", "fight"); }, { sheet:"metal" }),
-    suits: () => page("h-suits", () => { push("B", "metal"), home(true), name(cell(2, 0)[0], 68, 128, 44, "SLABS", 25), wavebars(300, "metal"), corner(cell(7, 0)[0], "burger", "menu", true); four(0, 7), helpers(14, 5); tabs("suits", "metal"), ready("metal"); }, { sheet:"metal" }),
-    name: () => page("h-name", () => { push("B", "metal"), corner(cell(0, 0)[0], "unname", "back", true), corner(cell(7, 0)[0], "burger", "menu", true), name(cell(2, 0)[0], 68, 207, 44, "NAME");
+    squad: () => page("h-squad", () => { push("B", "metal"), corner(24, "go first", "back", true), corner(368, "burger", "menu", true), name(cell(2, 0)[0], 68, 207, 44, "SLABS"); four(0, 8), helpers(16, 4.75), ready("metal", "START WAVE 1", "", "fight"); }, { sheet:"metal" }),
+    suits: () => page("h-suits", () => { push("B", "metal"), home(true), name(86, 68, 185, 44, "SLABS"), wavebars(284, "metal"), corner(368, "burger", "menu", true); four(0, 7), helpers(14, 5); tabs("suits", "metal"), ready("metal"); }, { sheet:"metal" }),
+    name: () => page("h-name", () => { push("B", "metal"), corner(24, "unname", "back", true), corner(368, "burger", "menu", true), name(cell(2, 0)[0], 68, 207, 44, "NAME");
       mod(0, 1, 8, 4), win(...cell(0, 1, 8, 4)); const bad = nameBad();
       vfd(220, 178, 15, `NEW NAME FOR ${S.run.suits[naming.i].def.name}`, { al:.5, room:350 }); const s = fit(naming.t || " ", 42, 320), w = width(naming.t, s); vfd(216, 223, s, naming.t, { al:.5 }), cells(220 + w / 2, 205, 3, 38, V);
       vfd(220, 270, 15, bad || "SAME SLAB, NEW NAME", { al:.5, c:bad ? AMBER : V });
@@ -4824,7 +4841,7 @@ globalThis.HOLDOUT = (() => {
   // the best grade first, in it the dearer weapon; a part from the East has no grade
   const order = l => l.sort((a, b) => R.grade(b) - R.grade(a) || R.price(b) - R.price(a) || (a < b ? -1 : 1)), spares = s => order([...new Set(s.rack)]).map(x => [x, s.rack.filter(y => y === x).length]);
   function goods(x, l, t) {                           // a weapon in its case: name on tape, what it does, and its grade
-    const c = R.code(x), g = R.grade(x), U = CM_GRADE.make(WP[c], g), hits = U.pellets ? U.pellets[0] : U.shots || 1, reach = U.bands ? U.bands.filter(Boolean) : null, own = "case_" + c + "_E"; art(R.east(x) ? own : "case_" + c, l, t, 194, 86), art("mk_" + code(x), l + 85, t + 9, ...mkSize(code(x)));
+    const c = R.code(x), g = R.grade(x), U = CM_GRADE.make(WP[c], g), hits = U.pellets ? U.pellets[0] : U.shots || 1, reach = U.bands ? U.bands.filter(Boolean) : null, pic = c === "CB" ? "FL" : c, own = "case_" + pic + "_E"; art(R.east(x) ? own : "case_" + pic, l, t, 194, 86); if (c === "CB") shape(0xe3d08a, 1, l + 88, t + 13, l + 124, t + 11, l + 126, t + 33, l + 87, t + 35), word(l + 107, t + 23.5, 20, "CB", 0x17110a, { al:.5 }); else art("mk_" + code(x), l + 85, t + 9, ...mkSize(code(x)));
     word(l + 89, t + 49, 11.5, c === "BL" ? ["2+2", "3+2", "4+2", "4+2"][g] + " DMG" : `${hits > 1 ? hits + "\u00d7" : ""}${U.dmg}${U.mortar ? "+" + U.mortar : ""} DMG`, 0xe9e7e0), word(l + 89, t + 66, 11.5, `RANGE ${reach ? `${reach[0][0]}-${reach.at(-1)[1]}` : 1}`, 0xe9e7e0);
     if (R.east(x)) return frame(l + 150, t + 13, 34, 19, 1.5, 0xe8e9ea, .85), word(l + 167, t + 22.5, 12, "E", 0xe8e9ea, { al:.5 });
     const [a, b, n] = [[0x85878b, 0x85878b, "BASE"], [0xeef2f5, 0x9aa2a9, "SLVR"], [0xffe28a, 0xb98a2a, "GOLD"], [0xf2feff, 0x93cfdd, "PLAT"]][g]; if (g === 3) soft(l + 148, t + 13, 36, 19, 7, 0x96f0ff, .5); push("t", l + 148, t + 13, 36, 19, a, 1, b, 1), box(l + 148, t + 13, 36, 1, 0xffffff, .6), word(l + 166, t + 22.5, 11, n, 0x14181c, { al:.5 }); }
@@ -4834,8 +4851,8 @@ globalThis.HOLDOUT = (() => {
 
   function four(r, rs) {                              // the four suits: name, weapons, pilot, a module each
     S.run.suits.forEach((s, i) => { const c = 4 * (i % 2), R0 = r + rs * (i >> 1), [x, t, w] = cell(c, R0, 4, 1), b = cell(c, R0 + 1, 4, rs - 2), e = cell(c, R0 + rs - 1, 4, 1), d = s.def; mod(c, R0, 4, rs), win(x, t, w, 31), win(...b), win(...e);
-      vfd(x + 12, t + 15.5, 16, d.name, { room:92 }); const n = Math.min(92, width(d.name, 16)); sign("pen", x + 26 + n, t + 15.5, 15), vfd(x + w - 12, t + 15.5, 16, `MP ${d.mp}`, { al:1 }), spot(x, t, w, 34, "name " + i);
-      const mid = b[1] + b[3] / 2; push("d", x + 9, mid - 38, 72, boxes(s), V, 0xffd23a, RED, 1); guns(s, x + 95, mid - 39, 26, "metal", true); spot(...b, "refit " + i);
+      vfd(x + 12, t + 15.5, 16, d.name, { room:86 }); const n = Math.min(86, width(d.name, 16)); sign("pen", x + 26 + n, t + 15.5, 15), vfd(x + w - 12, t + 15.5, 16, `MP ${d.mp}`, { al:1 }), spot(x, t, w, 34, "name " + i);
+      const mid = b[1] + b[3] / 2; push("d", x + 7, mid - 32, 60, boxes(s), V, 0xffd23a, RED, 1); guns(s, x + 81, mid - 39, 26, "metal", true); spot(...b, "refit " + i);
       vfd(x + w / 2, e[1] + 15.5, 14, call(S.run.pilots[i]), { al:.5, a:.75 }); }); }
   function helpers(r, rs) { mod(0, r, 8, rs); const q = cell(0, r, 2, rs), m = q[1] + q[3] / 2; win(...q), vfd(q[0] + q[2] / 2, m - 13, 14, "SUPPORT", { al:.5, a:.8 }), vfd(q[0] + q[2] / 2, m + 13, 15, { Drones:"DRONES", Mule:"MULES", Infantry:"INFANTRY" }[S.run.support], { al:.5, room:84 });
     [["Drones", "w_drone", "24 DRONES"], ["Mule", "w_mule", "3 MULES"], ["Infantry", "w_inf", "6 INFANTRY"]].forEach(([id, p, t], i) => { const [x, y, w, k] = cell(2 + 2 * i, r, 2, rs), on = S.run.support === id, c = key(x, y, w, k, "support " + id, { on }), W2 = w - 16, H = Math.min(k - 42, W2 * 1.3), Y = y + 9 + (k - 42 - H) / 2; win(x + 5, Y - 3, W2 + 6, H + 6), pic(p, x + 8, Y, W2, H, 1, 0, 1, W2 < H ? [(1 - W2 / H) / 2, 0, 1 - (1 - W2 / H) / 2, 1] : [0, (1 - H / W2) / 2, 1, 1 - (1 - H / W2) / 2]); word(x + w / 2, y + k - 20, 13.5, t, c, { al:.5 }); }); }
@@ -4843,12 +4860,12 @@ globalThis.HOLDOUT = (() => {
   function suitBay(list) { const s = S.run, u = s.suits[bay], d = u.def, U = B.RULES; return page("h-bay", () => {
     push("t", -1600, 0, 3640, 60, 0x141614, .95, 0x141614, .4), push("t", -1600, 60, 3640, 50, 0x141614, .4, 0x141614, 0);
     push("M", 328), push("t", -1600, 318, 3640, 10, 0, 0, 0, .5);
-    spot(0, 114, 440, 217, "hall", "hall"); home(true), name(cell(2, 0)[0], 68, 128, 44, "BAY", 25), wavebars(300, "metal"), corner(cell(7, 0)[0], "burger", "menu", true);
-    mod(0, 6, 8, 3); s.suits.forEach((x, i) => { const [X, Y, w, H] = cell(2 * i, 6, 2, 1), c = key(X, Y, w, H, "bay " + i, { on:i === bay }); word(X + w / 2, capMid(Y, H), 14, x.def.name, c, { al:.5, room:74 }); });
+    spot(0, 114, 440, 217, "hall", "hall"); home(true), name(86, 68, 185, 44, "BAY"), wavebars(284, "metal"), corner(368, "burger", "menu", true);
+    mod(0, 6, 8, 3); s.suits.forEach((x, i) => { const [X, Y, w, H] = cell(2 * i, 6, 2, 1), c = key(X, Y, w, H, "bay " + i, { on:i === bay }); word(X + w / 2, capMid(Y, H), 14, x.def.name, c, { al:.5, room:68 }); });
     R.MOUNTS.forEach((m, i) => { const [x, y, w, H] = cell(2 * i, 7, 2, 2), at = R.mounted(u, m), shut = R.lock(u, m), mx = x + w / 2, l0 = y + 43, open_ = list && !shut && slot === m; if (open_) soft(x, y, w, H, 10, 0xa0ffeb, .5); win(x, y, w, H, shut ? .7 : 1); dim(shut ? .5 : 1, () => vfd(mx, y + 18, 12.5, LONG[m], { al:.5, a:.8 }));
       if (shut) vfd(mx, l0, 15, "-", { al:.5, a:.5 }); else spot(x, y, w, H, "mount " + m);
       if (open_) chosen(x, y, w, H);
-      if (!shut) { if (!at) { const arm = m === "la" || m === "ra"; vfd(mx, l0, arm ? 15 : 18, arm ? "NO ARM" : "NONE", { al:.5, c:arm ? 0xff6a58 : V }); } else { const g = R.grade(at), z = g ? 16 : 18, t = `${sym(at)} ${code(at)}`, w = width(t, z), all = w + (g ? 5 + width(GR[g], 11.5) + 8 : 0) + (R.east(at) ? 19 : 0), l = mx - all / 2; vfd(l, l0, z, t); grade(l + w + 5, l0, g, "metal"); if (R.east(at)) east(l + all - 15, l0, "metal", V); } } });
+      if (!shut) { if (!at) { const arm = m === "la" || m === "ra"; vfd(mx, l0, arm ? 15 : 18, arm ? "NO ARM" : "NONE", { al:.5, c:arm ? 0xff6a58 : V }); } else { const g = R.grade(at), z = g ? 15 : 18, t = `${sym(at)} ${code(at)}`, w = width(t, z), all = w + (g ? 4 + width(GR[g], 11.5) + 8 : 0) + (R.east(at) ? 19 : 0), l = mx - all / 2; vfd(l, l0, z, t); grade(l + w + 4, l0, g, "metal"); if (R.east(at)) east(l + all - 15, l0, "metal", V); } } });
     alpha(u); const roll = list ? weapons(u) : upgrades(u); tabs("bay", "metal"), ready("metal"); return roll; }, { sheet:"metal", hall:{ look:nearest(u.def), parts:PAGE.parts(R.built(u), u.east, u.grades), high:328 } }); }
 
   const charge = d => B.RULES.baseBattery + 3 * d.upgrades.battery + (d.dualBack ? B.RULES.dualBack.cells || 0 : 0);      // battery cells; the dual back adaptor brings its own
@@ -4856,7 +4873,7 @@ globalThis.HOLDOUT = (() => {
   // all weapons at once: from a full battery, and from what the generator gives in a round. Solid: drawn; dim: left; yellow: the battery's last three; red: too much.
   function panel(D_, dmg, bat, gen, r) {
     mod(0, r, 8, 3); const [x, y, w, h] = cell(0, r, 8, 3), a = cell(2, r)[0], z = x + w - 12; win(x, y, w, h); vfd(x + 12, y + 16, 14, "ALPHA STRIKE"), vfd(220, y + 16, 14, `DRAWS ${D_}`, { al:.5 }), vfd(z, y + 16, 14, `${dmg} DMG`, { al:1 });
-    [["BATTERY " + bat, bat, true], ["POWER +" + gen, gen, false]].forEach(([t, cap, b], r) => { const l = y + 45 + 35 * r, n = Math.max(D_, cap, 6), w = Math.min(31, 207 / n), left = cap - D_; vfd(x + 12, l, 13, t, { room:90 });      // the lamps begin where the second column does
+    [["BATTERY " + bat, bat, true], ["POWER +" + gen, gen, false]].forEach(([t, cap, b], r) => { const l = y + 45 + 35 * r, n = Math.max(D_, cap, 6), w = Math.min(29, 183 / n), left = cap - D_; vfd(x + 12, l, 13, t, { room:84 });      // the lamps begin where the second column does
       for (let i = 0; i < n; i++) { const c = i >= cap ? RED : b && i >= cap - 3 ? AMBER : V, x = Math.round(a + w * i); if (i < D_) cells(x, l - 12, w - 4, 24, c); else if (i < cap) edge(x, l - 12, w - 4, 24, c, .45); }
       const bad = left < 0, low = b && !bad && left <= 3 && D_, c = bad ? RED : low ? 0xffd95a : V, two = !D_ ? ["NO DRAW", "EVERY ROUND"] : bad ? [`${-left} OVER`, `${-left} ENGINE DMG`] : [`${left} LEFT`, b ? low ? "LOW POWER" : "" : "EVERY ROUND"]; vfd(z, l - 8.3, 12.5, two[0], { al:1, c }), vfd(z, l + 8.3, 12.5, two[1], { al:1, c }); }); }
   function upgrades(u) { const s = S.run, d = u.def, was = s.draft ? s.draft.suits[bay] : null, U = B.RULES;
@@ -4865,18 +4882,18 @@ globalThis.HOLDOUT = (() => {
     [["armor", "ARMOR", old.armorWeight, d.armorWeight], ["speed", "SPEED", old.mp, d.mp], ["generator", "POWER", "+" + (U.baseGen + 2 * old.upgrades.generator), "+" + (U.baseGen + 2 * d.upgrades.generator)], ["battery", "BATTERY", charge(old), charge(d)]].forEach(([k, t, a, b], i) => {      // a column each: what it is, and its price under it
       const [x, y, w, h] = cell(2 * i, 12, 2, 2), m = x + w / 2; mod(2 * i, 12, 2, 4), win(x, y, w, h), vfd(m, y + 17, 12.5, t, { al:.5, a:.8 }); if (a !== b) vfd(m - 12, y + 45, 15, a, { al:1, a:.6 }), vfd(m, y + 44, 14, "\u203a", { al:.5, a:.6 }), vfd(m + 11, y + 44, 23, b); else vfd(m, y + 44, 23, b, { al:.5 }); buy(k, 2 * i, 14, 2, R.upgrade(s, bay, k)); });
     [["jump", "JUMP"], ["back2", "2X BACK"]].forEach(([k, t], i) => { const up = R.upgrade(s, bay, k), need = k === "jump" ? B.cost({ ...d, jets:true, belly:null }).jets : U.dualBack.cost, paid = u.paid[k], can = paid >= need, on = u.on[k] && can, c = can ? V : AMBER, [x, y, w, h] = cell(4 * i, 16, 2, 2), m = x + w / 2; mod(4 * i, 16, 4, 2);
-      const [kc, [,,,, dx, dy]] = setKey("both", x, y, "flip " + k, { on, quiet:!can }), jump = k === "jump"; word(m, y + (on ? 15 : 12.5), 12.5, t, kc, { al:.5 }), vfd(dx - (jump ? 18 : 0), dy, 16, on ? "ON" : "OFF", { al:.5, c });
+      const [kc, [,,,, dx, dy]] = setKey("both", x, y, "flip " + k, { on, quiet:!can, size:[w, h] }), jump = k === "jump"; word(m, y + (on ? 15 : 12.5), 12.5, t, kc, { al:.5 }), vfd(dx - (jump ? 18 : 0), dy, 16, on ? "ON" : "OFF", { al:.5, c });
       if (jump) for (let n = 0; n < need; n++) { const l = Math.round(dx + 4 + 11 * n), q = Math.round(dy - 5); n < paid ? cells(l, q, 8, 10, c) : edge(l, q, 8, 10, c, .7); } buy(k, 4 * i + 2, 16, 2, up); });
     const [x, y, w, h] = cell(0, 18, 5, 1), l = y + h / 2; mod(0, 18, 8, 1), win(x, y, w, h), vfd(x + 12, l, 15, "UPGRADE POINTS"); const q = width(s.up, 20); vfd(x + w - 12, l, 20, s.up, { al:1 }); const wait = R.waiting(s) > 0; if (wait) vfd(x + w - 20 - q, l + 1, 16, s.draft.up, { al:1, a:.6 });
-    const t = cell(5, 18, 3, 1), mt = t[0] + t[2] / 2; const [, [,,,, , dy]] = setKey("accept", t[0], t[1], "take", { on:wait, quiet:!wait }); wait ? vfd(mt, dy, 15, "ACCEPT", { al:.5, c:RED }) : word(mt, dy, 15, "ACCEPT", 0x143230, { al:.5 }); }
+    const t = cell(5, 18, 3, 1), mt = t[0] + t[2] / 2; const [, [,,,, , dy]] = setKey("accept", t[0], t[1], "take", { on:wait, quiet:!wait, size:[t[2], t[3]] }); wait ? vfd(mt, dy, 15, "ACCEPT", { al:.5, c:RED }) : word(mt, dy, 15, "ACCEPT", 0x143230, { al:.5 }); }
   // the weapons for the open mount: what is on it, the spares in the market's order, then the free ones
   function choices(u) { const s = S.run, now = R.mounted(u, slot), l = now ? [[now, "FITTED"]] : [], fits = x => !R.fitWhy(s, bay, slot, x);
     for (const [x, n] of spares(s)) if (fits(x)) l.push([x, "SPARE", n]); for (const x of R.FREE) if (x !== now && fits(x)) l.push([x, "FREE"]); return l; }
   function weapons(u) { const l = choices(u), [x0, y, w0, h0] = cell(0, 12, 8, 6); mod(0, 12, 8, 6);
-    const list = rolls("fit " + bay + slot, x0, y, w0, h0, 72 * Math.ceil(l.length / 4) - 5, 26, () => l.forEach(([x, t, n], i) => { const at = x0 + 106 * (i % 4), r = y + 72 * Math.floor(i / 4), W2 = 101, lit = t === "FITTED", cx = at + W2 / 2; win(at, r, W2, 67); if (lit) soft(at + 3, r + 3, W2 - 6, 61, 6, V, .4), cells(at + 3, r + 3, W2 - 6, 61, V);
+    const list = rolls("fit " + bay + slot, x0, y, w0, h0, 72 * Math.ceil(l.length / 4) - 5, 26, () => l.forEach(([x, t, n], i) => { const [at,, W2] = cell(2 * (i % 4), 12, 2), r = y + 72 * Math.floor(i / 4), lit = t === "FITTED", cx = at + W2 / 2; win(at, r, W2, 67); if (lit) soft(at + 3, r + 3, W2 - 6, 61, 6, V, .4), cells(at + 3, r + 3, W2 - 6, 61, V);
       const T = lit ? (a, b, c, d, o) => vfd(a, b, c, d, { ...o, c:0x06211f }) : vfd, g = R.grade(x), e = R.east(x), w = width(code(x), 16), all = w + (g ? 6 + width(GR[g], 11.5) + 8 : 0) + (e ? 21 : 0);
       T(cx, r + 14, 17, sym(x), { al:.5 }), T(cx - all / 2, r + 33, 16, code(x), {}), grade(cx - all / 2 + w + 6, r + 33, g, "metal", lit), e && east(cx + all / 2 - 15, r + 33, "metal", lit ? 0x04211e : V), T(cx, r + 53, 12, n > 1 ? `${t} \u00d7${n}` : t, { al:.5, a:.8 }); spot(at, r, W2, 67, "fit " + x, "roll"); }));
-    const now = R.mounted(u, slot), a = cell(0, 18, 4, 1), b = cell(4, 18, 2, 1), c = cell(6, 18, 2, 1), m = a[1] + 15.5; mod(0, 18, 8, 1), win(...a), vfd(a[0] + 12, m, 13, LONG[slot]), vfd(a[0] + a[2] - 12, m, 12, "SWAPS ARE FREE", { al:1, a:.7, room:104 }), word(b[0] + b[2] / 2, capMid(b[1], b[3]), 14, "TAKE OFF", key(...b, "fit ", { off:!now }), { al:.5, a:now ? 1 : .5 }), word(c[0] + c[2] / 2, capMid(c[1], c[3]), 16, "DONE", key(...c, "done"), { al:.5 }); return list; }
+    const now = R.mounted(u, slot), a = cell(0, 18, 4, 1), b = cell(4, 18, 2, 1), c = cell(6, 18, 2, 1), m = a[1] + 15.5; mod(0, 18, 8, 1), win(...a), vfd(a[0] + 12, m, 13, LONG[slot]), vfd(a[0] + a[2] - 12, m, 12, "SWAPS ARE FREE", { al:1, a:.7, room:92 }), word(b[0] + b[2] / 2, capMid(b[1], b[3]), 14, "TAKE OFF", key(...b, "fit ", { off:!now }), { al:.5, a:now ? 1 : .5 }), word(c[0] + c[2] / 2, capMid(c[1], c[3]), 16, "DONE", key(...c, "done"), { al:.5 }); return list; }
 
   // ---- what happens
   const nameBad = () => { const t = naming.t.trim(); if (!t) return "TYPE A NAME"; const on = S.run.suits.some((s, i) => i !== naming.i && s.def.name.toUpperCase() === t.toUpperCase()); if (on) return "ANOTHER SLAB HAS THIS NAME"; if (Object.keys(CMRules.CLASSES).some(n => n.toUpperCase() === t.toUpperCase() && !S.run.suits.some(s => s.def.name === n))) return "THE GAME HAS A SLAB OF THIS NAME"; return ""; };
@@ -4945,7 +4962,7 @@ globalThis.GARAGE = (() => {
     const one = (c, i, t, d) => { const [x, Y, w, h] = cell(c, y, 2, 2), k = key(...cell(c, y, 2, 2), d, { off:!d }); dim(d ? 1 : .45, () => { icon(i, x + w / 2, Y + 24, 24, k), word(x + w / 2, Y + 47, 13, t, k, { al:.5, room:w - 14 }); }); };
     mod(0, y, 2, 2), mod(2, y, 4, 2), mod(6, y, 2, 2), one(0, ic1, t1, id1), one(6, ic2, t2, id2), lit(2, y, 4, text, id, o); }
   const steps = (c, r, id, less, more, cs = 1, rs = 2) => [[c, "-", -1, less], [c + cs, "+", 1, more]].forEach(([q, t, d, ok]) => { const [x, y, w, h] = cell(q, r, cs, rs), k = key(x, y, w, h, `${id} ${d}`, { off:!ok }); word(x + w / 2, y + h / 2, 22, t, k, { al:.5, a:ok ? 1 : .45 }); });
-  const top = (t, back) => { push("B", "metal"), corner(cell(0, 0)[0], back, "back", true), corner(cell(7, 0)[0], "burger", "menu", true), name(cell(2, 0)[0], 68, 207, 44, t); };
+  const top = (t, back) => { push("B", "metal"), corner(24, back, "back", true), corner(368, "burger", "menu", true), name(cell(2, 0)[0], 68, 207, 44, t); };
   const step2 = (x, y, w, id, less, more, h = 36) => { const k = (w - 2) / 2, a = key(x, y, k, h, id + " -1", { off:!less }), b = key(x + k + 2, y, k, h, id + " 1", { off:!more }); word(x + k / 2, y + h / 2, 17, "-", a, { al:.5, a:less ? 1 : .45 }), word(x + k * 1.5 + 2, y + h / 2, 17, "+", b, { al:.5, a:more ? 1 : .45 }); };
   function card(d, c, r, rs, id, on) {                // a saved suit: its name over its weapons
     const [x, y, w, h] = cell(c, r, 4, rs), a = cell(c, r, 4, 1), b = cell(c, r + 1, 4, rs - 1); if (on) soft(x, y, w, h, 14, 0xa0ffeb, .5); mod(c, r, 4, rs), win(...a), win(...b); if (on) chosen(x - 1.2, y - 1.2, w + 2.4, h + 2.4); spot(x, y, w, h, id);
@@ -4979,7 +4996,7 @@ globalThis.GARAGE = (() => {
   const V_ = {
     garage: () => page("b-garage", () => { const s = G.snapshot(), d = { ...s.def, ai }, c = s.cost, off = s.budget ? c.total - s.budget : 0, U = d.upgrades;
       push("t", -1600, 0, 3640, 60, 0x141614, .95, 0x141614, .4), push("t", -1600, 60, 3640, 50, 0x141614, .4, 0x141614, 0); push("M", 328), push("t", -1600, 318, 3640, 10, 0, 0, 0, .5);
-      spot(0, 114, 440, 156, "hall", "hall"), corner(cell(0, 0)[0], "title", "back", true), corner(cell(7, 0)[0], "burger", "menu", true);
+      spot(0, 114, 440, 156, "hall", "hall"), corner(24, "title", "back", true), corner(368, "burger", "menu", true);
       const lay = (c, r, cs, rs, f) => { const q = cell(c, r, cs, rs); f(...q, q[0] + q[2] / 2, q[1] + q[3] / 2); }, Y = 282;
       const [u, [,, uw,, um, ul]] = setKey("plan", cell(0, 0)[0], Y, "plan"); word(cell(0, 0)[0] + 21, ul, 14, "AI", u, { al:.5 }), ai ? vfd(um, ul, 15, ai.toUpperCase(), { al:.5, room:uw - 10 }) : (vfd(um, ul - 5.5, 10, "AUTO", { al:.5, a:.7 }), vfd(um, ul + 5, 12, role(d), { al:.5, room:uw - 10 })), icon("turn", 220, Y + 22, 40, 0xffffff, .8);
       ["west", "east"].forEach((t, i) => { const [x,, w] = cell(6 + i, 0), k = key(x, Y, w, 42, "style " + t, { on:d.style === t }); word(x + w / 2, Y + 21, 14, t, k, { al:.5 }); });
@@ -4989,8 +5006,8 @@ globalThis.GARAGE = (() => {
       lay(5, 6, 3, 1, (x, y) => { const [, [dx,, dw,,, dy]] = setKey("accept", x, y, "target"); vfd(dx + 9, dy, 12, "TARGET", { a:.8 }), vfd(dx + dw - 9, dy, 17, s.budget || "ANY", { al:1 }); });
       reach(d);
       const opt = Object.fromEntries(s.options[at].map(o => [o.code || "", o])); mod(0, 12, 8, 3);
-      ["SL", "ML", "LL", "BL", "MS1", "MS2", "M2", "FL", "MG", "SG", "AC", ""].forEach((w, i) => lay(2 * (i % 4), 12 + (i >> 2), 2, 1, (x, y, W2, h, mx, my) => { const o = opt[w], on = (d.mounts[at] || "") === w, ok = o && o.ok; if (ok) spot(x, y, W2, h, "fit " + w);
-        dim(ok ? 1 : .38, () => { win(x, y, W2, h); if (on) soft(x + 3, y + 3, W2 - 6, h - 6, 6, V, .4), cells(Math.round(x) + 3, y + 3, W2 - 6, h - 6, V); const T = on ? (a, b, c, t, e) => vfd(a, b, c, t, { ...e, c:0x06211f }) : vfd; if (!w) return T(mx, my, 14, "NONE", { al:.5 }); T(x + 13, my, 18, SYM(w), {}), T(mx - 4, my, 15, code(w), { al:.5 }), T(x + W2 - 13, my, 15, o ? o.cost : "", { al:1, a:.6 }); }); }));
+      ["SL", "ML", "LL", "BL", "MS1", "MS2", "M2", "AC", "MG", "FL", "CB", "SG", ""].forEach((w, i) => lay(w ? 1.6 * (i % 4) : 6.4, w ? 12 + (i >> 2) : 12, 1.6, w ? 1 : 3, (x, y, W2, h, mx, my) => { const o = opt[w], on = (d.mounts[at] || "") === w, ok = o && o.ok; if (ok) spot(x, y, W2, h, "fit " + w);
+        dim(ok ? 1 : .38, () => { win(x, y, W2, h); if (on) soft(x + 3, y + 3, W2 - 6, h - 6, 6, V, .4), cells(Math.round(x) + 3, y + 3, W2 - 6, h - 6, V); const T = on ? (a, b, c, t, e) => vfd(a, b, c, t, { ...e, c:0x06211f }) : vfd; if (!w) return T(mx, my, 14, "NONE", { al:.5 }); T(x + 8, my, 15, SYM(w), {}), T(mx + 2, my, 14, code(w), { al:.5 }), T(x + W2 - 7, my, 13, o ? o.cost : "", { al:1, a:.6 }); }); }));
       strike(c);
       const ws = Object.keys(RU.distro).map(Number), wi = ws.indexOf(d.armorWeight);
       [["ARMOR", d.armorWeight, "weight", wi > 0, wi < ws.length - 1], ["MOVE", d.mp, "mp", d.mp > 3, d.mp < 7], ["BATTERY", c.battery, "battery", U.battery > 0, U.battery < RU.upgrades.battery.max], ["POWER", "+" + c.gen, "generator", U.generator > 0, U.generator < RU.upgrades.generator.max]].forEach(([t, v, id, less, more], i) => lay(2 * i, 17, 2, 1, (x, y, w, h, m, my) => { mod(2 * i, 17, 2, 3);
@@ -5032,7 +5049,7 @@ globalThis.GARAGE = (() => {
     // of the custom match: blue or orange, standard, special or one's own
     pick: () => { const d = S.saved[sel], look = d ? nearest(d) : "Hoplite II"; return page("b-suit3", () => {
       push("t", -1600, 0, 3640, 60, 0x141614, .95, 0x141614, .4), push("t", -1600, 60, 3640, 50, 0x141614, .4, 0x141614, 0); push("M", 328), push("t", -1600, 318, 3640, 10, 0, 0, 0, .5), spot(0, 114, 440, 156, "hall", "hall");
-      corner(cell(0, 0)[0], "ready-made", "back", true), corner(cell(7, 0)[0], "burger", "menu", true);
+      corner(24, "ready-made", "back", true), corner(368, "burger", "menu", true);
       [["BLUE", 0x3f8cff], ["ORANGE", 0xff8a2b], ["STANDARD"], ["SPECIALTY"], ["MY SLABS"]].forEach(([t, dot], i) => { const [x,, w] = dot ? [84 + 137.5 * i, 0, 134.5] : [24 + 132 * (i - 2), 0, 128], on = i === 4 || i === pick.team, y = dot ? 90 : 303, c = key(x, y - (dot ? 24 : 21), w, dot ? 48 : 42, i < 2 ? "team " + i : i === 2 ? "ready-made" : i === 3 ? "ready-made special" : null, { on, quiet:i === 4 });      // as on the pages of the other two; the suit stands free between them
         if (dot) shape(dot, on ? 1 : .45, ...Array.from({ length:32 }, (_, k) => k % 2 ? y + 6 * Math.sin((k >> 1) * .3927) : x + 19 + 6 * Math.cos((k >> 1) * .3927))); word(dot ? x + 32 : x + w / 2, y, 15, t, c, { al:dot ? 0 : .5, room:dot ? 58 : w - 14 }); });
       leaves(19, cards(6, 6.5)); go3(21, "wrench", "GARAGE", "to garage", "TAKE SLAB", list().length && d ? "take" : null, "turn", "TURN", "turn"); }, { sheet:"metal", hall:{ look, parts:d && PAGE.parts(d), east:pick.team, high:328, by:pick.turn } }); } };
@@ -5170,14 +5187,14 @@ window.CMStrengthModel = {"base":2.772588722239781,"w":{"armor":0.04807,"armor*g
 // columns from this file, so the two can't drift apart. Source: units/sim/combined_strength/strength.js; copies: FOX HILL's src/. Refit after changes of rules or prices.
 (() => {
 const W=typeof window!=="undefined"?window:globalThis,model=()=>W.CMStrengthModel;
-const P={SL:1,ML:2,LL:3,M2:3,BL:1,MG:1,SG:2,FL:1,MS1:1,MS2:2,AC:3,S6:6,M4:6,FX:6,TG4:6,TG6:6,TG8:6},DR={SL:1,ML:2,LL:3,M2:3,SG:2,FL:2,MS1:1,MS2:2,AC:2,S6:6,M4:6,FX:6};
-const T={SL:"en",ML:"en",LL:"en",FX:"en",MG:"ba",SG:"ba",AC:"ba",FL:"ba",M4:"ba",TG4:"ba",TG6:"ba",TG8:"ba",MS1:"ms",MS2:"ms",M2:"ms",S6:"ms"},MULTI=["SG","AC","MS2","M2","S6","M4","FX"],CLOSE=["SL","MG","FL","SG","BL"];
+const P={CB:2,SL:1,ML:2,LL:3,M2:3,BL:1,MG:1,SG:2,FL:1,MS1:1,MS2:2,AC:3,S6:6,M4:6,FX:6,TG4:6,TG6:6,TG8:6},DR={CB:2,SL:1,ML:2,LL:3,M2:3,SG:2,FL:2,MS1:1,MS2:2,AC:2,S6:6,M4:6,FX:6};
+const T={CB:"ba",SL:"en",ML:"en",LL:"en",FX:"en",MG:"ba",SG:"ba",AC:"ba",FL:"ba",M4:"ba",TG4:"ba",TG6:"ba",TG8:"ba",MS1:"ms",MS2:"ms",M2:"ms",S6:"ms"},MULTI=["CB","SG","AC","MS2","M2","S6","M4","FX"],CLOSE=["CB","SL","MG","FL","SG","BL"];
 // they only count where the guns outdraw the generator: elsewhere they changed no result (units/sim/dual_back/cells)
 const sum=a=>a.reduce((x,y)=>x+y,0),kind=(c,n)=>c.tank?"T_"+n:c.pilotFront?"Mule":c.inf?"Infantry":c.drone||n==="Drones"?"Drones":null;
 function parts(c,n){const f={},k=kind(c,n);if(k){f["is_"+k]=1;return f}const CELLS=API.cells;
   const ws=Object.values(c.mounts).filter(Boolean),g=sum(ws.map(w=>P[w])),draw=sum(ws.map(w=>DR[w]||0)),gen=3+(c.gen||0),own=6+(c.bat||0),bat=own+(c.dualBack?CELLS:0),a=c.armorWeight/4-7,m=c.mp-4,j=c.jets?1:0,cnt=w=>ws.filter(x=>x===w).length;
   Object.assign(f,{one:1,"ln pts":Math.log(c.pts/16),armor:a,armor2:a*a,mp:m,mp2:m*m,jets:j,"jets*mp":j*m,"jets*armor":j*a,guns:g-5,guns2:(g-5)**2,"armor*guns":a*(g-5),over:Math.max(0,draw-gen),short:Math.max(0,draw-gen-bat/4),battery:own/3-2,"battery*over":(bat/3-2)*Math.min(1,Math.max(0,draw-gen)/3),spare:Math.max(0,gen-draw),noarm:["la","ra"].filter(x=>!c.mounts[x]).length});
-  for(const w of ["SL","ML","LL","M2","BL","MG","SG","FL","MS1","MS2","AC","S6","M4","FX"])f["n_"+w]=cnt(w);
+  for(const w of ["SL","ML","LL","M2","BL","MG","SG","FL","MS1","MS2","AC","S6","M4","FX"])f["n_"+w]=cnt(w);f.n_SG+=cnt("CB");
   const t=x=>sum(ws.filter(w=>T[w]===x).map(w=>P[w]));
   Object.assign(f,{"blade*mp":cnt("BL")*m,"blade*armor":cnt("BL")*a,"two blades":cnt("BL")>1?1:0,"close*mp":sum(ws.filter(w=>CLOSE.includes(w)&&w!=="BL").map(w=>P[w]))*m,"jets*en":j*t("en"),"jets*ms":j*t("ms"),"jets*ba":j*t("ba"),"jets*blade":j*cnt("BL"),"missile only":t("ms")===g?1:0,"ms*mp":t("ms")*m,"en*mp":t("en")*m});
   // weapon grades (FOX HILL), as shares of the guns: silver reaches farther, gold adds 1 damage a gun, platinum 1 ATK; Blades add damage to a hit
@@ -5220,7 +5237,7 @@ globalThis.STRENGTH = (() => {
   const MORE = ["Falconer", "Bombard", "Archimedes", "Mule", "Defender", "Dreadnought", "Desolator"], STOCK = TIERS.flatMap(t => LINES.map(l => `${l} ${t}`));
   const steps = id => [`${id}-2`, `${id}-1`, "", `${id}+1`, `${id}+2`], FAM = [["dice", "GRADE", ["rookie", "", "ace", "legend"], ["ROOKIE", "VET", "ACE", "LEGEND"]], ["evasion", "EVASION"],      // by importance, as CMPilots.LIST (Dao 2026-12-28)
     ["precision", "PRECISION", ["precision-1", "", "precision+1"], ["-1", "-", "+1"]], ["range", "RANGE", ["", "short", "long"], ["-", "SHORT", "LONG"]], ["energy", "ENERGY"], ["ballistic", "BALLISTIC"], ["missile", "MISSILE"], ["melee", "MELEE"], ["jump", "JUMP"], ["sprint", "SPRINT"]].map(([id, name, ids, says]) => ({ id, name, ids:ids || steps(id), says:says || ["-2", "-1", "-", "+1", "+2"] }));
-  const price = t => CMPilots.TRAITS[t].pp, MOUNTS = [["la", "LEFT ARM"], ["back", "LEFT BACK"], ["bk2", "RIGHT BACK"], ["ra", "RIGHT ARM"]], GRADE = ["BASE", "SLVR", "GOLD", "PLAT"], GRC = [V, 0xdfe6ea, 0xffc940, 0x8fe4ff], GUNS = ["SL", "ML", "BL", "LL", "M2", "MG", "SG", "FL", "MS1", "MS2", "AC", ""], WEIGHTS = Object.keys(B.RULES.distro).map(Number);
+  const price = t => CMPilots.TRAITS[t].pp, MOUNTS = [["la", "LEFT ARM"], ["back", "LEFT BACK"], ["bk2", "RIGHT BACK"], ["ra", "RIGHT ARM"]], GRADE = ["BASE", "SLVR", "GOLD", "PLAT"], GRC = [V, 0xdfe6ea, 0xffc940, 0x8fe4ff], GUNS = ["SL", "ML", "LL", "BL", "MS1", "MS2", "M2", "AC", "MG", "FL", "CB", "SG", ""], WEIGHTS = Object.keys(B.RULES.distro).map(Number);
   const num = x => x < 100 ? x.toFixed(1) : String(Math.round(x)), pct = x => { const p = Math.round(x * 100); return (p < 0 ? "" : "+") + p + "%"; }, copy = o => JSON.parse(JSON.stringify(o));
   const start = () => ({ v:1, view:"stock", n:"Lark II", def:B.fromClass("Custom", C["Lark II"]), grades:{}, m:"la", t:{ dice:"ace", evasion:"evasion+1" } });
   let S = null;
@@ -5250,7 +5267,7 @@ globalThis.STRENGTH = (() => {
     const d = S.def, k = B.cost(d), W = CMRules.WEAPONS, now = d.mounts[S.m] || "", opt = Object.fromEntries(B.mountOptions(d, S.m).map(o => [o.code || "", o]));
     mod(0, 8, 8, 5); MOUNTS.forEach(([m, t], i) => at(2 * i, 8, 2, 2, (x, y, w, h, mx) => { const u = d.mounts[m], g = u && S.grades[m] || 0, shut = m === "bk2" && !d.dualBack, on = m === S.m; if (on) soft(x, y, w, h, 10, 0xa0ffeb, .5); win(x, y, w, h, shut ? .7 : 1); if (!shut) spot(x, y, w, h, "mount " + m);
       dim(shut ? .45 : 1, () => { vfd(mx, y + 18, 12, t, { al:.5, a:.8 }); if (!u) return vfd(mx, y + 44, 16, "-", { al:.5 }); const s = `${SYM(u)} ${code(u)}`, z = g ? 15 : 18, a = width(s, z), l = mx - (a + (g ? 6 + width(GRADE[g], 11.5) : 0)) / 2; vfd(l, y + 44, z, s); if (g) vfd(l + a + 6, y + 44, 11.5, GRADE[g], { c:GRC[g] }); }); if (on) chosen(x, y, w, h); }));
-    GUNS.forEach((u, i) => at(4 / 3 * (i % 6), 10 + 1.5 * Math.floor(i / 6), 4 / 3, 1.5, (x, y, w, h, m, my) => { const o = opt[u], on = now === u; if (o && o.ok) spot(x, y, w, h, "gun " + u);
+    GUNS.forEach((u, i) => at(u ? 1.15 * (i % 6) : 6.9, u ? 10 + 1.5 * Math.floor(i / 6) : 10, u ? 1.15 : 1.1, u ? 1.5 : 3, (x, y, w, h, m, my) => { const o = opt[u], on = now === u; if (o && o.ok) spot(x, y, w, h, "gun " + u);
       dim(o && o.ok ? 1 : .38, () => { win(x, y, w, h); if (on) soft(x + 3, y + 3, w - 6, h - 6, 6, V, .4), cells(Math.round(x) + 3, Math.round(y) + 3, Math.round(w) - 6, Math.round(h) - 6, V); const T = (t, z, b) => vfd(m, b, z, t, { al:.5, c:on ? 0x06211f : V, room:w - 12 }); u ? (T(SYM(u), 17, y + 16), T(`${code(u)} ${o ? o.cost : ""}`, 12, y + 34)) : T("NONE", 12, my); }); }));
     mod(0, 13, 8, 1.5); GRADE.forEach((t, i) => at(2 * i, 13, 2, 1.5, (x, y, w, h, m, my) => { const on = !!now && i === (S.grades[S.m] || 0), c = key(x, y, w, h, "grade " + i, { on, off:!now }); word(m, my, 15, t, on && i ? GRC[i] : c, { al:.5, a:now ? 1 : .45 }); }));
     HOLDOUT.panel(k.draw, MOUNTS.reduce((a, [m]) => { const u = W[d.mounts[m]]; return !u || u.melee ? a : a + u.dmg * (u.pellets ? u.pellets[0] : u.shots || 1) + (S.grades[m] > 1 ? 1 : 0); }, 0), k.battery, k.gen, 14.5);
@@ -5267,7 +5284,7 @@ globalThis.STRENGTH = (() => {
         if (now) vfd(x + 240, my, 12, price(now), { al:1 }); no ? vfd(x + w - 11, my, 12, "NO USE", { al:1, a:.5 }) : eff == null || vfd(x + w - 11, my, 12, pct(eff), { al:1, a:now ? 1 : .5, c:now && eff < -.004 ? RED : V }); });
       [-1, 1].forEach((d, j) => at(6 + j, r, 1, 1.35, (x, y, w, h, m, my) => { const ok = !full && f.ids[k + d] !== undefined; word(m, my, 22, d < 0 ? "-" : "+", key(x, y, w, h, `skill ${f.id} ${d}`, { off:!ok }), { al:.5, a:ok ? 1 : .45 }); })); }); }
 
-  const view = () => page("s-" + S.view, () => { const c = cls(); push("B", "metal"), corner(cell(0, 0)[0], "title", "back", true), corner(cell(7, 0)[0], "burger", "menu", true), name(74, 68, 292, 44, "COMBINED STRENGTH", 25); readout(c);
+  const view = () => page("s-" + S.view, () => { const c = cls(); push("B", "metal"), corner(24, "title", "back", true), corner(368, "burger", "menu", true), name(74, 68, 292, 44, "COMBINED STRENGTH", 25); readout(c);
     mod(0, 6.5, 8, 1.5); [["stock", "STOCK"], ["build", "SLAB"], ["pilot", "PILOT"]].forEach(([id, t], i) => at(8 / 3 * i, 6.5, 8 / 3, 1.5, (x, y, w, h, m, my) => word(m, my, 17, t, key(x, y, w, h, "view " + id, { on:S.view === id }), { al:.5 })));
     ({ stock, build:slab, pilot })[S.view](c); }, { sheet:"metal" });
 
@@ -5320,6 +5337,9 @@ const WEAPONS = {
   MS1:{ name:"Missile 1", wt:"light", bands:[[2,5],[6,6],[7,7]], dmg:1, strain:1, shots:1, missile:true },
   MS2:{ name:"Missile 2", wt:"light", bands:[[2,5],[6,6],[7,7]], dmg:1, strain:2, shots:2, missile:true },
   AC:{ name:"30mm Cannon", wt:"heavy", bands:[[1,2],[3,4],[5,6]], dmg:1, strain:2, shots:3, pellets:[3,2,1] },
+  // Combo: Machine Gun and Flamer in one light mount (Dao 2026-12-29): always fires both (first shot gun, second flame); at drones only the gun, 0 energy (droneDraw).
+  // vs.inf.dmgs = damage of each shot; dmg there is the average, for the AI
+  CB:{ name:"Combo", wt:"light", bands:[[1,1],[2,2],null], dmg:1, strain:2, shots:2, parts:["gun", "flame", "flame"], fxs:["Machine Gun", "Flamer", "Flamer"], droneDraw:0, armOnly:true, vs:{ inf:{ dmg:2.5, dmgs:[1,4] }, Mule:{ shots:3 } } },
   FL:{ name:"Flamer", wt:"light", bands:[[1,1],[2,2],null], dmg:1, strain:2, flame:true, vs:{ inf:{ dmg:4 }, Mule:{ shots:2 } } },
 };
 // per-target weapon stats (v1.79): the Flamer's damage depends on what it hits; every other weapon is returned as is
@@ -5396,7 +5416,7 @@ const MAX_STRAIN = 6;
 const capOf = u => u.cap || MAX_STRAIN;
 // v0.78 (Dao): mount types and weapon weights. Arms are light mounts (light weapons only); the back is the heavy mount
 // (light or heavy). Large Laser and Missile 3 are heavy, everything else light. Blades are arm-only. Replaces the v0.59 cost rule.
-const WCOST = { SG:2, SL:1, ML:2, BL:1, LL:3, M2:3, MG:1, FL:1, MS1:1, MS2:2, AC:3 };
+const WCOST = { CB:2, SG:2, SL:1, ML:2, BL:1, LL:3, M2:3, MG:1, FL:1, MS1:1, MS2:2, AC:3 };
 // v2.96 (Dao 2026-12-20): dual back adaptor = a second back slot "bk2" (back arc). 1 pt plus each weapon; holds TWO LIGHT weapons
 // (back and bk2 both light, no Blades); stock suits need 16+ pts, custom builds any value (Dao 20:01Z). Unit defs: mounts.bk2.
 const DUAL_BACK = { pts:1, minPts:16, bat:2 };   // bat: it brings 2 battery cells for the same point (Dao 2026-12-28)
@@ -5404,7 +5424,7 @@ const batteryOf = C => MAX_STRAIN + (C.bat || 0) + (C.dualBack ? DUAL_BACK.bat :
 const MOUNT_TYPE = { la:"light", ra:"light", back:"heavy", bk2:"light" };
 for (const [n, C] of Object.entries(CLASSES)) for (const m of ["la","ra","back","bk2"]){ const W = WEAPONS[C.mounts[m]]; if (!W) continue;
   if (MOUNT_TYPE[m]==="light" && W.wt==="heavy") console.error(`${n}: ${W.name} is heavy and needs the heavy (back) mount`);
-  if ((m==="back" || m==="bk2") && W.melee) console.error(`${n}: Blades are arm-only`);
+  if ((m==="back" || m==="bk2") && (W.melee || W.armOnly)) console.error(`${n}: ${W.name} is arm-only`);
   if (m==="bk2" && WEAPONS[C.mounts.back]?.wt==="heavy") console.error(`${n}: the dual back adaptor holds two light weapons`);
   if (m==="bk2" && !C.custom && (C.pts ?? 99) < DUAL_BACK.minPts) console.error(`${n}: the dual back adaptor needs a 16+ pt suit`); }
 // hit location table: index by 2d6 total, columns Front / Rear / Left / Right ("torso" = 1d6: 1-4 engine, 5-6 pilot)
@@ -5432,7 +5452,7 @@ const LIMBS = ["la","ra","ll","rl"];
 const OPP = { la:"ra", ra:"la", ll:"rl", rl:"ll" }, DOWN = { la:"ll", ra:"rl", ll:"la", rl:"ra" };
 for (const [n, C] of Object.entries(CLASSES)) for (const m of ["la","ra","back","bk2"]){ const W = WEAPONS[C.mounts[m]]; if (!W) continue;
   if (MOUNT_TYPE[m]==="light" && W.wt==="heavy") console.error(`${n}: ${W.name} is heavy and needs the heavy (back) mount`);
-  if ((m==="back" || m==="bk2") && W.melee) console.error(`${n}: Blades are arm-only`);
+  if ((m==="back" || m==="bk2") && (W.melee || W.armOnly)) console.error(`${n}: ${W.name} is arm-only`);
   if (m==="bk2" && WEAPONS[C.mounts.back]?.wt==="heavy") console.error(`${n}: the dual back adaptor holds two light weapons`);
   if (m==="bk2" && !C.custom && (C.pts ?? 99) < DUAL_BACK.minPts) console.error(`${n}: the dual back adaptor needs a 16+ pt suit`); }
 
@@ -5471,7 +5491,7 @@ function actionMod(u){ return u.act==="hold" ? (u.inf ? 0 : -1) : u.act==="jump"
 const PILOT = { eye:null, tracks:false };
 const PILOT_RANKS = { rookie:"Rookie", vet:"Veteran", ace:"Ace", legend:"Legend" };
 const PILOT_DICE = { ace:1, legend:2, rookie:-1 };               // extra dice rolled: + keeps the best two, - keeps the worst two
-const PILOT_WT = { SL:"energy", ML:"energy", LL:"energy", MG:"ballistic", SG:"ballistic", AC:"ballistic", FL:"ballistic", MS1:"missile", MS2:"missile", M2:"missile", S6:"missile", M4:"ballistic", FX:"energy", TG4:"ballistic", TG6:"ballistic", TG8:"ballistic" };   // Dao 2026-12-27: "Yes, use these types" for the special guns; 2026-12-28: "Tanks are ballistic", "For guns"
+const PILOT_WT = { CB:"ballistic", SL:"energy", ML:"energy", LL:"energy", MG:"ballistic", SG:"ballistic", AC:"ballistic", FL:"ballistic", MS1:"missile", MS2:"missile", M2:"missile", S6:"missile", M4:"ballistic", FX:"energy", TG4:"ballistic", TG6:"ballistic", TG8:"ballistic" };   // Dao 2026-12-27: "Yes, use these types" for the special guns; 2026-12-28: "Tanks are ballistic", "For guns"
 const PILOT_LEVELS = { energy:2, ballistic:2, missile:2, melee:2, evasion:2, jump:2, sprint:2, precision:1 };
 const NO_MODS = Object.freeze({ energy:0, ballistic:0, missile:0, melee:0, evasion:0, jump:0, sprint:0, precision:0, range:null, dice:0 });
 const pilotCache = new Map();
@@ -5652,7 +5672,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = CMRules;
 // Long guns = LL, M2, MS1, MS2. The 30mm is not one: its damage falls to 1 at long range, like the Scattergun.
 // shared/test_unit_role.cjs checks that all 18 stock suits come out with their hand-set roles.
 (function(root){
-  const PTS = { MG:1, FL:1, BL:1, SL:1, ML:2, SG:2, LL:3, M2:3, MS1:1, MS2:2, AC:3, S6:6, M4:6, FX:6 }, LONG = new Set(["S6", "M4", "FX", "LL", "M2", "MS1", "MS2"]);
+  const PTS = { CB:2, MG:1, FL:1, BL:1, SL:1, ML:2, SG:2, LL:3, M2:3, MS1:1, MS2:2, AC:3, S6:6, M4:6, FX:6 }, LONG = new Set(["S6", "M4", "FX", "LL", "M2", "MS1", "MS2"]);
   const HEAVY = 28;
   function armorOf(x){
     if (typeof x.armorWeight === "number" && isFinite(x.armorWeight)) return x.armorWeight;
@@ -5949,7 +5969,7 @@ function evasionOf(u){ return CMRules.evasionOf(u, legs(u)); }
 
 // ---- attacks
 // Only the Arena book supplies these traits. Resolve against the fitted mount.
-const betFamily={SL:"laser",ML:"laser",LL:"laser",ISL:"laser",M2:"missile",MS1:"missile",MS2:"missile",SG:"ballistic",MG:"ballistic",AC:"ballistic",FL:"ballistic",BL:"melee"};   // same groups as CMRules.PILOT_WT; Flamer = ballistic (Dao 2026-12-24)
+const betFamily={SL:"laser",ML:"laser",LL:"laser",ISL:"laser",M2:"missile",MS1:"missile",MS2:"missile",SG:"ballistic",MG:"ballistic",AC:"ballistic",FL:"ballistic",CB:"ballistic",BL:"melee"};   // same groups as CMRules.PILOT_WT; Flamer = ballistic (Dao 2026-12-24)
 // Dao 2026-12-27 ("Use the board game's dice"): rank is dice, not ATK: Green rolls the worst two of 3, Veteran 2, Ace the best two of 3
 // (u.pilot, CMRules.pilotRoll). Mood and weapon skill are +/-1 ATK each and count before the stop at 12, like every other modifier.
 function pilotAttack(u,weapon,t,parts){
@@ -5968,6 +5988,7 @@ const attackRoll = u => CMRules.pilotRoll(u, d6);
 function weaponState(u, m, t, mem){
   const W = WFOR(WEAPONS[u.mounts[m]], t), hp = mem ? mem.hp : u.hp, d = dist(u, t);
   if (!W) return null;
+  if (W.armOnly && (m === "back" || m === "bk2")) return { W, ok:false, why:"arms only" };   // the Combo (Dao 2026-12-29)
   if (!u.inf && (m === "la" || m === "ra") && hp[m] === 0) return { W, ok:false, why:"arm destroyed" };
   if (W.melee){ const ms = meleeState(u, t); return ms.ok ? { W, ok:true, band:0, tn:ms.tn, parts:ms.parts, melee:true } : { W, ok:false, why:ms.why }; }
   if (W.ammo && (u.ammo[m] ?? 0) <= 0) return { W, ok:false, why:"out of ammo" };
@@ -6034,15 +6055,16 @@ function fire(u, tgt, mounts){
       const tn = CMRules.shotTn(ws.W, ws.tn, s), far = tn > ws.tn;   // Scattergun (Dao 2026-12-23): pellet 1 at full ATK, the others at -1
       const r = attackRoll(u), hit = hits(r, tn);
       if (G.bet && hit && tgt.team === "A" && tn < 10) G.bet.blueHitUnder10 = true;
-      const line = `${label(u, mem)} ${ws.W.name}${shots > 1 ? ` ${ws.W.pellets ? "pellet" : ws.W.flame ? "burst" : "missile"} ${s+1}` : ""} vs ${label(tgt)}: ${atkDef(r, tn, far ? [...ws.parts, ["pellets after the first", 1]] : ws.parts)}`;
-      emit({ type: ws.W.shots && !ws.W.pellets && !ws.W.flame ? "missile" : "fire", from:u.id, to:tgt.id, ...(G.bet?{def:tn}:{}), weapon:u.mounts[m], wname:ws.W.name, mount:m, hit, pellet: ws.W.pellets ? s : undefined, mem: mem ? mem.n : null });
+      const dmg = ws.W.dmgs ? ws.W.dmgs[s] : ws.W.dmg, part = ws.W.droneDraw === 0 ? (s ? "FL" : "MG") : null;   // Combo (CB, Dao 2026-12-29): the first shot is the gun, the rest flame; it is shown and heard as those two weapons
+      const line = `${label(u, mem)} ${ws.W.name}${shots > 1 ? ` ${part ? (s ? "flame" : "gun") : ws.W.pellets ? "pellet" + ` ${s+1}` : ws.W.flame ? `burst ${s+1}` : `missile ${s+1}`}` : ""} vs ${label(tgt)}: ${atkDef(r, tn, far ? [...ws.parts, ["pellets after the first", 1]] : ws.parts)}`;
+      emit({ type: ws.W.shots && !ws.W.pellets && !ws.W.flame && !part ? "missile" : "fire", from:u.id, to:tgt.id, ...(G.bet?{def:tn}:{}), weapon:part || u.mounts[m], wname:part ? WEAPONS[part].name : ws.W.name, ...(part ? { shot:s } : {}), mount:m, hit, pellet: ws.W.pellets ? s : undefined, mem: mem ? mem.n : null });
       const s0 = st(u.id); s0.shots++; if (hit) s0.hits++;
       if (!hit){ log(line + `<span class="miss">miss</span>`); continue; }
       const L = tgt.inf ? { loc:"pool", txt:"squad" } : locFor(side, tgt);
       if (!tgt.wreck && tgt.hp[L.loc] === 0){ log(line + `<span class="miss">hit ${tgt.max[L.loc] === 0 ? "where no" : "the already destroyed"} ${LOCNAME[L.loc].toLowerCase()}${tgt.max[L.loc] === 0 ? " is fitted" : ""} (${L.txt}): no effect</span>`); continue; }   /* QC2 L1: game wording for parts never fitted */
-      log(line + (tgt.inf ? `<span class="hit">hit</span> squad ${tgt.members[tgt.cur].n}: ${Math.min(ws.W.dmg, tgt.members[tgt.cur].hp.pool)} soldier${Math.min(ws.W.dmg, tgt.members[tgt.cur].hp.pool) > 1 ? "s" : ""} down`   /* Dao 2026-12-16: 1 soldier per damage point */
-      : `<span class="hit">hit</span> ${(side === "F" ? "front" : "rear") + ", "}${LOCNAME[L.loc]} for ${ws.W.dmg} (${L.txt})`));
-      damage(tgt, L.loc, ws.W.dmg);
+      log(line + (tgt.inf ? `<span class="hit">hit</span> squad ${tgt.members[tgt.cur].n}: ${Math.min(dmg, tgt.members[tgt.cur].hp.pool)} soldier${Math.min(dmg, tgt.members[tgt.cur].hp.pool) > 1 ? "s" : ""} down`   /* Dao 2026-12-16: 1 soldier per damage point */
+      : `<span class="hit">hit</span> ${(side === "F" ? "front" : "rear") + ", "}${LOCNAME[L.loc]} for ${dmg} (${L.txt})`));
+      damage(tgt, L.loc, dmg);
     }
   }
   G.curAtk = null; u.fired = mounts.length; u.firedMounts = mounts.slice(); u.left = 0; u.attacked = !!u.meleed || mounts.length > 1;
@@ -6254,7 +6276,7 @@ function droneDefense(u){
   for (const g of guns){
     const inR = foes().filter(d => ddReach(u, g.m, g.W, d)); if (!inR.length) continue;
     const k = Math.ceil(d6()/2), hitN = Math.min(k, inR.length);
-    if (!drawn.has(g.m)){ drawn.add(g.m); strain += g.W.strain || 0; } used.push(g.m);
+    if (!drawn.has(g.m)){ drawn.add(g.m); strain += g.W.droneDraw ?? (g.W.strain || 0); } used.push(g.m);
     for (const d of inR.slice(0, hitN)){ G.drones = G.drones.filter(x => x !== d); G.dStat[d.team].lost++; emit({ type:"droneShot", from:u.id, mount:g.m, wname:g.W.name, id:d.id, team:d.team, x:d.x, lane:d.lane }); }
     killed += hitN; st(u.id).droneKills = (st(u.id).droneKills || 0) + hitN;
     log(`${label(u, g.mem)} ${g.W.name}: drone defense, 1d3 = ${k}, <span class="hit">${hitN} drone${hitN === 1 ? "" : "s"} down</span>${inR.length - hitN > 0 ? ` (${inR.length - hitN} more in reach)` : ""}.`);
@@ -6447,7 +6469,7 @@ const LineAI = (() => {
     for (const g of guns){ const inR = pool.filter(p => !p.gone && ddReach(u, g.m, g.W, p.d)); if (!inR.length) continue;
       const n = inR.length, e = n >= 3 ? 2 : n === 2 ? 5/3 : 1, top = inR.slice(0, Math.min(n, 3));
       val += e * top.reduce((a, p) => a + p.v, 0) / top.length; inR.slice(0, Math.round(e)).forEach(p => p.gone = true);
-      if (!drawn.has(g.m)){ drawn.add(g.m); draw += g.W.strain || 0; } }
+      if (!drawn.has(g.m)){ drawn.add(g.m); draw += g.W.droneDraw ?? (g.W.strain || 0); } }
     if (!val || draw > charge) return null;
     return { val, t:null, mounts:[], melee:false, droneDef:true, draw };
   }
@@ -8523,7 +8545,7 @@ return { newGame, makeUnit, applyBettingUnit, laneOf, weaponsLeft, alive, legs, 
 globalThis.LASV = (() => {
   const { spot, page } = PAGE, L = LINE, BK = L.Book, plain = c => c === "ISL" ? "SL" : c, SYM = c => HOLDOUT.sym(plain(c)), code = c => HOLDOUT.code(plain(c));      // the infantry's Small Laser
   const INK = 0xfff3ea, DIM = 0xe9c9d3, GOLD = 0xffe2ad, PINK = 0xff4fa3, GLOW = 0xff1f8a, CY = 0x5ff2e4, DARK = 0x06252a, PAPER = 0x4a0f33, WHITE = 0xffffff, BLUE = 0x86c9ff, ORANGE = 0xffb27c, GOOD = 0x7ef7ea, BAD = 0xff9ac6;
-  const WC = { SL:0xb8ef7a, ML:0x5ee37a, LL:0xb89aff, M2:0x1fd3c6, MS2:0x74c9c6, MS1:0x9adfd4, SG:0xf5ab5c, BL:0xff6a5a, MG:0xe8c98a, AC:0xff8426, FL:0xff7a3a }, PLACE = { la:"LA", back:"LB", bk2:"RB", ra:"RA" }, LONG = { la:"Left arm", back:"Left back", bk2:"Right back", ra:"Right arm" };
+  const WC = { CB:0xffc04a, SL:0xb8ef7a, ML:0x5ee37a, LL:0xb89aff, M2:0x1fd3c6, MS2:0x74c9c6, MS1:0x9adfd4, SG:0xf5ab5c, BL:0xff6a5a, MG:0xe8c98a, AC:0xff8426, FL:0xff7a3a }, PLACE = { la:"LA", back:"LB", bk2:"RB", ra:"RA" }, LONG = { la:"Left arm", back:"Left back", bk2:"Right back", ra:"Right arm" };
   const LINES = ["Lark", "Yeoman", "Hoplite", "Arbalest", "Talon"], TIERS = ["I", "II", "III"], PARTS = { head:"Sensor", la:"Left arm", ra:"Right arm", ll:"Left leg", rl:"Right leg", eng:"Front", pil:"Rear" }, STAKES = [10, 25, 50, 100], INITIAL = 250, DEBT = 525, NIGHTS = 5, LEAST = 10;
   const cr = n => `${n} cr`, signed = n => (n > 0 ? "+" : n < 0 ? "\u2212" : "") + Math.abs(n), other = t => t === "A" ? "B" : "A", team = t => t === "A" ? BLUE : ORANGE, short = n => n.replace(/ I+$/, ""), seed5 = () => Math.floor(Math.random() * 36 ** 5), title = s => s.toLowerCase().replace(/(^|[\s.-])[a-z]/g, c => c.toUpperCase());
 

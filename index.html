@@ -1016,7 +1016,7 @@ select,input{font-family:LasVText,Inter,sans-serif;color:#fff;background:#1a0628
         <button class="btn hidden" id="betCashOut">CASH OUT DEBTS</button>
         <div class="betCardControls"><button class="btn hidden" id="betNextNight"></button><label>Format <select class="btn" id="betFormat"><option value="1">1v1 · Singles</option><option value="2">2v2 · Doubles</option></select></label><button class="btn" id="betSeason">Start season</button><button class="btn" id="betNewCard">New card</button><label>Replay card code <input id="betCodeInput" maxlength="5" autocomplete="off"></label><button class="btn" id="betLoadCode">Load</button></div><div id="betCodeError" role="alert"></div>
         <details><summary>Casino regulars · Records</summary><div id="betStandings"></div></details>
-        <p class="betFootnote">Arena game v4.51 · render 7dac948f · <span id="betRev"></span> · Fictional credits · Season starts at 250 cr. <span id="betTerms"></span> Loading a code starts a new card in the selected format.</p></div>
+        <p class="betFootnote">Arena game v4.53 · render 7dac948f · <span id="betRev"></span> · Fictional credits · Season starts at 250 cr. <span id="betTerms"></span> Loading a code starts a new card in the selected format.</p></div>
     </section>
     <section data-sheet="bettor" class="betSheet hidden"><div class="betPanel betBettor" id="betBettor"></div><div id="betDots" class="betDots"></div></section>
     <section data-sheet="pilots" class="betSheet hidden"><div class="betTwo" id="betPilots"></div></section>
@@ -18665,7 +18665,7 @@ return { mount, radio };
       if (k == 5u) { o = vec4(p * ink.rgb * pw.y, 0); return; }
       o = vec4(min(vec3(1), mix(p, vec3(dot(p, vec3(0.2126, 0.7152, 0.0722))), pw.x) * pw.y), 1) * cover; return;
     }
-    if (k == 7u) { float l = uv.y >= fold ? 1.0 : 0.0; vec4 c = textureGrad(menus, vec3((uv - vec2(0, l * fold)) / ms, l), ds / ms, dt / ms); o = vec4(c.rgb * ink.rgb, c.a) * cover; return; }
+    if (k == 7u) { if (fold <= 0.0) { o = vec4(0); return; } float l = uv.y >= fold ? 1.0 : 0.0; vec4 c = textureGrad(menus, vec3((uv - vec2(0, l * fold)) / ms, l), ds / ms, dt / ms); o = vec4(c.rgb * ink.rgb, c.a) * cover; return; }
     if (k == 2u) {      // four samples a pixel, each at twice the sharpness: small letters on a screen with one pixel per point would go gray otherwise
       float sum4 = 0.0;
       for (int i = 0; i < 4; i++) { vec2 at = uv + (float(i & 1) - 0.5) * 0.5 * ds + (float(i >> 1) - 0.5) * 0.5 * dt; sum4 += clamp((textureGrad(font, at / fs, ds * 0.5 / fs, dt * 0.5 / fs).r - 0.5) * 4.0 * spread * pw.x + 0.5 + pw.y * 2.0, 0.0, 1.0); }
@@ -18761,7 +18761,7 @@ return { mount, radio };
       faces.forEach((f, n) => { const i = all[n], [x, y, w, h] = f.to, l = +(y >= FOLD), t = picture(i, false); gl.useProgram(premul); gl.uniform1i(at(premul, "from"), 0); gl.uniform1f(at(premul, "gray"), f.file.startsWith("v-") ? 2 : 1);      /* The Las V's people (v-) have no background: as much as they shine, they cover */ gl.uniform4f(at(premul, "part"), f.from[0] / i.naturalWidth, f.from[1] / i.naturalHeight, w / i.naturalWidth, h / i.naturalHeight); full(premul, l, x, y - l * FOLD, w, h); gl.deleteTexture(t); });
       gl.bindTexture(gl.TEXTURE_2D_ARRAY, menus); gl.generateMipmap(gl.TEXTURE_2D_ARRAY); ui.changed = true;
     }
-    const LAYOUTS = ["desktop", "phone", "upright", "split"];      // the last one: a computer's two panels, one in each lower corner
+    const LAYOUTS = ["desktop", "phone", "upright", "split", "split-phone", "split-upright"];      // the last three: the metal panels of 2026-12-29, two in the lower corners on a computer and on a phone held sideways, one on a phone held upright
     const tubes = { list:null, layout:2, own:false, put() {      // over the sheet's sample faces, in its three colors
       const name = LAYOUTS[this.layout], s = sheet(name); if (!this.list || !s.t) return;
       if (this.own && this.list.some(f => !f)) { this.own = false; gl.deleteTexture(s.t); s.t = picture(s.image); }      // its own ones again
@@ -18781,7 +18781,7 @@ return { mount, radio };
       gl.viewport(0, 0, w, h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
       gl.useProgram(flat); gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, vbo); gl.bufferData(gl.ARRAY_BUFFER, c.bytes().subarray(p, p + count * 32), gl.STREAM_DRAW);
       gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, font); gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D_ARRAY, menus); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, s.t);
-      gl.uniform1i(at(flat, "sheet"), 0); gl.uniform1i(at(flat, "font"), 1); gl.uniform1i(at(flat, "menus"), 2); gl.uniform1f(at(flat, "spread"), spread); gl.uniform1f(at(flat, "fold"), FOLD); gl.uniform2f(at(flat, "sheetSize"), s.w || 1, s.h || 1); gl.uniform2f(at(flat, "screen"), w, h);
+      gl.uniform1i(at(flat, "sheet"), 0); gl.uniform1i(at(flat, "font"), 1); gl.uniform1i(at(flat, "menus"), 2); gl.uniform1f(at(flat, "spread"), spread); gl.uniform1f(at(flat, "fold"), menus ? FOLD : 0); gl.uniform2f(at(flat, "sheetSize"), s.w || 1, s.h || 1); gl.uniform2f(at(flat, "screen"), w, h);
       gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.drawArrays(gl.TRIANGLES, 0, count);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.useProgram(show); gl.uniform1i(at(show, "from"), 0); gl.bindTexture(gl.TEXTURE_2D, screen); gl.disable(gl.BLEND); gl.bindVertexArray(none); gl.viewport(0, 0, w, h); gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
@@ -18792,7 +18792,7 @@ return { mount, radio };
 
     const ui = {
       changed:true, core:c,
-      drawBattle(view) { paint(c.call("battleDraw", JSON.stringify(view), canvas.width, canvas.height), LAYOUTS[view.split ? 3 : view.layout || 0]); },
+      drawBattle(view) { paint(c.call("battleDraw", JSON.stringify(view), canvas.width, canvas.height), LAYOUTS[(view.split ? 3 : 0) + (view.layout || 0)]); },
       at:(x, y, reach = 0) => c.json("battleAt", x, y, reach), press:(x, y, reach = 0) => c.json("battlePress", x, y, reach), held:() => c.json("battleHeld"), release:() => c.call("battleRelease"),
       glow:(now, box) => c.call("battleGlow", now, box === "squad" ? 1 : box === "target" ? 2 : 0), log:open => c.call("battleLog", open ? 1 : 0), hits:() => c.json("battleHits"),
       panel:() => c.call("battlePanel"), full:() => c.call("battleFull"), settled:() => c.call("battleSettled"), raise:() => c.call("battleRaise"),
@@ -18842,7 +18842,7 @@ return { mount, radio };
     read() { try { return localStorage.getItem(KEPT) || ""; } catch (_) { return ""; } },
     write(kept, chapters) { try { const now = JSON.parse(this.read() || "{}"), mine = JSON.parse(kept); for (const c of chapters) now[c] = mine[c]; localStorage.setItem(KEPT, JSON.stringify(now)); } catch (_) {} },
   };
-  window.NativeUI = { open, load, store, layout, build, NUMBER, ACTS:["nothing", "start", "quick", "startOver", "leave", "again", "same", "changed", "fight", "continue"], PAGES:["none", "title", "custom", "suits", "settings", "end", "book"] };
+  window.NativeUI = { open, load, store, layout, build, NUMBER, ACTS:["nothing", "start", "quick", "startOver", "leave", "again", "same", "changed", "fight", "continue", "quit", "rulebook", "arena"], PAGES:["none", "title", "custom", "suits", "settings", "end", "book"] };
 })();
 
 </script>
@@ -23090,7 +23090,10 @@ function toNative(have){
   const S=have?JSON.parse(JSON.stringify(have)):{v:1};
   if(!night||night.version!==TICKET_RULES)return S;
   const own=S.mode==="season"?S.season:S.card;
-  if(own&&own.seed===night.seed&&own.index===night.index&&own.balance===night.balance&&!own.pending===!night.pending)return S;
+  // Theirs only when it is the same card with the same tickets: the same code can be loaded again, in the other format or with other tickets of the same price.
+  const slips=night.pending?lockedSlips(night.pending):undefined;
+  if(own&&(S.mode==="season")===!!season&&(!season||S.run?.seed===season.seed&&S.run.day===season.day&&!S.run.paid===!season.paid)&&own.seed===night.seed&&!own.doubles===!night.doubles&&own.index===night.index&&own.balance===night.balance
+    &&JSON.stringify(own.pending?.slips)===JSON.stringify(slips)&&JSON.stringify(own.records.map(r=>[r.winner,r.round,r.net]))===JSON.stringify(night.records.map(r=>[r.winner,r.round,r.net])))return S;
   const names=(b,t,cut)=>(b.doubles?[b[t+"1"],b[t+"2"]]:[b[t]]).map(n=>cut?n.replace(/ I+$/,""):n).join(" and ");
   const n={seed:night.seed,doubles:!!night.doubles,balance:night.balance,opening:night.opening,index:night.index,version:TICKET_RULES,
     records:night.records.map((r,i)=>{
@@ -23099,7 +23102,8 @@ function toNative(have){
         A:known?names(b,"A",true):"Blue",B:known?names(b,"B",true):"Orange",a:known?names(b,"A"):"Blue",b:known?names(b,"B"):"Orange"};
     })};
   if(night.topics)n.topics=night.topics;
-  if(night.pending)n.pending={i:night.index,slips:lockedSlips(night.pending)};
+  if(night.pending)n.pending={i:night.index,slips};
+  if(night.debtPaid)n.debtPaid=night.debtPaid,n.creditTopUp=night.creditTopUp||0;
   S.v=1;S.pairs=n.doubles;S.speech=speech;
   if(season){
     const was=S.run&&S.run.seed===season.seed?S.run:{bouts:0,won:0,best:0,nights:0};
@@ -23119,6 +23123,7 @@ function takeNative(S){
   season=run?{...(season?.seed===run.seed?season:{target:DEBT}),day:run.day,seed:run.seed,paid:!!run.paid,doubles:!!n.doubles}:null;
   night={doubles:!!n.doubles,version:TICKET_RULES,seed:n.seed,balance:n.balance,opening:n.opening,index:n.index,records:[]};
   if(n.topics)night.topics=n.topics;
+  if(n.debtPaid)night.debtPaid=n.debtPaid,night.creditTopUp=n.creditTopUp||0;
   if(S.speech&&Array.isArray(S.speech.recent))speech=S.speech;
   if(!same||!CARD.length)CARD=BOOK.castCard(BOOK.generate(night.seed,TICKET_RULES,night.doubles),season?.seed??night.seed,season?.day);
   night.records=n.records.map((r,i)=>known[i]||{status:r.receipts.length>1?"COMBINED":r.receipts[0]?.status||"PASS",net:r.net,

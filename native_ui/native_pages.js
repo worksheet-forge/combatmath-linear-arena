@@ -5538,11 +5538,12 @@ function pilotMp(u, act){ const m = pilotMods(u); return Math.max(0, u.mp + (act
 function pilotRun(u, mp){ return mp ? Math.max(mp, Math.floor(mp*1.5) + pilotMods(u).sprint) : 0; }
 // Which arm guns can shoot drones: not Blades, missiles, tank guns or the Flamer (Dao 2026-12-22)
 const antiDrone = W => !!W && !W.melee && !W.tankGun && !W.missile && !W.flame;
-// Long Master: short reaches 1 hex farther; medium = old medium + long, 1 hex farther; no long range
+// Long Master: short reaches 1 hex farther; medium = everything beyond it, up to 1 hex past the old reach; no long range. W comes with its grade in it (CM_GRADE.gun), so a bracket
+// may be missing: a silver Small Laser is 1-2 / none / 3
 const longCache = new WeakMap();   // per-target weapons (Flamer) are fresh objects on every lookup, so they must not be kept
 function pilotW(u, W){
   if (!W || !W.bands || pilotMods(u).range !== "long") return W; let o = longCache.get(W); if (o) return o;
-  const B = W.bands, last = B[2] || B[1]; o = { ...W, bands: [[B[0][0], B[0][1] + 1], B[1] ? [B[1][0] + 1, last[1] + 1] : null, null] }; longCache.set(W, o); return o;
+  const B = W.bands, end = B[0][1] + 1, last = (B[2] || B[1] || B[0])[1] + 1; o = { ...W, bands: [[B[0][0], end], last > end ? [end + 1, last] : null, null] }; longCache.set(W, o); return o;
 }
 // DEF parts of the shooter's own skills
 function pilotGunParts(u, code, band){

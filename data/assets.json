@@ -16,8 +16,8 @@
    "tier": "desktop"
   },
   "data/units/Howler.desktop.js": {
-   "bytes": 1164392,
-   "md5": "01ac517f4b18722c2b99d5968983a30d",
+   "bytes": 498053,
+   "md5": "cdd29e1368b0c201ce202e748d9f9efb",
    "kind": "h3d",
    "name": "Howler",
    "tier": "desktop"
@@ -37,8 +37,8 @@
    "tier": "desktop"
   },
   "data/units/Gunslinger.desktop.js": {
-   "bytes": 1164777,
-   "md5": "5e8cae6b3c5471b23a2908f416abaf8b",
+   "bytes": 498177,
+   "md5": "c5eb5ba1c3cfc3d22dae7aeaeae22b50",
    "kind": "h3d",
    "name": "Gunslinger",
    "tier": "desktop"
@@ -212,8 +212,8 @@
    "tier": "desktop"
   },
   "data/units/P_Howler.desktop.js": {
-   "bytes": 675425,
-   "md5": "d07192c4da2399049aeb094c7924f6ef",
+   "bytes": 404003,
+   "md5": "a3b3978b868491dd0615ede68306f513",
    "kind": "h3d",
    "name": "P_Howler",
    "tier": "desktop"
@@ -233,8 +233,8 @@
    "tier": "desktop"
   },
   "data/units/P_Gunslinger.desktop.js": {
-   "bytes": 683570,
-   "md5": "328b5defcc14c7cd5d470beeca02e2d9",
+   "bytes": 403946,
+   "md5": "6490878329543ea6917f492593ece813",
    "kind": "h3d",
    "name": "P_Gunslinger",
    "tier": "desktop"
@@ -359,8 +359,8 @@
    "tier": "mobile"
   },
   "data/units/Howler.mobile.js": {
-   "bytes": 455786,
-   "md5": "a27ae96506a8886745425f19bf8a610b",
+   "bytes": 226596,
+   "md5": "b4964dc7f0ce76ce26dc1ee0200ddc05",
    "kind": "h3d",
    "name": "Howler",
    "tier": "mobile"
@@ -380,8 +380,8 @@
    "tier": "mobile"
   },
   "data/units/Gunslinger.mobile.js": {
-   "bytes": 468365,
-   "md5": "ef2d209ac3e8cb1bdc3ede13dc9a1b67",
+   "bytes": 227633,
+   "md5": "86786a96bc0c0097f64473de2e8a74de",
    "kind": "h3d",
    "name": "Gunslinger",
    "tier": "mobile"
@@ -555,8 +555,8 @@
    "tier": "mobile"
   },
   "data/units/P_Howler.mobile.js": {
-   "bytes": 340172,
-   "md5": "2bd4337cef95fa1fc850b67857a6d76f",
+   "bytes": 187681,
+   "md5": "b2890d59603a9bf27a3c34c6e992fea8",
    "kind": "h3d",
    "name": "P_Howler",
    "tier": "mobile"
@@ -576,8 +576,8 @@
    "tier": "mobile"
   },
   "data/units/P_Gunslinger.mobile.js": {
-   "bytes": 345398,
-   "md5": "e8678f42dc50a62484e076f42e268e3b",
+   "bytes": 186076,
+   "md5": "b952dae30f0885c5605d0c1ccfe5af5f",
    "kind": "h3d",
    "name": "P_Gunslinger",
    "tier": "mobile"
@@ -688,449 +688,449 @@
    "tier": "mobile"
   },
   "data/units/Arbalest-II.desktop.js": {
-   "bytes": 1159115,
-   "md5": "17b5f09abfb520643ec208b428f0c4c9",
+   "bytes": 492410,
+   "md5": "bb71989ae2e30ecffce4a16a17fa061b",
    "kind": "h3d",
    "name": "Arbalest II",
    "tier": "desktop"
   },
   "data/units/Arbalest-II.mobile.js": {
-   "bytes": 457092,
-   "md5": "13d7924b708de1c627bb9e0fa91be5ee",
+   "bytes": 227298,
+   "md5": "90a5271a976a87413b3ec43c90bf239f",
    "kind": "h3d",
    "name": "Arbalest II",
    "tier": "mobile"
   },
   "data/units/Arbalest-III.desktop.js": {
-   "bytes": 1121440,
-   "md5": "779d0eb000e5dee97ba5b9eae0d22afd",
+   "bytes": 565720,
+   "md5": "db93b09bed42936f043d912ad29da6b5",
    "kind": "h3d",
    "name": "Arbalest III",
    "tier": "desktop"
   },
   "data/units/Arbalest-III.mobile.js": {
-   "bytes": 436411,
-   "md5": "78a63401057c7332e45a08712a594efb",
+   "bytes": 268869,
+   "md5": "a79566e8ee8d00eedc3a88468e02f071",
    "kind": "h3d",
    "name": "Arbalest III",
    "tier": "mobile"
   },
   "data/units/Hoplite-I.desktop.js": {
-   "bytes": 1166864,
-   "md5": "7eb18a1d5dda98ada67fb7c1b0b3eee6",
+   "bytes": 492359,
+   "md5": "d79655bf4117d0c1ab1995b5e8a2b5c6",
    "kind": "h3d",
    "name": "Hoplite I",
    "tier": "desktop"
   },
   "data/units/Hoplite-I.mobile.js": {
-   "bytes": 462750,
-   "md5": "9fd8feaaa52f052a3fdee7fd4430d3ec",
+   "bytes": 225967,
+   "md5": "bf495728c868282f4e954e9e0786b4a3",
    "kind": "h3d",
    "name": "Hoplite I",
    "tier": "mobile"
   },
   "data/units/Hoplite-II.desktop.js": {
-   "bytes": 1126708,
-   "md5": "c51ecbe59e13653cd1efe967848618cc",
+   "bytes": 569659,
+   "md5": "391feca8b2c4a02de72400d566c7867e",
    "kind": "h3d",
    "name": "Hoplite II",
    "tier": "desktop"
   },
   "data/units/Hoplite-II.mobile.js": {
-   "bytes": 439042,
-   "md5": "ea307dc3628054cdbab19093af587d94",
+   "bytes": 274746,
+   "md5": "6067bc7bc3463c163dba50d95ffee147",
    "kind": "h3d",
    "name": "Hoplite II",
    "tier": "mobile"
   },
   "data/units/Hoplite-III.desktop.js": {
-   "bytes": 1202401,
-   "md5": "4d5c81f7ae723596a488ef8afffcc042",
+   "bytes": 512354,
+   "md5": "8ef035a533846c7559388ece4e6190fa",
    "kind": "h3d",
    "name": "Hoplite III",
    "tier": "desktop"
   },
   "data/units/Hoplite-III.mobile.js": {
-   "bytes": 453565,
-   "md5": "81db0357bdd7902a58fbc12e51efceba",
+   "bytes": 268070,
+   "md5": "d7899418ec44cea66e9faffb5ff658a3",
    "kind": "h3d",
    "name": "Hoplite III",
    "tier": "mobile"
   },
   "data/units/Lark-I.desktop.js": {
-   "bytes": 1204168,
-   "md5": "29e24f68995bebd97f98a6c29a914dd0",
+   "bytes": 423740,
+   "md5": "dcad4f91c3af8b3f02eda2856408de1a",
    "kind": "h3d",
    "name": "Lark I",
    "tier": "desktop"
   },
   "data/units/Lark-I.mobile.js": {
-   "bytes": 433213,
-   "md5": "e9b6d3d103f493a68b3d14408cb2ec5e",
+   "bytes": 214938,
+   "md5": "40849021a0419392b2d4a72e3cf870b0",
    "kind": "h3d",
    "name": "Lark I",
    "tier": "mobile"
   },
   "data/units/Lark-II.desktop.js": {
-   "bytes": 1334758,
-   "md5": "8516b1c245bbd65fd79a54669e08aeae",
+   "bytes": 421880,
+   "md5": "970b86e698775602bc96ad40ebacabb8",
    "kind": "h3d",
    "name": "Lark II",
    "tier": "desktop"
   },
   "data/units/Lark-II.mobile.js": {
-   "bytes": 480196,
-   "md5": "f60ce50fb8401ea54fcbad183e12eb74",
+   "bytes": 208930,
+   "md5": "ffba06b88255fe5a87d8a8685d8ee922",
    "kind": "h3d",
    "name": "Lark II",
    "tier": "mobile"
   },
   "data/units/Lark-III.desktop.js": {
-   "bytes": 1358669,
-   "md5": "b08d3175622c7fc29940297855656088",
+   "bytes": 439630,
+   "md5": "8791fe40eecc37df3a610dd50cfada18",
    "kind": "h3d",
    "name": "Lark III",
    "tier": "desktop"
   },
   "data/units/Lark-III.mobile.js": {
-   "bytes": 503639,
-   "md5": "1d54d4a0944950c5936ac52680acde8f",
+   "bytes": 217674,
+   "md5": "900dab8ffd6b1eabf9166ac72ddde326",
    "kind": "h3d",
    "name": "Lark III",
    "tier": "mobile"
   },
   "data/units/P_Arbalest-II.desktop.js": {
-   "bytes": 684000,
-   "md5": "a95e84ed929d1fbcf29a1015270d6ed3",
+   "bytes": 408973,
+   "md5": "b51c1af44411a5d68ab56fb8b0d2f439",
    "kind": "h3d",
    "name": "P_Arbalest II",
    "tier": "desktop"
   },
   "data/units/P_Arbalest-II.mobile.js": {
-   "bytes": 343081,
-   "md5": "d110d65da86c4679bd0049fcc1aac9cd",
+   "bytes": 188271,
+   "md5": "ef1e067046b147b64a5c799b6dfea8eb",
    "kind": "h3d",
    "name": "P_Arbalest II",
    "tier": "mobile"
   },
   "data/units/P_Arbalest-III.desktop.js": {
-   "bytes": 681135,
-   "md5": "799625b61b46c3d403af36ed7fb80fa3",
+   "bytes": 410296,
+   "md5": "42e15ac1c2a04fa49a331427fe71ef49",
    "kind": "h3d",
    "name": "P_Arbalest III",
    "tier": "desktop"
   },
   "data/units/P_Arbalest-III.mobile.js": {
-   "bytes": 342634,
-   "md5": "f179ca3e93ae7b42da2322d422b3948b",
+   "bytes": 188936,
+   "md5": "f90804db02d998c0dcf463d859d7e9ac",
    "kind": "h3d",
    "name": "P_Arbalest III",
    "tier": "mobile"
   },
   "data/units/P_Hoplite-I.desktop.js": {
-   "bytes": 698121,
-   "md5": "d37139786d27d1ead5ade1e44036f820",
+   "bytes": 410993,
+   "md5": "2b121d6c620caeb1885b702606ce47a6",
    "kind": "h3d",
    "name": "P_Hoplite I",
    "tier": "desktop"
   },
   "data/units/P_Hoplite-I.mobile.js": {
-   "bytes": 352849,
-   "md5": "0c8c4f7c0e58d0acab93a60d07411827",
+   "bytes": 186293,
+   "md5": "2c1539d34e854274d30e32f1abfeef8d",
    "kind": "h3d",
    "name": "P_Hoplite I",
    "tier": "mobile"
   },
   "data/units/P_Hoplite-II.desktop.js": {
-   "bytes": 723514,
-   "md5": "5f6f088adb240ca4ab1cbad893f5f16b",
+   "bytes": 411909,
+   "md5": "949cc83bb0da1b945ab9e2a87a8f3193",
    "kind": "h3d",
    "name": "P_Hoplite II",
    "tier": "desktop"
   },
   "data/units/P_Hoplite-II.mobile.js": {
-   "bytes": 365546,
-   "md5": "0b8bb6fee7f13381ea97982b4718318a",
+   "bytes": 187175,
+   "md5": "20c82b779038c73982f7c267dcb202cf",
    "kind": "h3d",
    "name": "P_Hoplite II",
    "tier": "mobile"
   },
   "data/units/P_Hoplite-III.desktop.js": {
-   "bytes": 899765,
-   "md5": "2a6bf7366c02752fa9e7c8b80345f64b",
+   "bytes": 441432,
+   "md5": "41846c5c81a2b52486bc701ee8c95e4c",
    "kind": "h3d",
    "name": "P_Hoplite III",
    "tier": "desktop"
   },
   "data/units/P_Hoplite-III.mobile.js": {
-   "bytes": 371056,
-   "md5": "e460b52d3fd76b608ac92817d854c1df",
+   "bytes": 191141,
+   "md5": "9eb1036555f7f4b80215861ce4a22e81",
    "kind": "h3d",
    "name": "P_Hoplite III",
    "tier": "mobile"
   },
   "data/units/P_Lark-I.desktop.js": {
-   "bytes": 836939,
-   "md5": "7bb8cfd001b589de7eae0e623771b407",
+   "bytes": 437159,
+   "md5": "0d2ba60f850954333c8a0cb588eb2f97",
    "kind": "h3d",
    "name": "P_Lark I",
    "tier": "desktop"
   },
   "data/units/P_Lark-I.mobile.js": {
-   "bytes": 347079,
-   "md5": "0753124055f0dddf537a06471f3c079c",
+   "bytes": 190397,
+   "md5": "18faa5b57408ba56f136e81141b39997",
    "kind": "h3d",
    "name": "P_Lark I",
    "tier": "mobile"
   },
   "data/units/P_Lark-II.desktop.js": {
-   "bytes": 1040900,
-   "md5": "7539223e3d3990de38de7dda55ee3682",
+   "bytes": 451979,
+   "md5": "1b24cca229c3d9fea76ff9138a0efeeb",
    "kind": "h3d",
    "name": "P_Lark II",
    "tier": "desktop"
   },
   "data/units/P_Lark-II.mobile.js": {
-   "bytes": 422250,
-   "md5": "ad5f9794dd2685069ea50a2997b59727",
+   "bytes": 201869,
+   "md5": "91ae5e61397741c9df5d8bc060eeab98",
    "kind": "h3d",
    "name": "P_Lark II",
    "tier": "mobile"
   },
   "data/units/P_Lark-III.desktop.js": {
-   "bytes": 1041096,
-   "md5": "534dee1ee06dea28b56c4db8373300be",
+   "bytes": 452291,
+   "md5": "40a6c59771513bd61afc995784b09038",
    "kind": "h3d",
    "name": "P_Lark III",
    "tier": "desktop"
   },
   "data/units/P_Lark-III.mobile.js": {
-   "bytes": 422418,
-   "md5": "c95be58a7b631dde50d90fd2b9016b4a",
+   "bytes": 202445,
+   "md5": "2754e93ae4a37b2236a03879201d5d5f",
    "kind": "h3d",
    "name": "P_Lark III",
    "tier": "mobile"
   },
   "data/units/P_Talon-I.desktop.js": {
-   "bytes": 670647,
-   "md5": "22c804010fc237ce814eaa640afbd01a",
+   "bytes": 412652,
+   "md5": "6a2b05d610f7b1d28ec309a9242fb319",
    "kind": "h3d",
    "name": "P_Talon I",
    "tier": "desktop"
   },
   "data/units/P_Talon-I.mobile.js": {
-   "bytes": 335295,
-   "md5": "1fa3454d988194969fcf9bbc4c2aeb67",
+   "bytes": 183254,
+   "md5": "a93cc6507d70fc0348ee0a0ed87716e5",
    "kind": "h3d",
    "name": "P_Talon I",
    "tier": "mobile"
   },
   "data/units/P_Talon-II.desktop.js": {
-   "bytes": 718691,
-   "md5": "884cccd9e4c9b31e2755e414c077bbb9",
+   "bytes": 416125,
+   "md5": "389592bdbcb8cb0cf4dbfd0b2d645b0c",
    "kind": "h3d",
    "name": "P_Talon II",
    "tier": "desktop"
   },
   "data/units/P_Talon-II.mobile.js": {
-   "bytes": 356268,
-   "md5": "591f6d0e8604fb6e7ba3cce541804ba2",
+   "bytes": 189625,
+   "md5": "4ba6fbaa3189336bc239c7661062078a",
    "kind": "h3d",
    "name": "P_Talon II",
    "tier": "mobile"
   },
   "data/units/P_Talon-III.desktop.js": {
-   "bytes": 703844,
-   "md5": "52c1a9ed10a2f1a414e66df18cbeb8af",
+   "bytes": 415156,
+   "md5": "37d0edad8031e7cc722cbd83ee326ee9",
    "kind": "h3d",
    "name": "P_Talon III",
    "tier": "desktop"
   },
   "data/units/P_Talon-III.mobile.js": {
-   "bytes": 347698,
-   "md5": "2bf17a0fb6fd142e19e8a9b469530d76",
+   "bytes": 191378,
+   "md5": "2250446a8c76ce57e95a238f3c690e3e",
    "kind": "h3d",
    "name": "P_Talon III",
    "tier": "mobile"
   },
   "data/units/P_Yeoman-I.desktop.js": {
-   "bytes": 715018,
-   "md5": "71d9d62ae03bffad7d33afd00295b7c8",
+   "bytes": 411035,
+   "md5": "4a942f65a9db5d8924e75eee071b7192",
    "kind": "h3d",
    "name": "P_Yeoman I",
    "tier": "desktop"
   },
   "data/units/P_Yeoman-I.mobile.js": {
-   "bytes": 362106,
-   "md5": "ab63564cadf794661480c873961604ee",
+   "bytes": 186375,
+   "md5": "23f924f0a5e77ecdb46dba7501020890",
    "kind": "h3d",
    "name": "P_Yeoman I",
    "tier": "mobile"
   },
   "data/units/P_Yeoman-III.desktop.js": {
-   "bytes": 693206,
-   "md5": "0c37a744d7758ce8507a6705c01e56eb",
+   "bytes": 413478,
+   "md5": "334b7a61178dd5aa6c99a5fde4ec3245",
    "kind": "h3d",
    "name": "P_Yeoman III",
    "tier": "desktop"
   },
   "data/units/P_Yeoman-III.mobile.js": {
-   "bytes": 349207,
-   "md5": "9d969d86fed40062dd9f8c30a461e96a",
+   "bytes": 187714,
+   "md5": "a4e2e72622649507c0a61468c3b1292b",
    "kind": "h3d",
    "name": "P_Yeoman III",
    "tier": "mobile"
   },
   "data/units/Talon-I.desktop.js": {
-   "bytes": 1141080,
-   "md5": "2ca85dba4e833bcaadd52539d88b13e4",
+   "bytes": 491761,
+   "md5": "927e6263a7d50d5bdf826711a05c535c",
    "kind": "h3d",
    "name": "Talon I",
    "tier": "desktop"
   },
   "data/units/Talon-I.mobile.js": {
-   "bytes": 438416,
-   "md5": "e0e0017c7d73fc8dc6fda4815d10794b",
+   "bytes": 223017,
+   "md5": "72333b0b9ab3d7b48b461b23161b5dee",
    "kind": "h3d",
    "name": "Talon I",
    "tier": "mobile"
   },
   "data/units/Talon-II.desktop.js": {
-   "bytes": 1175892,
-   "md5": "729d5566536a6768e5b623c9cfa60fac",
+   "bytes": 505571,
+   "md5": "f9a2029a21f3807c56c39a860f444ad0",
    "kind": "h3d",
    "name": "Talon II",
    "tier": "desktop"
   },
   "data/units/Talon-II.mobile.js": {
-   "bytes": 457398,
-   "md5": "651e4fa2d109f8396f630570f7f6f892",
+   "bytes": 230952,
+   "md5": "069d5dba410b745e573c9e0a830d2c88",
    "kind": "h3d",
    "name": "Talon II",
    "tier": "mobile"
   },
   "data/units/Talon-III.desktop.js": {
-   "bytes": 1143396,
-   "md5": "80cdedf2d86525dac86f17b4cddf6d06",
+   "bytes": 585420,
+   "md5": "6a7d77125214a26977cf5bd9a2bd8c15",
    "kind": "h3d",
    "name": "Talon III",
    "tier": "desktop"
   },
   "data/units/Talon-III.mobile.js": {
-   "bytes": 447832,
-   "md5": "f9104788bf3639f1273d32719a242c5e",
+   "bytes": 281985,
+   "md5": "9a323384b4189294b3e57a6bcf8656fb",
    "kind": "h3d",
    "name": "Talon III",
    "tier": "mobile"
   },
   "data/units/Yeoman-I.desktop.js": {
-   "bytes": 1157652,
-   "md5": "3720b48ea83788495f3546d7b60ce7ee",
+   "bytes": 493226,
+   "md5": "3418b03aa431c3d9836ec3de74bbc61a",
    "kind": "h3d",
    "name": "Yeoman I",
    "tier": "desktop"
   },
   "data/units/Yeoman-I.mobile.js": {
-   "bytes": 451522,
-   "md5": "aa73932de66299f201aa7889e9ce7608",
+   "bytes": 229299,
+   "md5": "b835c6d57bb7876359ff42aea11aedcb",
    "kind": "h3d",
    "name": "Yeoman I",
    "tier": "mobile"
   },
   "data/units/Yeoman-III.desktop.js": {
-   "bytes": 1147106,
-   "md5": "b4a105a7ad3337fc6389d93a4924b9bf",
+   "bytes": 578747,
+   "md5": "5b051e0ca9762faaf5cb29f31bbbb658",
    "kind": "h3d",
    "name": "Yeoman III",
    "tier": "desktop"
   },
   "data/units/Yeoman-III.mobile.js": {
-   "bytes": 457853,
-   "md5": "d5a8aa4e5e8f7d492ecb6e0daa980c72",
+   "bytes": 279065,
+   "md5": "c35dd7622fc2648d5bf68a93e15af264",
    "kind": "h3d",
    "name": "Yeoman III",
    "tier": "mobile"
   },
   "data/units/Laser-SLAB.desktop.js": {
-   "bytes": 1323307,
-   "md5": "52487caf864a8eac1c0baec74305a4ea",
+   "bytes": 563098,
+   "md5": "ce041e6a4e35de00bca1937532d0518b",
    "kind": "h3d",
    "name": "Laser SLAB",
    "tier": "desktop"
   },
   "data/units/Laser-SLAB.mobile.js": {
-   "bytes": 556755,
-   "md5": "61c8f2667b1d1fce04edf154cd53836a",
+   "bytes": 261886,
+   "md5": "1b6a103af617feefdb277dce6c304c6d",
    "kind": "h3d",
    "name": "Laser SLAB",
    "tier": "mobile"
   },
   "data/units/Mortar-SLAB.desktop.js": {
-   "bytes": 1278470,
-   "md5": "0f61233a8465134a2aabaa33c5e1f3c2",
+   "bytes": 568641,
+   "md5": "3c74d5f50b60c6babdfd237cfca2e58e",
    "kind": "h3d",
    "name": "Mortar SLAB",
    "tier": "desktop"
   },
   "data/units/Mortar-SLAB.mobile.js": {
-   "bytes": 531386,
-   "md5": "be9ae386681a28d141381ab6fed7b930",
+   "bytes": 273387,
+   "md5": "17f240669ae3f4f9b24975392e4fa295",
    "kind": "h3d",
    "name": "Mortar SLAB",
    "tier": "mobile"
   },
   "data/units/P_Laser-SLAB.desktop.js": {
-   "bytes": 923499,
-   "md5": "3977cf5e48e3636ce15c2cac9973a179",
+   "bytes": 427557,
+   "md5": "b34da4ad2086a4535d3fbf1be8817680",
    "kind": "h3d",
    "name": "P_Laser SLAB",
    "tier": "desktop"
   },
   "data/units/P_Laser-SLAB.mobile.js": {
-   "bytes": 459670,
-   "md5": "bb10e430ecfa70f91d232b02005d30fd",
+   "bytes": 187240,
+   "md5": "e3dba0e2074022fe02941305973a318c",
    "kind": "h3d",
    "name": "P_Laser SLAB",
    "tier": "mobile"
   },
   "data/units/P_Mortar-SLAB.desktop.js": {
-   "bytes": 895064,
-   "md5": "c016bd45ce6119a30a97fb78b3fe98e6",
+   "bytes": 422498,
+   "md5": "1245ba656a9f6daff038efaef26a11a4",
    "kind": "h3d",
    "name": "P_Mortar SLAB",
    "tier": "desktop"
   },
   "data/units/P_Mortar-SLAB.mobile.js": {
-   "bytes": 443230,
-   "md5": "77c06765d043005ab4aa04116ac8f5cb",
+   "bytes": 199191,
+   "md5": "9c6e7ad17efe3982a6121923b178df3f",
    "kind": "h3d",
    "name": "P_Mortar SLAB",
    "tier": "mobile"
   },
   "data/units/P_Swarm-SLAB.desktop.js": {
-   "bytes": 832497,
-   "md5": "ca391348f77e25b062040980293ac726",
+   "bytes": 414559,
+   "md5": "d9be8b391e5601842f874b2f6367c475",
    "kind": "h3d",
    "name": "P_Swarm SLAB",
    "tier": "desktop"
   },
   "data/units/P_Swarm-SLAB.mobile.js": {
-   "bytes": 460835,
-   "md5": "601a48698fd3cb1a1f9a3033a21f7d15",
+   "bytes": 187770,
+   "md5": "aee37a4c3521e26ba7caa9846952779f",
    "kind": "h3d",
    "name": "P_Swarm SLAB",
    "tier": "mobile"
   },
   "data/units/Swarm-SLAB.desktop.js": {
-   "bytes": 1228594,
-   "md5": "c1c460a8e441dd7a612172029a5a4d6d",
+   "bytes": 566164,
+   "md5": "48afd9f332dfbf63ce6b3308a876db5f",
    "kind": "h3d",
    "name": "Swarm SLAB",
    "tier": "desktop"
   },
   "data/units/Swarm-SLAB.mobile.js": {
-   "bytes": 520564,
-   "md5": "62d842964db0fc30d83b1de4ff798928",
+   "bytes": 266466,
+   "md5": "b1472db080861eb202ed13384ee1b9ab",
    "kind": "h3d",
    "name": "Swarm SLAB",
    "tier": "mobile"
